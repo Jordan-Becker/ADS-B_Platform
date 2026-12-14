@@ -221,3 +221,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Keep local station data and generated builds private.
+station*.json
+!station.example.json
+station_settings.py
+station.js
+airplanes-id.sha256
+runtime-links.json
+adsb-stage/
+replay-archive/
+aircraft-events/
+*.sqlite*
+*.db
+*.radio.gz
+*.details.json.gz
+*.zip
+*.img
+*.img.xz

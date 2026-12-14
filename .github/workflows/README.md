@@ -1,3 +1,3 @@
-# GitHub workflows
+# Source checks and first beta
 
-Continuous integration and release automation will be added here after the build and test process is established.
+The source workflow tests the application on pushes to the development and main branches. Its separate publishing job is limited to the original beta push from the recorded starting commit on the development branch. It packages only the checked commit, publishes a prerelease with a SHA-256 checksum and leaves the default branch in place. Subsequent ordinary pushes run checks only.

@@ -1,0 +1,13 @@
+# Managed by Pi24-Fan-Trial.py
+[Unit]
+Description=Receiver Pi ondemand CPU clock tuning
+After=systemd-tmpfiles-setup.service systemd-modules-load.service raspi-config.service cpufrequtils.service ondemand.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -I /usr/local/sbin/pi24-fan-control --apply-clock
+ExecStopPost=/usr/bin/python3 -I /usr/local/sbin/pi24-fan-control --restore-clock
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,36 @@
+[Unit]
+Description=ADS-B Platform dashboard telemetry
+After=readsb.service
+StartLimitIntervalSec=60
+StartLimitBurst=6
+
+[Service]
+Type=simple
+User=adsb-platform
+Group=adsb-platform
+SupplementaryGroups=systemd-journal video
+WorkingDirectory=/opt/adsb-platform/current
+ExecStart=/usr/bin/python3 -B /opt/adsb-platform/current/collector.py
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=adsb-platform
+RuntimeDirectoryMode=0755
+StateDirectory=adsb-platform
+StateDirectoryMode=0750
+UMask=0022
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
+
+[Service]
+SupplementaryGroups=gpio

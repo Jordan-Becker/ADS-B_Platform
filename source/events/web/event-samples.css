@@ -1,0 +1,13 @@
+.air-event-samples { grid-column: 1 / -1; min-width: 0; }
+.event-clip summary { width: fit-content; cursor: pointer; color: var(--green); font-size: 13px; }
+.event-clip summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.event-clip-body { margin-top: 8px; }
+.event-clip-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 15px; margin: 7px 0; }
+.event-clip-tools a { color: var(--green); font-size: 13px; }
+.event-clip-table { overflow: auto; max-height: 19rem; border: 1px solid var(--line); border-radius: 5px; }
+.event-clip-table:focus-visible { outline: 2px solid var(--accent); }
+.event-clip-table table { width: 100%; border-collapse: collapse; font: 12px/1.4 var(--mono); white-space: nowrap; text-align: right; }
+.event-clip-table th,.event-clip-table td { padding: 5px 10px; border-bottom: 1px solid var(--line); }
+.event-clip-table th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 500; }
+.event-clip-table th:first-child,.event-clip-table td:first-child { text-align: left; }
+.event-clip-table .clip-trigger td { background: rgba(112,224,194,.09); }

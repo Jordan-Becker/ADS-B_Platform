@@ -1,0 +1,11 @@
+#flight-export-form p { margin:0 0 1em; color:var(--muted) }
+.flight-export-grid { display:flex; flex-wrap:wrap; gap:.75rem 1rem; align-items:flex-end }
+.flight-export-grid label { display:grid; gap:.35rem; color:var(--muted); font-size:.83rem; max-width:100% }
+.flight-export-grid input,.flight-export-grid select { box-sizing:border-box; color-scheme:dark; min-height:2.35rem; font:inherit; color:var(--text); background:var(--panel-deep); padding:.4rem .55rem; border:1px solid var(--line); border-radius:5px; min-width:0; max-width:100% }
+#fx-id { width:9em; text-transform:uppercase }
+.fx-radio,.fx-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin-top:1em }
+.fx-radio input { accent-color:var(--accent) }
+#fx-status:not(:empty) { display:block; margin-top:.8em }
+#fx-save[hidden],#fx-cancel[hidden] { display:none }
+#flight-export-form:has(#fx-status[data-error]) #fx-status { color:#ffbc91 }
+@media(max-width:520px){.flight-export-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.flight-export-grid input,.flight-export-grid select,#fx-id{width:100%}.flight-export-grid label:has(input[type=datetime-local]){grid-column:1/-1}}
