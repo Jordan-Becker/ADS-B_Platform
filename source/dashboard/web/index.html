@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#222220">
+  <title>ADS-B Platform · Receiver</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="plots.css">
+  <link rel="stylesheet" href="cooling.css">
+  <script src="station.js" defer></script>
+  <script src="cooling.js" defer></script>
+  <script src="plots.js" defer></script>
+  <script src="links.js" defer></script>
+  <script src="export.js" defer></script>
+  <link rel="stylesheet" href="replay.css">
+  <script src="radio-view.js" defer></script>
+  <script src="plane-icons.js" defer></script>
+  <script src="aircraft-metadata.js" defer></script>
+  <script src="replay.js" defer></script>
+  <link rel="stylesheet" href="aircraft-events.css">
+  <link rel="stylesheet" href="event-samples.css">
+  <script src="event-samples.js" defer></script>
+  <script src="aircraft-events.js" defer></script>
+  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="flight-download.css">
+  <script src="flight-download.js" data-worker="flight-download-worker.js" defer></script>
+  <link rel="stylesheet" href="site-classic.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="topbar">
+  <div class="topinner">
+    <div>
+      <a class="brand" href="#overview" aria-label="ADS-B Platform overview">ADS-B Platform</a>
+      <span class="station">1090 MHz ADS-B receiver</span>
+    </div>
+    <div class="feedbadge" id="feedbadge"><i class="dot"></i><span>Connecting</span></div>
+  </div>
+</header>
+<div class="site-nav">
+  <nav aria-label="Dashboard pages">
+    <a href="#overview">Overview</a><a href="#trends">Trends</a><a href="#cooling">Cooling</a><a href="#replay">Playback</a><a href="#events">Events</a><a href="#coverage">Coverage</a><a href="#system">System</a><a href="#export">Export</a><a href="#links">Links</a>
+  </nav>
+</div>
+<main id="content" tabindex="-1">
+  <div class="pagehead">
+    <h1 id="page-title">Receiver overview</h1>
+    <div class="update"><span id="last-update">Waiting for first update</span><button class="iconbtn" id="refresh" aria-label="Refresh dashboard" title="Refresh dashboard"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 4v6h-6M19.2 10a8 8 0 1 0 .6 5"/></svg></button></div>
+  </div>
+  <div id="warning" class="notice" role="status" hidden></div>
+  <aside id="local-alert-banner" class="local-alert-banner" hidden aria-label="Active station alerts">
+    <strong id="local-alert-summary"></strong><a class="textlink" href="#system">View station checks →</a>
+  </aside>
+  <section id="page-overview" class="page">
+    <div class="kpis" id="kpis"></div>
+    <div class="overview-grid">
+      <section class="panel mappanel">
+        <div class="panelhead"><h2>Live airspace</h2><a class="subtlebtn" id="maplink" href="/tar1090/" target="_blank" rel="noopener">Full map <span aria-hidden="true">↗</span></a></div>
+        <div class="maparea" id="maparea"><div class="mapempty" id="mapempty">Connecting to the station map…</div><iframe id="airmap" title="Interactive tar1090 aircraft map" allowfullscreen hidden></iframe></div>
+        <div class="mapfoot"><span id="mapcoords">Station antenna</span><a id="directmap" href="/tar1090/" target="_blank" rel="noopener">Direct map port ↗</a></div>
+      </section>
+      <aside class="sidepanels">
+        <section class="panel"><div class="panelhead"><h2>Feeder uplinks</h2><a href="#system" class="textlink">Diagnostics →</a></div><div id="feedlist" class="pad"></div></section>
+        <section class="panel"><div class="panelhead"><h2>CPU cores</h2><span class="miniunit">Utilization</span></div><div class="pad"><div id="cores-overview"></div><div id="fan-overview"></div></div></section>
+      </aside>
+    </div>
+    <section class="panel lower" aria-labelledby="airplanes-title">
+      <div class="panelhead"><h2 id="airplanes-title">Airplanes.Live</h2><a class="textlink" href="#links">Feeder websites →</a></div>
+      <div class="feed-reports">
+        <section class="feed-report" aria-labelledby="network-heading">
+          <h3 id="network-heading">Network feed status</h3>
+          <p class="report-time" id="network-time">Awaiting network check</p>
+          <div id="network-stats" class="report-metrics"></div>
+        </section>
+        <section class="feed-report" aria-labelledby="mlat-heading">
+          <h3 id="mlat-heading">Local MLAT client</h3>
+          <p class="report-time" id="mlat-time">Awaiting client report</p>
+          <div id="mlat-stats" class="report-metrics"></div>
+          <details class="mlat-connections" id="mlat-connections" hidden>
+            <summary>Connections &amp; traffic</summary>
+            <div id="mlat-links" class="report-metrics"></div>
+          </details>
+        </section>
+      </div>
+    </section>
+    <section class="panel lower"><div class="panelhead"><h2>Receiver activity</h2><a href="#trends" class="textlink">View trends →</a></div><div id="activity" class="strip"></div></section>
+  </section>
+  <section id="page-trends" class="page" hidden>
+    <div class="trendcontrols">
+      <div class="selectfield"><label for="metric">Metric</label><select id="metric"></select></div>
+      <div class="seg" id="window" role="group" aria-label="History window">
+        <button data-hours="1" aria-pressed="false">1 hour</button>
+        <button data-hours="24" aria-pressed="true">24 hours</button>
+        <button data-hours="168" aria-pressed="false">7 days</button>
+      </div>
+    </div>
+    <section class="panel trendpanel"><div class="panelhead"><div><div id="trend-group" class="overline">Receiver</div><h2 id="metric-title">Message rate</h2></div><span id="trend-period" class="miniunit"></span></div><div id="trend-plot"></div><div id="trend-stats" class="strip"></div></section>
+    <div id="history-note" class="footnote"></div>
+    <section id="rf-panel" class="panel" hidden>
+      <div class="panelhead"><h2>Signal &amp; gain now</h2><span id="rf-time" class="miniunit"></span></div>
+      <div id="rf-values" class="strip"></div>
+      <details class="gain-help">
+        <summary>How to judge a gain change</summary>
+        <p>Check the strong-message share alongside the message rate and positioned aircraft. Nearby aircraft can briefly push signals close to full scale. If strong signals stay frequent and nearby tracks drop out, a lower gain may help.</p>
+        <p>Compare the same busy hour on different days. If a lower setting also reduces message rate, aircraft with positions or distant coverage, you may be losing weaker signals.</p>
+      </details>
+    </section>
+  </section>
+  <section id="page-cooling" class="page" hidden>
+    <section class="panel">
+      <div class="panelhead"><h2>Fan controller</h2><span id="cool-fresh" class="small"></span></div>
+      <dl class="cool-facts">
+        <div><dt>Target temperature</dt><dd id="cool-target">—</dd></div>
+        <div><dt>PWM frequency</dt><dd id="cool-freq">—</dd></div>
+        <div><dt>Fan command</dt><dd id="cool-duty">—</dd></div>
+        <div><dt>At or above 95% duty</dt><dd id="cool-high">—</dd><small id="cool-observed"></small></div>
+      </dl>
+      <p id="cool-limit" class="notice" hidden></p>
+    </section>
+    <section class="panel lower">
+      <div class="panelhead cool-heading">
+        <h2>Cooling &amp; receiver history</h2>
+        <div class="seg" id="cool-window" role="group" aria-label="Cooling history window">
+          <button type="button" data-hours="1" aria-pressed="true">1 hour</button>
+          <button type="button" data-hours="24" aria-pressed="false">24 hours</button>
+          <button type="button" data-hours="168" aria-pressed="false">7 days</button>
+        </div>
+      </div>
+      <div class="cool-instructions"><span id="cool-time">Waiting for readings</span><small>Tap or hover to compare a minute. Use the arrow keys to move through time.</small></div>
+      <div id="cool-plots" tabindex="0" role="group" aria-label="Aligned charts of CPU temperature, fan duty, dropped SDR samples per minute and message rate. Use left and right arrow keys to inspect recorded minutes."></div>
+      <div id="cool-axis" aria-hidden="true"></div>
+    </section>
+    <section class="panel lower">
+      <div class="panelhead"><h2>Recorded changes</h2><span class="cool-keys"><span class="cool-key-fan">Fan settings</span></span></div>
+      <div id="cool-events" class="cool-events"></div>
+      <button id="cool-more" type="button" class="subtlebtn" hidden>Show more changes</button>
+    </section>
+  </section>
+  <section id="page-events" class="page" hidden>
+    <div class="air-events-summary">
+      <div><span>Event monitor</span><strong id="air-events-monitor">Checking…</strong><small id="air-events-sample"></small></div>
+      <div><span>Station range record</span><strong id="air-events-range">—</strong><small id="air-events-baseline"></small></div>
+      <div><span>Range events</span><strong id="air-events-ranges">—</strong></div>
+      <div><span>Emergency events</span><strong id="air-events-emergencies">—</strong></div>
+    </div>
+    <section class="panel">
+      <div class="panelhead air-events-heading">
+        <h2>Aircraft event log</h2>
+        <div class="seg" id="air-events-filters" role="group" aria-label="Event type">
+          <button type="button" data-kind="all" aria-pressed="true">All</button>
+          <button type="button" data-kind="range" aria-pressed="false">Range records</button>
+          <button type="button" data-kind="emergency" aria-pressed="false">Emergencies</button>
+        </div>
+      </div>
+      <p id="air-events-message" role="status" class="air-events-message" hidden></p>
+      <ol id="air-events-log" aria-label="Recorded aircraft events"></ol>
+      <div class="air-events-foot">
+        <span id="air-events-period"></span>
+        <div role="group" aria-label="Event history pages">
+          <button id="air-events-newer" class="subtlebtn" type="button" disabled>Newer</button>
+          <button id="air-events-older" class="subtlebtn" type="button" disabled>Older</button>
+        </div>
+      </div>
+    </section>
+  </section>
+  <section id="page-replay" class="page" hidden>
+    <section class="panel replay-player">
+      <div class="panelhead">
+        <h2>Playback timeline</h2>
+        <button id="replay-latest" type="button" class="subtlebtn">Latest recording</button>
+      </div>
+      <div class="replay-tools">
+        <label>Station date<input id="replay-day" type="date" disabled></label>
+        <label>Station time<input id="replay-time" type="time" step="1" disabled></label>
+        <label id="replay-fold-label" hidden>Clock change<select id="replay-fold"></select></label>
+        <button type="button" id="replay-go" class="subtlebtn" disabled>Go</button>
+        <div class="replay-transport">
+          <button id="replay-play" type="button" class="subtlebtn" disabled>Play</button>
+          <label>Speed<select id="replay-speed"><option value="1">1×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="30">30×</option><option value="60">60×</option><option value="300">300×</option><option value="600">600×</option></select></label>
+          <label>Map refresh<select id="replay-hz"><option value="30">30 Hz</option><option value="60" selected>60 Hz</option></select></label>
+        </div>
+        <div class="replay-motion-control">
+          <label>Map motion<select id="replay-motion"><option value="smooth" selected>Smooth</option><option value="recorded">Recorded steps</option></select></label>
+        </div>
+      </div>
+      <div class="replay-timeline">
+        <input id="replay-scrub" aria-label="Recording timeline" type="range" min="0" max="1" step="1" value="0" disabled>
+        <div class="replay-axis"><span id="replay-first">—</span><strong id="replay-timestamp">—</strong><span id="replay-last">—</span></div>
+      </div>
+      <div class="replay-note"><span id="replay-state" role="status">Opening archive…</span><button id="replay-next" type="button" class="subtlebtn" hidden>Next recording</button></div>
+    </section>
+    <div class="replay-grid">
+      <section class="panel">
+        <div class="panelhead replay-maphead">
+          <h2>Recorded airspace</h2>
+          <div class="replay-view-buttons" role="group" aria-label="Map view">
+            <button id="replay-zoom-out" type="button" class="subtlebtn replay-zoom-button" aria-label="Zoom out" title="Zoom out" aria-controls="replay-map">−</button>
+            <button id="replay-zoom-in" type="button" class="subtlebtn replay-zoom-button" aria-label="Zoom in" title="Zoom in" aria-controls="replay-map">+</button>
+            <button id="replay-reset-view" type="button" class="subtlebtn" title="Center on the station at the original zoom" aria-controls="replay-map">Reset view</button>
+          </div>
+        </div>
+        <div class="replay-map-options">
+          <div class="replay-size-control">
+            <label for="replay-plane-size">Plane size</label>
+            <input id="replay-plane-size" type="range" min="50" max="200" step="5" value="100" aria-valuetext="100%" aria-controls="replay-map">
+            <output id="replay-plane-size-value" for="replay-plane-size" aria-live="off">100%</output>
+          </div>
+          <span class="replay-nav-hint">Drag to pan · Scroll or pinch to zoom</span>
+        </div>
+        <div id="replay-map" class="replay-map">
+          <canvas tabindex="0" role="group" aria-roledescription="interactive map" aria-label="Recorded aircraft" aria-describedby="replay-map-keys"></canvas>
+          <span id="replay-map-keys" hidden>Arrow keys pan. Plus and minus zoom. Home resets the view. Select an aircraft in the list for details. Gray marks indicate estimated positions.</span>
+        </div>
+        <div class="replay-mapfoot"><span id="replay-mapcount">0 positioned</span><span id="replay-motion-note">Icons show relative aircraft size. Gray aircraft are estimated for up to 90 s within 250 NM.</span><span>Map · Natural Earth</span></div>
+        <section class="replay-detail" aria-labelledby="replay-selection">
+          <strong id="replay-selection">Aircraft details</strong>
+          <span id="replay-detail">Select an aircraft on the map or in the list.</span>
+          <p id="replay-detail-note" hidden></p>
+          <div id="replay-detail-fields" hidden></div>
+          <details id="replay-detail-all" hidden>
+            <summary>All recorded fields</summary>
+            <pre id="replay-detail-json"></pre>
+          </details>
+          <div id="replay-radio-packets"></div>
+        </section>
+      </section>
+      <section class="panel replay-aircraft">
+        <div class="panelhead"><h2>Aircraft heard</h2><span id="replay-count" class="miniunit">0 aircraft</span></div>
+        <label class="replay-search">Find an aircraft<input type="search" id="replay-search" placeholder="Callsign or hex" autocomplete="off"></label>
+        <div class="replay-scroll"><table id="replay-list"><thead><tr><th>Aircraft</th><th>Altitude</th><th>Position</th></tr></thead><tbody></tbody></table><p id="replay-empty" class="small">No frame selected.</p></div>
+      </section>
+    </div>
+    <section class="panel replay-radio" aria-labelledby="replay-radio-title">
+      <div class="panelhead"><h2 id="replay-radio-title">Original radio messages</h2></div>
+      <div class="replay-radio-body">
+        <p id="replay-radio-status"></p>
+        <p id="replay-radio-minute"></p>
+        <ul id="replay-radio-files" hidden></ul>
+        <details><summary>Find a radio minute</summary>
+          <form id="replay-radio-find">
+            <label>Station date and time<input id="replay-radio-time" type="datetime-local" step="60" required></label>
+            <button class="subtlebtn" type="submit">Find recordings</button>
+          </form>
+        </details>
+        <button id="replay-radio-follow" class="subtlebtn" type="button" hidden>Follow playback time</button>
+      </div>
+    </section>
+    <p id="replay-archive-info" class="footnote"></p>
+  </section>
+  <section id="page-coverage" class="page" hidden>
+    <div class="coverage-grid">
+      <section class="panel"><div class="panelhead"><h2>Range comparison</h2></div>
+        <div class="pad" id="coverage-controls" hidden><label for="coverage-mode" class="sr-only">Coverage comparison</label><select id="coverage-mode"><option value="site">Today / station baseline</option><option value="antenna">Before / after antenna change</option><option value="low">Before / after · low altitude</option></select></div>
+        <div id="coverage-plot"></div><div class="pad caption" id="coverage-caption"></div></section>
+      <div class="sidepanels">
+        <section class="panel"><div class="panelhead"><h2>Range records</h2></div><div class="pad" id="range-records"></div></section>
+        <section class="panel"><div class="panelhead"><h2>Station antenna</h2></div><div class="pad" id="site-details"></div></section>
+      </div>
+    </div>
+    <section class="panel lower" aria-labelledby="reception-title">
+      <div class="panelhead"><h2 id="reception-title">Reception by direction</h2>
+        <span class="miniunit">30-minute comparison</span></div>
+      <div class="rec-controls"><div><div id="rec-window"></div><div id="rec-coverage" class="caption"></div></div>
+        <label for="rec-reference">Compare with <select id="rec-reference"><option value="week">Typical past week</option></select></label>
+      </div>
+      <div id="rec-gain" class="caption"></div>
+      <table class="rec-table" aria-labelledby="reception-title">
+        <colgroup span="1"></colgroup><colgroup span="2"></colgroup><colgroup span="2"></colgroup>
+        <thead><tr><th scope="col" rowspan="2">Direction</th><th scope="colgroup" colspan="2">Aircraft</th><th scope="colgroup" colspan="2">Typical reach <span>(NM)</span></th></tr>
+        <tr><th scope="col">Current</th><th scope="col">Prior</th><th scope="col">Current</th><th scope="col">Prior</th></tr></thead>
+        <tbody id="rec-body"></tbody>
+      </table>
+      <details class="gain-help"><summary>How the comparison works</summary>
+        <p>Each minute supplies one fresh snapshot of direct ADS-B positions in eight compass sectors. Aircraft is the median count per snapshot. Typical reach is the median of the farthest position in each snapshot where that direction had aircraft. A dash means no measurement.</p>
+        <p>The past-week column takes the median of matching daily values in station time. A day needs at least 20 of 30 fresh samples to count toward the weekly baseline. You can also select an individual day. Traffic patterns, aircraft altitude and receiver changes can all affect the comparison.</p>
+      </details>
+    </section>
+  </section>
+  
+  <section id="page-system" class="page" hidden>
+    <section class="panel station-checks" aria-labelledby="station-check-heading">
+      <div class="panelhead"><h2 id="station-check-heading">Station checks</h2><span class="miniunit" id="station-check-count"></span></div>
+      <div class="pad" id="station-checks"></div>
+    </section>
+    <section class="panel"><div class="panelhead"><h2>Feeder diagnostics</h2></div><div id="feeder-details"></div></section>
+    <div class="sys-grid lower"><section class="panel"><div class="panelhead"><h2>Raspberry Pi health</h2></div><div class="pad" id="health"></div></section><section class="panel"><div class="panelhead"><h2>Core utilization &amp; frequency</h2></div><div class="pad" id="cores-system"></div></section></div>
+    <section class="panel lower"><div class="panelhead"><h2>Recent events</h2></div><div id="events"></div></section>
+  </section>
+  <section id="page-links" class="page" hidden>
+    <section class="panel">
+      <div class="panelhead"><h2>Receiver pages</h2></div>
+      <div id="receiver-links"></div>
+    </section>
+    <section class="panel lower"><div class="panelhead"><div><h2>Feeder websites</h2><div class="caption">Open the MyIP and MyFeed checks from the station network to identify this receiver.</div></div></div><div id="provider-links" class="provider-grid"></div></section>
+  </section>
+  <section id="page-export" class="page" hidden>
+    <section class="panel" aria-labelledby="flight-export-title">
+      <div class="panelhead"><h2 id="flight-export-title">Flight export</h2></div>
+      <form class="pad" id="flight-export-form">
+        <p>Download an offline track report, CSV and recorded observations for one aircraft.</p>
+        <div class="flight-export-grid">
+          <label>Find by<select id="fx-mode"><option value="callsign">Callsign</option><option value="icao">Aircraft address (hex)</option></select></label>
+          <label><span id="fx-id-label">Callsign</span><input id="fx-id" required maxlength="8" placeholder="TEST124" spellcheck="false" autocapitalize="characters" autocomplete="off"></label>
+          <label>From<input id="fx-start" required type="datetime-local"></label>
+          <label>Until<input id="fx-end" required type="datetime-local"></label>
+          <label>Time zone<select id="fx-zone"><option value="station">Station time</option><option value="UTC">UTC</option></select></label>
+        </div>
+        <label class="fx-radio"><input id="fx-radio" type="checkbox" checked> Include original radio messages when available</label>
+        <div class="fx-actions">
+          <button type="submit" class="subtlebtn" id="fx-submit">Download flight ZIP</button>
+          <button type="button" class="subtlebtn" id="fx-cancel" hidden>Cancel</button>
+          <a id="fx-save" hidden>Save ZIP again</a>
+        </div>
+        <output id="fx-status" class="caption" role="status" aria-live="polite"></output>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="export-history-heading">
+      <div class="panelhead"><h2 id="export-history-heading">Minute history</h2></div>
+      <div class="pad">
+        <p>Download receiver, Pi and fan metrics together. CSV includes station and UTC time. Blank cells indicate unavailable readings. JSON also includes recorded fan starts and cooling events.</p>
+        <div class="trendcontrols">
+          <div class="selectfield"><label for="export-window">Time range</label>
+            <select id="export-window"><option value="1">Last hour</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option></select>
+          </div>
+          <div><button id="export-csv" type="button" class="subtlebtn">Download CSV</button>
+            <button id="export-json" type="button" class="subtlebtn">Download JSON</button></div>
+        </div>
+        <output id="export-status" class="caption" role="status" aria-live="polite"></output>
+      </div>
+    </section>
+    <section class="panel lower" aria-labelledby="export-snapshot-heading">
+      <div class="panelhead"><h2 id="export-snapshot-heading">Latest snapshots</h2></div>
+      <div class="pad">
+        <div class="trendcontrols">
+          <div class="selectfield"><label for="export-snapshot">Dataset</label>
+            <select id="export-snapshot"><option value="live">Station and feeder status</option><option value="coverage">Coverage and range records</option><option value="events">Recent station events</option></select>
+          </div>
+          <button id="export-snapshot-json" type="button" class="subtlebtn">Download JSON</button>
+        </div>
+        <output id="snapshot-status" class="caption" role="status" aria-live="polite"></output>
+      </div>
+    </section>
+  </section>
+  <noscript>Enable JavaScript to view live receiver data.</noscript>
+</main>
+<footer><span>ADS-B Platform</span><span>Station time <b>·</b> %%TIME_ZONE%%</span></footer>
+</body></html>

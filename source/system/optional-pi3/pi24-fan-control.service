@@ -1,0 +1,24 @@
+# Managed by Pi24-Fan-Trial.py
+[Unit]
+Description=Receiver Pi temperature-controlled fan
+After=systemd-modules-load.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/bin/python3 -I /usr/local/sbin/pi24-fan-control --serve-control
+ExecStopPost=/usr/bin/python3 -I /usr/local/sbin/pi24-fan-control --restore-control
+RuntimeDirectory=pi24-fan-control
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=restart
+UMask=0022
+WatchdogSec=10s
+WatchdogSignal=SIGKILL
+TimeoutStartSec=30s
+TimeoutStopSec=8s
+Restart=on-failure
+RestartSec=15s
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>ADS-B Platform · Flight export</title>
+<style>
+:root{color-scheme:dark;--bg:#09131a;--panel:#13232d;--edge:#30444e;--muted:#a5bac5;--ink:#eef6f6;--mint:#78e2c1;--gold:#ffbf71;--blue:#8ac6ff;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Segoe UI',system-ui,sans-serif}header{border-bottom:1px solid var(--edge);background:#101d25}header>div,main{max-width:1190px;margin:0 auto;padding:13px 24px}header>div{display:flex;gap:.6rem;align-items:center}.brandmark{color:var(--mint)}header small{margin-left:auto;color:var(--muted)}main{padding-top:26px;padding-bottom:35px}h1,h2,p{margin:0}h1{font-size:clamp(1.7rem,3.5vw,2.65rem);letter-spacing:-.04em;line-height:1.14}h2{font-size:1.02rem}.muted,.sub{color:var(--muted)}.warning{border-left:3px solid var(--gold);background:#2b2922;color:#ffe0ac;padding:9px 13px;margin:0 0 12px;overflow-wrap:anywhere;font-size:.86rem}.sub{margin:7px 0 19px;font-size:.89rem}.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:13px}.kpis>div,.card{background:var(--panel);border:1px solid var(--edge);border-radius:10px}.kpis>div{padding:13px 16px}.kpis span,dt,.subtitle{font-size:.78rem;color:var(--muted)}.kpis strong{display:block;color:var(--mint);font:600 1.3rem/1.5 var(--mono);overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,.85fr);gap:13px;align-items:start}.card{min-width:0;overflow:hidden}.cardhead{border-bottom:1px solid var(--edge);padding:12px 15px;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;justify-content:space-between}.cardhead small{color:var(--muted)}#map{width:100%;height:auto;display:block;background:#0e1d26}svg text{fill:var(--muted);font:11px var(--mono)}.gridline{stroke:#29404a;stroke-width:1}.axis{stroke:#526e7a;stroke-width:1}.track,.altline{fill:none;stroke-linejoin:round;stroke-linecap:round;stroke-width:2}.track{stroke:var(--mint)}.altline{stroke:var(--gold)}.saved-point{fill:var(--mint)}.chosen{fill:var(--gold);stroke:#09151c;stroke-width:2}.site{fill:#101d25;stroke:var(--blue);stroke-width:2}.site-label{fill:var(--blue);paint-order:stroke;stroke:#0e1d26;stroke-width:3}.graphnote,.note{margin:0;padding:9px 15px;color:var(--muted);font-size:.8rem}.maplegend{display:flex;flex-wrap:wrap;gap:6px 15px;border-top:1px solid var(--edge)}.dot{color:var(--mint)}.orange{color:var(--gold)}.blue{color:var(--blue)}.details{padding:15px}.samplehead{display:flex;flex-wrap:wrap;gap:5px;align-items:baseline;justify-content:space-between}.samplehead strong{font:600 1.08rem var(--mono)}.samplehead small{color:var(--muted);font-size:.78rem}.slide{display:flex;gap:9px;align-items:center;margin:14px 0 12px}.slide input{min-width:30px;width:100%;accent-color:var(--mint)}button{color:var(--ink);font:inherit;padding:3px 11px;border-radius:6px;border:1px solid #4d6470;background:#132832}button:disabled{opacity:.35}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px}dl{margin:0}dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:baseline;border-top:1px solid #2b404c;padding:6px 0}dd{margin:0;text-align:right;overflow-wrap:anywhere;font:500 .86rem/1.4 var(--mono)}details{border-top:1px solid var(--edge);padding:10px 15px}summary{color:var(--mint);cursor:pointer}pre{font:12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0}.altcard{margin-top:13px}.altcard svg{display:block;width:100%;height:auto}.empty{fill:var(--muted)}footer{font-size:.8rem;color:var(--muted);margin-top:16px}noscript{display:block;padding:10px}
+@media(max-width:750px){.grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}header>div,main{padding-left:13px;padding-right:13px}.kpis>div{padding:10px}.kpis strong{font-size:1.1rem}}@media print{:root{color-scheme:light}body{background:#fff;color:#111}.card,.kpis>div,header{background:#fff;color:#111}.slide{display:none}.card,details{break-inside:avoid}}
+</style></head><body><header><div><span aria-hidden="true" class="brandmark">◈</span><strong>ADS-B Platform</strong><small>Offline flight export</small></div></header>
+<main><h1 id="title">Flight observations</h1><p id="sub" class="sub"></p>
+<p class="warning" id="warnings" role="status" hidden></p>
+<div class="kpis"><div><span>Archived snapshots</span><strong id="count">—</strong></div><div><span>With position</span><strong id="poscount">—</strong></div><div><span>Highest barometric altitude</span><strong id="highest">—</strong></div><div><span>Squawks in snapshots</span><strong id="codes">—</strong></div></div>
+<div class="grid"><div><section class="card"><div class="cardhead"><h2>Recorded ground track</h2><small>N ↑ · nautical miles from the receiver</small></div>
+<svg id="map" viewBox="0 0 660 405" role="img" aria-label="Observed track on a local geographic grid"></svg><div class="maplegend graphnote"><span><b class="blue">◇</b> Station receiver</span><span><b class="dot">●</b> Saved position</span><span><b class="orange">●</b> Selected snapshot</span></div></section>
+<section class="card altcard"><div class="cardhead"><h2>Barometric altitude</h2><small>Feet · station time</small></div><svg id="alt" viewBox="0 0 660 140" role="img" aria-label="Saved barometric altitude over time"></svg></section></div>
+<section class="card"><div class="cardhead"><h2>Inspect a snapshot</h2></div><div class="details"><div class="samplehead"><strong id="when">—</strong><small id="which"></small></div><div class="slide"><button type="button" id="prev" aria-label="Previous snapshot">‹</button><input type="range" id="pick" aria-label="Selected snapshot" min="0" max="0" value="0" step="1"><button type="button" id="next" aria-label="Next snapshot">›</button></div><dl id="values"></dl></div>
+<details><summary>All exported fields for this snapshot</summary><pre id="fields"></pre></details></section></div>
+<footer><p id="capture"></p><p id="availability"></p></footer><noscript>Open this file in a browser with JavaScript enabled to inspect the saved observations.</noscript></main>
+<script type="application/json" id="flightdata">%%SNAPSHOTS%%</script><script>
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const data = JSON.parse($('flightdata').textContent);
+  const rows = data.rows;
+  const number = Number.isFinite;
+  const stationZone = '%%TIME_ZONE%%';
+  const timeFormat = new Intl.DateTimeFormat('en-US',{timeZone:stationZone,hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
+  const shortTime = new Intl.DateTimeFormat('en-US',{timeZone:stationZone,hour:'numeric',minute:'2-digit'});
+  const day = new Intl.DateTimeFormat('en-US',{timeZone:stationZone,month:'short',day:'numeric',year:'numeric'});
+  const fmt = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+  const show = v => v===undefined || v===null || v===''?'—':String(v);
+  function display(key,value){$(key).textContent=value;}
+  function shape(root,tag,attrs={},label){
+    const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(const [key,val] of Object.entries(attrs))n.setAttribute(key,String(val));
+    if(label!==undefined)n.textContent=label;
+    root.append(n);
+    return n;
+  }
+  function text(root,x,y,label,attrs={}){return shape(root,'text',{x,y,'text-anchor':'middle',...attrs},label);}
+  function path(root,points,cls){
+    let open=false, d='';
+    for(const p of points){
+      if(!p){open=false;continue;}
+      if(p.gap)open=false;
+      d+=(open?' L':' M')+p.x.toFixed(2)+' '+p.y.toFixed(2); open=true;
+    }
+    if(d)shape(root,'path',{d:d.trim(),class:cls});
+  }
+  function niceStep(size){
+    const m=10**Math.floor(Math.log10(size)),n=size/m;
+    return (n<=1?1:n<=2?2:n<=5?5:10)*m;
+  }
+  const timed=(t)=>timeFormat.format(t*1000);
+  function labelRange(a,b){
+    if(!number(a)||!number(b))return '';
+    return day.format(a*1000)+' · '+timed(a)+' – '+(day.format(a*1000)===day.format(b*1000)?'':day.format(b*1000)+' · ')+timed(b);
+  }
+  const goodpos=r=>number(r.lat)&&number(r.lon)&&Math.abs(r.lat)<=90&&Math.abs(r.lon)<=180;
+  const getAlt=r=>r.alt ?? r.alt_baro;
+  const calls=[...new Set(rows.map(r=>r.flight||r.callsign).filter(Boolean))];
+  const firstCall=calls.join(' / ')||data.icao;
+  display('title',firstCall); document.title=firstCall+' · ADS-B Platform';
+  display('sub','ICAO '+data.icao+' · Requested window · '+labelRange(data.start,data.end));
+  display('count',fmt.format(rows.length));
+  display('poscount',fmt.format(rows.filter(goodpos).length));
+  const alts=rows.map(getAlt).filter(number);
+  display('highest',alts.length?fmt.format(alts.reduce((a,b)=>Math.max(a,b)))+' ft':'—');
+  const squawks=[...new Set(rows.map(r=>r.squawk).filter(v=>v!==null&&v!==undefined&&v!==''))];
+  display('codes',squawks.length?squawks.join(' / '):'Unavailable');
+  if(data.map)document.querySelector('.maplegend').append(document.createTextNode('%%MAP_CREDIT%%'));
+  const raw=data.radio_requested===false?'Raw radio messages were omitted from this export.':data.radio_count?'Raw frames · '+fmt.format(data.radio_count)+' (radio.csv).':'No archived raw frames matched this aircraft and window.';
+  display('capture','Rich aircraft snapshots · '+fmt.format(data.detail_count)+'. '+raw);
+  if(data.warnings.length){
+    $('warnings').hidden=false;
+    const warning=data.warnings[0];
+    display('warnings','Archive warning · '+(typeof warning==='string'?warning:JSON.stringify(warning))+
+      (data.warnings.length>1?' · '+(data.warnings.length-1)+' more in observations.json.':''));
+  }
+  const note=rows.length?'Recorded span · '+labelRange(rows[0].ts,rows[rows.length-1].ts)+'. ':'';
+  display('availability',note+'Blank fields indicate values absent from the saved snapshot. Tracks break at known archive gaps, absent positions and intervals over '+data.gap+' seconds.');
+  const w=660, map=$('map'), chart=$('alt'), [lat0,lon0]=data.receiver;
+  // Match the station basemap's azimuthal equidistant projection, with both axes in NM.
+  const radians=Math.PI/180,originLat=lat0*radians,cosOrigin=Math.cos(originLat),sinOrigin=Math.sin(originLat);
+  const coordinates=rows.map(r=>{
+    if(!goodpos(r))return null;
+    const lat=r.lat*radians,delta=(r.lon-lon0)*radians;
+    const east=Math.cos(lat)*Math.sin(delta);
+    const north=cosOrigin*Math.sin(lat)-sinOrigin*Math.cos(lat)*Math.cos(delta);
+    const dot=sinOrigin*Math.sin(lat)+cosOrigin*Math.cos(lat)*Math.cos(delta);
+    const arc=Math.atan2(Math.hypot(east,north),dot);
+    const scale=arc?3440.065*arc/Math.sin(arc):3440.065;
+    return {x:east*scale,y:north*scale};
+  });
+  const minmax=(list,x)=>[list.reduce((a,v)=>Math.min(a,v),x),list.reduce((a,v)=>Math.max(a,v),x)];
+  // An absent-aircraft frame between two observations is also a break. A missing
+  // position alone interrupts only the map; valid altitude can span the same interval.
+  const breaks=new Set(),posBreaks=new Set();
+  const sortedGaps=[...data.gaps].sort((a,b)=>a.start_ms-b.start_ms);
+  let k=0;
+  for(let i=1;i<rows.length;i++){
+    const a=Math.round(rows[i-1].ts*1000),b=Math.round(rows[i].ts*1000);
+    if(b-a>data.gap*1000)breaks.add(i);
+    while(k<sortedGaps.length&&sortedGaps[k].end_ms<=a)k++;
+    for(let j=k;j<sortedGaps.length&&sortedGaps[j].start_ms<b;j++){
+      if(sortedGaps[j].end_ms>a)(sortedGaps[j].kind==='position_absent'?posBreaks:breaks).add(i);
+    }
+  }
+  const gap=i=>breaks.has(i);
+  function setupMap(){
+    const left=48,right=w-20,top=18,bottom=375;
+    const good=coordinates.filter(Boolean);
+    if(!good.length){text(map,w/2,200,'No positions were saved for these snapshots.');return [];}
+    let [x0,x1]=minmax(good.map(p=>p.x),0),[y0,y1]=minmax(good.map(p=>p.y),0);
+    const scale=Math.max((x1-x0)/(right-left),(y1-y0)/(bottom-top),.006)*1.18;
+    const midx=(x0+x1)/2,midy=(y0+y1)/2;
+    const px=x=>(left+right)/2+(x-midx)/scale,py=y=>(top+bottom)/2-(y-midy)/scale;
+    const floorx=midx-(right-left)*scale/2,ceilx=midx+(right-left)*scale/2;
+    const floory=midy-(bottom-top)*scale/2,ceily=midy+(bottom-top)*scale/2;
+    if(data.map){
+      const clip=shape(shape(map,'defs',{}),'clipPath',{id:'region-clip'});
+      shape(clip,'rect',{x:left,y:top,width:right-left,height:bottom-top});
+      const group=shape(map,'g',{'clip-path':'url(#region-clip)'});
+      shape(group,'image',{href:data.map,x:px(-540),y:py(440),width:1080/scale,height:880/scale,opacity:.82});
+    }
+    const step=niceStep(scale*77);
+    for(let v=Math.ceil(floorx/step)*step;v<=ceilx;v+=step){
+      shape(map,'line',{x1:px(v),x2:px(v),y1:top,y2:bottom,class:Math.abs(v)<.00001?'axis':'gridline'});
+      text(map,px(v),bottom+18,fmt.format(Math.abs(v))+(v<0?' W':v>0?' E':''));
+    }
+    for(let v=Math.ceil(floory/step)*step;v<=ceily;v+=step){
+      shape(map,'line',{y1:py(v),y2:py(v),x1:left,x2:right,class:Math.abs(v)<.00001?'axis':'gridline'});
+      text(map,left-6,py(v)+4,fmt.format(Math.abs(v))+(v<0?' S':v>0?' N':''),{'text-anchor':'end'});
+    }
+    const points=coordinates.map((p,i)=>p?{x:px(p.x),y:py(p.y),gap:gap(i)||posBreaks.has(i)}:null);
+    path(map,points,'track');
+    for(const p of points){if(p)shape(map,'circle',{cx:p.x,cy:p.y,r:1.7,class:'saved-point'});}
+    const sx=px(0),sy=py(0);
+    shape(map,'path',{d:'M'+sx+' '+(sy-5)+' l5 5 -5 5 -5 -5 Z',class:'site'});
+    const north=sy>60;
+    text(map,sx,sy+(north?-11:18),'Station',{class:'site-label'});
+    return points;
+  }
+  function setupChart(){
+    const a=rows[0]?.ts,b=rows[rows.length-1]?.ts;
+    if(!alts.length){text(chart,w/2,73,'No numeric barometric altitude was saved.');return [];}
+    const [low,high]=minmax(alts,alts[0]);const delta=Math.max(high-low,100);
+    const margin=delta*.1; const left=54,right=w-24,top=16,bottom=104;
+    const px=t=>a===b?(left+right)/2:left+(right-left)*(t-a)/(b-a);
+    const py=h=>bottom-(bottom-top)*(h-(low-margin))/(high-low+2*margin);
+    for(const y of (high===low?[low]:[low,high])){
+      text(chart,left-6,py(y)+4,fmt.format(y),{'text-anchor':'end'});
+      shape(chart,'line',{x1:left,x2:right,y1:py(y),y2:py(y),class:'gridline'});
+    }
+    text(chart,left,bottom+20,shortTime.format(a*1000),{'text-anchor':'start'});
+    if(a!==b)text(chart,right,bottom+20,shortTime.format(b*1000),{'text-anchor':'end'});
+    const points=rows.map((r,i)=>number(getAlt(r))?{x:px(r.ts),y:py(getAlt(r)),gap:gap(i)}:null);
+    path(chart,points,'altline');
+    for(const p of points)if(p)shape(chart,'circle',{cx:p.x,cy:p.y,r:1.3,fill:'var(--gold)'});
+    return points;
+  }
+  const mapPoints=setupMap(), altPoints=setupChart();
+  const mapPin=shape(map,'circle',{r:5,class:'chosen'}),altPin=shape(chart,'circle',{r:4,class:'chosen'});
+  function pin(node,p){
+    node.setAttribute('visibility',p?'visible':'hidden');
+    if(p){node.setAttribute('cx',String(p.x));node.setAttribute('cy',String(p.y));}
+  }
+  const pick=$('pick'); pick.max=Math.max(rows.length-1,0);
+  function set(i){
+    const row=rows[i];pick.value=i;
+    $('prev').disabled=!row||i===0;$('next').disabled=!row||i===rows.length-1;pick.disabled=rows.length<2;
+    pin(mapPin,mapPoints[i]);pin(altPin,altPoints[i]);
+    if(!row){display('when','No snapshots');return;}
+    display('when',timed(row.ts));display('which',(i+1)+' of '+rows.length);
+    const coords=goodpos(row)?row.lat.toFixed(5)+', '+row.lon.toFixed(5):null;
+    const units=(v,u)=>number(v)?fmt.format(v)+' '+u:show(v);
+    const props=[['Callsign',show(row.flight||row.callsign)],['Position',show(coords)],
+      ['Position source',show(row.source)],['Position age',units(row.seen_pos,'s')],
+      ['Barometric altitude',units(getAlt(row),'ft')],['Ground speed',units(row.gs,'kt')],
+      ['Ground track',number(row.track)?fmt.format(row.track)+'°':show(row.track)],
+      ['Squawk',show(row.squawk)],['Emergency status',show(row.emergency)],['Signal',units(row.rssi,'dBFS')]];
+    const list=$('values');list.replaceChildren();
+    for(const [key,val] of props){const pair=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=val;pair.append(dt,dd);list.append(pair);}
+    display('fields',JSON.stringify(row,null,2));
+    pick.setAttribute('aria-valuetext',(i+1)+' of '+rows.length+', '+timed(row.ts));
+  }
+  function bindPlot(plot,points,ignoreY){
+    plot.addEventListener('click',e=>{
+      const ctm=plot.getScreenCTM();if(!ctm)return;
+      const at=plot.createSVGPoint();at.x=e.clientX;at.y=e.clientY;
+      const target=at.matrixTransform(ctm.inverse());
+      let best=Infinity,index=-1;
+      for(let i=0;i<points.length;i++){
+        const p=points[i];if(!p)continue;
+        const d=(target.x-p.x)**2+(ignoreY?0:(target.y-p.y)**2);
+        if(d<best){best=d;index=i;}
+      }
+      if(index!==-1)set(index);
+    });
+  }
+  bindPlot(map,mapPoints,false);bindPlot(chart,altPoints,true);
+  pick.addEventListener('input',()=>set(Number(pick.value)));
+  $('prev').addEventListener('click',()=>set(Math.max(Number(pick.value)-1,0)));
+  $('next').addEventListener('click',()=>set(Math.min(Number(pick.value)+1,rows.length-1)));
+  set(0);
+})();
+</script></body></html>

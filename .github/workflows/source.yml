@@ -1,0 +1,59 @@
+name: Source checks and initial beta
+
+on:
+  push:
+    branches: [project-structure, main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Get the public commit without stored credentials
+        run: |
+          git init -q
+          git fetch --quiet --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach "$GITHUB_SHA"
+      - name: Test recording, events, sample flight and web assets
+        run: |
+          python3 -B -m unittest discover -s tests -v
+          node tests/test_plane_icons.js
+          node tests/test_metadata_families.js
+          python3 -B tools/build.py station.example.json "$RUNNER_TEMP/adsb-stage"
+          find "$RUNNER_TEMP/adsb-stage" -type f -name '*.js' -print0 | xargs -0 -n 1 node --check
+
+  publish-beta-1:
+    needs: test
+    # Only the original transition from the project skeleton can publish this beta.
+    if: >-
+      github.repository == 'tashkb-pixel/ADS-B_Platform' &&
+      github.ref == 'refs/heads/project-structure' &&
+      github.event.before == '7fb14bbded8992f8548013316445de2d7280bb38'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      TAG: v0.1.0-beta.1
+    steps:
+      - name: Archive the tested commit without executing project code
+        run: |
+          git init -q
+          git fetch --quiet --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          archive="ADS-B-Platform-$TAG-source.zip"
+          git archive --format=zip --prefix="ADS-B-Platform-$TAG/" -o "$archive" "$GITHUB_SHA"
+          unzip -tq "$archive"
+          sha256sum "$archive" > "$archive.sha256"
+          git show "$GITHUB_SHA:docs/beta-1.md" > notes.md
+      - name: Publish the source prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="ADS-B-Platform-$TAG-source.zip"
+          gh release create "$TAG" "$archive" "$archive.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "ADS-B Platform $TAG · Source beta" --notes-file notes.md \
+            --prerelease --latest=false

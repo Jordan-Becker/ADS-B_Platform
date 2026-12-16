@@ -1,0 +1,41 @@
+.air-events-summary{display:grid;grid-template-columns:1.35fr 1.2fr 1fr 1fr;background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:14px}
+.air-events-summary>div{min-width:0;padding:14px 18px}
+.air-events-summary>div+div{border-left:1px solid var(--line)}
+.air-events-summary span,.air-events-summary small{display:block;color:var(--muted);font-size:12px}
+.air-events-summary strong{display:block;margin-top:4px;font:600 22px/1.3 var(--mono);color:var(--text)}
+.air-events-summary small{margin-top:3px}
+#air-events-monitor[data-health=good]{color:var(--green)}
+#air-events-monitor[data-health=warn]{color:var(--accent)}
+.air-events-heading{gap:8px;flex-wrap:wrap}
+.air-events-message,.air-events-foot{margin:0;padding:12px 18px;color:var(--muted);font-size:13px}
+#air-events-log{padding:0;margin:0;list-style:none}
+.air-event-record{display:grid;grid-template-columns:minmax(118px,.9fr) minmax(230px,3fr) auto;gap:12px;align-items:start;padding:13px 18px;border-bottom:1px solid var(--line)}
+.air-event-record time{color:var(--muted);font:12px/1.6 var(--mono)}
+.air-event-record time span{display:block}
+.air-event-record h3{margin:0 0 4px;font-size:15px;color:var(--text)}
+.air-event-record[data-kind=emergency] h3{color:var(--accent)}
+.air-event-record p{margin:2px 0 0;font:12px/1.6 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.air-event-record .air-event-aircraft{color:var(--text)}
+.air-event-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:7px 14px}
+.air-event-links a{font-size:13px;align-self:center}
+.air-events-foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.air-events-foot>div{display:flex;gap:6px}
+#page-events button:disabled{opacity:.45;cursor:default}
+@media(min-width:1081px) and (max-width:1190px){
+  .topinner:has(a[href="#events"]){flex-wrap:wrap;gap:0 20px;padding-top:9px}
+  .topinner nav:has(a[href="#events"]){order:3;width:100%;justify-content:space-between;gap:10px}
+}
+@media(max-width:750px){
+  .air-event-record{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 14px}
+  .air-event-record time{grid-column:1/-1}.air-event-record time span{display:inline}.air-event-record time span+span::before{content:' · '}
+  .air-events-summary>div{padding:10px 12px}
+}
+@media(max-width:650px){.topinner nav:has(a[href="#events"]){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0 2px}.topinner nav:has(a[href="#events"]) a{text-align:center;padding:8px 0;font-size:12px}}
+@media(max-width:560px){
+  .air-events-summary{grid-template-columns:1fr 1fr}
+  .air-events-summary>div:nth-child(3){border-left:0}.air-events-summary>div:nth-child(n+3){border-top:1px solid var(--line)}
+  .air-events-heading,.air-events-message,.air-events-foot{padding:10px 14px}
+  .air-event-record{grid-template-columns:1fr}.air-event-links{justify-content:flex-start}
+  .air-events-heading .seg{max-width:100%}.air-events-heading .seg button{font-size:12px;padding:6px 8px}
+}
+.air-event-samples{grid-column:1/-1;min-width:0}
