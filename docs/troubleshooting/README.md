@@ -1,5 +1,21 @@
 # Troubleshooting
 
+## Raspberry Pi image
+
+| Symptom | What to check |
+| --- | --- |
+| No setup page | Give the first boot several minutes. Check Ethernet, look up the Pi's IPv4 address in your router and open that address on port 8080. Finish any OS account prompt on the Pi screen. |
+| Windows can't find the boot partition | Reinsert the verified card, cancel any format prompt and make sure only one ADS-B Platform card is connected. Alternatively, use the code on the Pi screen. |
+| Missing setup code | Before saving station settings, run `sudo cat /var/lib/adsb-setup/code` locally on the Pi. Keep the result private. |
+| Setup closed after saving | This is expected. Use `http://raspberrypi.local/dashboard/` without port 8080 or substitute the Pi's local address. |
+| Empty map | Check the antenna, USB receiver and power supply, then run `sudo /usr/local/sbin/adsb-check` on the Pi. Fresh snapshots can contain zero aircraft. |
+| No replay yet | Wait for position reports, allow a few minutes for the first recording and check available storage. |
+| Feeder says “Not installed” | The image receives locally. Provider software and registration are separate. |
+
+To return to your existing receiver, shut down the Pi safely and reinstall your original card with power disconnected.
+
+## Desktop demo and development
+
 | Symptom | Check |
 | --- | --- |
 | The command cannot find demo.py | Open a terminal in the extracted folder that contains README.md and the tools directory. |

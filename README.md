@@ -1,45 +1,30 @@
 # ADS-B Platform
 
-Record ADS-B traffic on a Raspberry Pi, replay a flight, and inspect the radio messages behind its track. The dashboard brings together aircraft events, range history, signal quality, cooling and feeder status.
+Track aircraft with a Raspberry Pi and an RTL-SDR. When a flight catches your eye, replay its path, inspect the radio messages your antenna received and save a report you can open offline.
 
-**v0.1.0-beta.1 · Source beta**  
-The local demo runs with Python 3.11 or newer and a modern browser. It generates two aircraft and ten minutes of traffic on your computer. No radio, Raspberry Pi, account or Python packages are required for the demo.
+**[Download the Pi 3 B+ image](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.2/ADS-B-Platform-Pi3-test02.img.xz)** · [First boot](docs/first-boot.md) · [Try the demo](docs/demo.md) · [Give feedback](https://github.com/tashkb-pixel/ADS-B_Platform/issues/new?template=feedback.yml)
 
-## Try the sample flight
+> [!IMPORTANT]
+> **Experimental beta 2.** The image passed automated checks. I haven’t booted it on a physical Pi or tested it with a live radio yet. Use a **spare** microSD card and keep your working card safe.
 
-1. Download the [source ZIP from the beta release](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.1) and extract it.
-2. Open a terminal in the folder containing this README. Run the command for your system.
-3. Open the local address printed in the terminal. Keep the terminal open while you explore.
+## Get started
 
-**Windows Command Prompt**
+**With a receiver** — Start with a Pi 3 B+, a 1090 MHz antenna, an RTL-SDR, Ethernet and a spare card of 16 GB or more. Follow the [setup guide](docs/first-boot.md) to flash the image and enter your antenna location. Keep it on a trusted network. Anyone who can open the dashboard can see that location.
 
-```bat
-py -3 -B tools\demo.py
-```
+**Without a receiver** — [Run the sample flight](docs/demo.md) on Windows, macOS or Linux. The demo includes ten minutes of simulated traffic. All you need is Python 3.11 or newer and a browser.
 
-**Linux or macOS**
+## What you can do
 
-```sh
-python3 -B tools/demo.py
-```
+- **Watch live traffic.** See nearby aircraft on a tar1090 map and check how many messages your receiver is decoding.
+- **Review a flight.** Open an event in Playback and inspect samples from before and after the trigger.
+- **Compare coverage.** See which directions reach farthest and how today compares with your station’s history.
+- **Check the Pi.** Follow signal quality, message rate, CPU temperature and storage use over time.
+- **Export a flight.** Save a track, recorded radio messages and a standalone HTML report.
 
-Playback opens with **TEST124** selected. Press **Play** to follow the flight. In **Events**, expand **Recorded samples** to see the priority indication change. In **Export**, leave the prefilled times in place and choose **Download flight ZIP**. Open `report.html` from the extracted ZIP to see the offline report.
+The image includes readsb and tar1090. Sharing data with feeder networks requires separate software and registration.
 
-Stop the demo with **Ctrl+C**. It uses a temporary folder and listens on this computer only. The Overview map is a placeholder for tar1090. Receiver links and external provider pages point to separate services.
+## Help shape the next version
 
-## What is included
+I’m actively working on this project. Some of the code and documentation were generated with AI. You’re welcome to try it, change it, submit a pull request or [tell me what worked and what didn’t](https://github.com/tashkb-pixel/ADS-B_Platform/issues/new?template=feedback.yml). A quick report that your board booted and picked up aircraft is useful too.
 
-| Pages | What you can do |
-| --- | --- |
-| Overview, Trends, Cooling | Inspect message rates, signal quality, CPU load, temperature and fan readings. |
-| Playback, Events | Follow archived tracks, inspect available radio frames and open an event in Playback. |
-| Coverage, System, Links | Compare directional range and check receiver and feeder status. |
-| Export | Save flight tracks, radio frames, observations, an offline report or dashboard history. |
-
-## Raspberry Pi status
-
-This release contains application source, a staging tool and example service definitions. **There is no flashable SD card image or live installer yet.** Keep existing receivers on their current installations. A clean Pi build, first-boot configuration, live radio and feeder tests, hardware controls and upgrades still need verification.
-
-Real station builds display the configured position. Keep settings, recordings and generated output out of public repositories and issue reports.
-
-[Build and test](docs/installation/README.md) · [Station settings](docs/configuration/README.md) · [Troubleshooting](docs/troubleshooting/README.md) · [Code guide](source/README.md) · [MIT license](LICENSE)
+[Release notes and checksums](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.2) · [Troubleshooting](docs/troubleshooting/README.md) · [Source and licenses](docs/sources.md)

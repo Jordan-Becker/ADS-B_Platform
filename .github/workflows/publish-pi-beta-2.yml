@@ -1,0 +1,66 @@
+name: Publish the verified beta 2 image
+on:
+  push:
+    branches: [pi3-beta-2]
+    paths: [.github/workflows/publish-pi-beta-2.yml]
+permissions:
+  contents: read
+jobs:
+  release:
+    if: >-
+      github.repository == 'tashkb-pixel/ADS-B_Platform' &&
+      github.ref == 'refs/heads/pi3-beta-2' &&
+      github.event.before == '64d1bc1aebfd330c2bb95050f6636407a41704c5'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: write
+    env:
+      TAG: v0.1.0-beta.2
+    steps:
+      - name: Read the release notes and verify the unchanged receiver sources
+        run: |
+          git init -q
+          git fetch -q --no-tags --depth=3 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/beta-2.md" > notes.md
+          git diff --exit-code f1f76734e0befb0aa999d86dd52d18df1944c912 "$GITHUB_SHA" -- source tools station.example.json image ':!image/README.md' ':!image/receiver/README.md' ':!image/package-os.sh'
+      - name: Download the two pinned artifacts and verify their digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17063828996/zip" > test02.zip
+          echo '62ab8e6fb0a87e0e28a37a495b5cb6479128b493ded220f1cdc4e0c3e98818ea  test02.zip' | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17065379161/zip" > sources.zip
+          echo '8ad968ea72049720106935561a2c3471b8780a653a1102d75977c7df06e735bb  sources.zip' | sha256sum -c -
+      - name: Check all files for publication
+        run: |
+          mkdir public
+          cd public
+          unzip -q ../test02.zip ADS-B-Platform-Pi3-test02.img.xz ADS-B-Platform-Pi3-test02.img.xz.sha256 Prepare-Card.cmd First-boot.txt Build.txt
+          unzip -q ../sources.zip Packages.tsv OS-sources.tar.part-00 OS-sources.tar.part-01 Receiver-source-and-notices.tar.xz Source-SHA256SUMS.txt
+          grep -q f1f76734e0befb0aa999d86dd52d18df1944c912 Build.txt
+          sha256sum -c ADS-B-Platform-Pi3-test02.img.xz.sha256
+          sha256sum -c Source-SHA256SUMS.txt
+          sha256sum -c - <<'CHECKS'
+          b77dc86a8fc527a5597b8cd57da1b20b6f7e4057cb841d316aeaed68dd5bdf8a  ADS-B-Platform-Pi3-test02.img.xz
+          30c990d70b0c6cad6a8514c2b9a842b9bbdae3dc99e7241fbd42c08ccd4002ea  Prepare-Card.cmd
+          dd87ce66bdde45e72121a94f4a409771b3cb0df319d8443d0a9a803093651389  First-boot.txt
+          e5c886c5c9cfefa52bc2b494bb3dce1032a5737d04b3790cf044b12b3d288a9f  OS-sources.tar.part-00
+          52c0af645f300e166b5c8dda3572298b2490949f15ea9339f05433e44de07b77  OS-sources.tar.part-01
+          3f04916187d73132babbcd7d88153be1a9ba5c40c3d6734161e488d130ea4861  Receiver-source-and-notices.tar.xz
+          46aed56193f9eb701bed0579bbb10c753809eefed2d2df726fd676d7c0227a5a  Packages.tsv
+          CHECKS
+          xz -t ADS-B-Platform-Pi3-test02.img.xz
+          cat OS-sources.tar.part-00 OS-sources.tar.part-01 | tar -tf - > ../source-files.txt
+          test "$(grep -c '[.]dsc$' ../source-files.txt)" -ge 361
+          sha256sum -- * > ../SHA256SUMS.txt
+      - name: Publish as an experimental prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" public/* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Raspberry Pi 3 B+ image · Experimental beta 2" \
+            --notes-file notes.md --prerelease --latest=false
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets \
+            --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'
