@@ -1,0 +1,40 @@
+name: Collect source for the Pi beta
+on:
+  push:
+    branches: [pi3-beta-2]
+    paths:
+      - .github/workflows/package-os.yml
+      - image/package-os.sh
+permissions:
+  actions: read
+  contents: read
+jobs:
+  source:
+    if: github.repository == 'tashkb-pixel/ADS-B_Platform'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 50
+    steps:
+      - name: Check out the packaging script
+        run: |
+          git init -q
+          git fetch -q --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q --detach "$GITHUB_SHA"
+      - name: Verify the original test02 build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17063828996/zip" > build.zip
+          echo '62ab8e6fb0a87e0e28a37a495b5cb6479128b493ded220f1cdc4e0c3e98818ea  build.zip' | sha256sum -c -
+          unzip -q build.zip ADS-B-Platform-Pi3-test02.img.xz
+          echo 'b77dc86a8fc527a5597b8cd57da1b20b6f7e4057cb841d316aeaed68dd5bdf8a  ADS-B-Platform-Pi3-test02.img.xz' | sha256sum -c -
+          rm build.zip
+      - name: Inventory the image and collect exact source packages
+        run: sudo unshare --mount --propagation private bash image/package-os.sh
+      - name: Hand off the source archives for publication
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Pi3-beta2-sources
+          path: sources/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
