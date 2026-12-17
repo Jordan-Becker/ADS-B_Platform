@@ -123,7 +123,7 @@
     if (key === lastFeederList) return;
     lastFeederList = key;
     const providers = window.StationLinks?.providers || [];
-    const rows = clients.map(f => {
+    const rows = clients.filter(f => f.service !== 'Not installed').map(f => {
       const row = node('div', 'feedrow');
       const label = node('div', 'feed-name');
       const provider = providers.find(p => p.id === f.id);
@@ -135,7 +135,7 @@
       row.append(label, pill(f.link));
       return row;
     });
-    clear('feedlist', rows.length ? rows : [empty('Waiting for feeder reports.')]);
+    clear('feedlist', rows.length ? rows : [empty(clients.length ? 'No optional feeders installed.' : 'Waiting for feeder reports.')]);
   }
   function recentReport(ts, maxAge) {
     return number(ts) && now() - ts >= -20 && now() - ts <= maxAge;
@@ -144,6 +144,8 @@
     return number(used) && number(total) ? fmt(used) + ' of ' + fmt(total) : '—';
   }
   function airplanesReport(feeder) {
+    $('airplanes-report').hidden = !feeder || feeder.service === 'Not installed';
+    if ($('airplanes-report').hidden) return;
     const report = feeder?.network_report || {};
     const states = {confirmed:'Listed', unlisted:'Not listed', unknown:'Unknown'};
     const networkFresh = report.state === 'checked' && recentReport(report.ts, 600);
@@ -552,17 +554,18 @@
     if(active==='overview'||active==='coverage')load('coverage',10000,force);
     if(active==='trends'||active==='cooling')load('history',issues.has('history')?10000:60000,force);
   }
-  const altMap=new URL(location.href);altMap.port='8504';altMap.pathname='/';altMap.search='';altMap.hash='';
-  $('directmap').href=altMap.href;
   async function initMap(){
     if(mapReady)return;mapReady=true;
-    const primary=new URL('/tar1090/',location.origin);
-    let route=primary.href;
+    const route=$('maplink').href;
     try{
-      const res=await fetch(primary.href,{signal:AbortSignal.timeout(5000)});
+      const res=await fetch(route,{signal:AbortSignal.timeout(5000)});
       if(!res.ok||!(/<title[^>]*>\s*tar1090|script\.js|tar1090/i.test(await res.text())))throw Error();
-    }catch{route=altMap.href;}
-    $('maplink').href=route;$('airmap').src=route;
+    }catch{
+      $('mapempty').textContent='Live map unavailable. Open Full map to retry.';
+      mapReady=false;
+      return;
+    }
+    $('airmap').src=route;
     $('airmap').hidden=false;$('mapempty').hidden=true;
   }
   function route(){

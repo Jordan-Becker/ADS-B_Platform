@@ -1,0 +1,24 @@
+[Unit]
+Description=Local ADS-B station setup
+Requires=adsb-prepare.service
+After=adsb-prepare.service network.target
+ConditionPathExists=!/etc/adsb-platform/configured
+ConditionPathExists=!/var/lib/adsb-setup/station.json
+
+[Service]
+User=adsb-setup
+Group=adsb-setup
+ExecStart=/usr/bin/python3 -I -B /opt/adsb-platform/source/image/setup/server.py
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/adsb-setup
+RestrictAddressFamilies=AF_INET AF_UNIX
+UMask=0077
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

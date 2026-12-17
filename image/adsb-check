@@ -1,0 +1,41 @@
+#!/usr/bin/python3 -I
+"""Read-only hardware check. No serial numbers, station details or aircraft IDs printed."""
+import json
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import time
+from urllib.request import build_opener, ProxyHandler
+
+failed = []
+def check(label, ok):
+    print(('PASS  ' if ok else 'FAIL  ') + label)
+    if not ok:
+        failed.append(label)
+
+if not Path('/etc/adsb-platform/configured').is_file():
+    sys.exit('Finish local station setup on port 8080 before checking the receiver.')
+for unit in ['lighttpd','readsb','adsb-platform','adsb-platform-events','adsb-platform-replay']:
+    check(unit, subprocess.run(['systemctl','is-active','--quiet',unit+'.service']).returncode == 0)
+with socket.socket() as s:
+    s.settimeout(2)
+    check('One-time setup closed', s.connect_ex(('127.0.0.1',8080)) != 0)
+opener = build_opener(ProxyHandler({}))
+for path in ['/tar1090/','/dashboard/','/dashboard/data/live.json','/dashboard/replay-archive/index.json',
+             '/tar1090/data/aircraft.json','/tar1090/data/receiver.json']:
+    try:
+        with opener.open('http://127.0.0.1'+path, timeout=5) as r:
+            data = r.read(32*1024*1024)
+            ok = r.status == 200 and bool(data)
+            if path.endswith('.json'):
+                value = json.loads(data)
+                if path.endswith('/aircraft.json'):
+                    ok = ok and abs(time.time()-float(value['now'])) < 30
+                    print('      Aircraft in snapshot:',len(value['aircraft']))
+        check(path, ok)
+    except (OSError,ValueError,KeyError,TypeError):
+        check(path,False)
+if failed:
+    sys.exit('Check the SDR, Ethernet and power. Allow two minutes after setup and retry.')
+print('ADS-B Platform checks passed. Confirm real aircraft and playback on the dashboard.')

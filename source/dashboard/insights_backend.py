@@ -155,7 +155,9 @@ class Insights:
             service, link = row.get("service"), row.get("link")
             bad, detail = None, "Uplink status unconfirmed"
             if feeder_evidence:
-                if service in ("Failed", "Stopped", "Missing"):
+                if service == "Not installed":
+                    bad = False
+                elif service in ("Failed", "Stopped", "Missing"):
                     bad, detail = True, f"Feeder service {service.lower()}"
                 elif link in ("Offline", "Disconnected"):
                     bad, detail = True, f"Uplink {link.lower()}"

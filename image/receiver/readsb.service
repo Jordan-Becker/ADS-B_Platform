@@ -1,0 +1,30 @@
+[Unit]
+Description=Local 1090 MHz ADS-B receiver
+ConditionPathExists=/etc/adsb-platform/configured
+After=local-fs.target
+
+[Service]
+Type=simple
+User=readsb
+Group=readsb
+EnvironmentFile=/etc/adsb-platform/readsb.env
+RuntimeDirectory=readsb
+RuntimeDirectoryMode=0755
+StateDirectory=readsb
+StateDirectoryMode=0750
+UMask=0022
+ExecStart=/usr/local/bin/readsb \
+    --device-type rtlsdr --device 0 --gain auto --ppm 0 \
+    --lat=${LAT} --lon=${LON} --max-range 450 \
+    --write-json /run/readsb --write-json-every 1 --json-location-accuracy 2 \
+    --range-outline-hours 876000 --write-state /var/lib/readsb --write-state-every 3600 \
+    --net --net-bind-address 127.0.0.1 --net-bo-port 30005 --quiet
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

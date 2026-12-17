@@ -1,21 +1,21 @@
 'use strict';
 (() => {
-  function receiver(name, path, port) {
+  function receiver(name, path) {
     const target = new URL(path, location.origin);
-    if (port) target.port = String(port);
     return {name, stationUrl:target.href};
   }
   const overrides = AdsbStation.remote || {};
   const receivers = [
     receiver('ADS-B Platform', '/dashboard/'),
-    receiver('PiAware status', '/'),
     receiver('tar1090', '/tar1090/'),
-    receiver('SkyAware', '/skyaware/'),
-    receiver('Map only', '/', 8504),
-    receiver('Flightradar24', '/', 8754),
-    receiver('Plane Finder', '/', 30053)
+    receiver('Aircraft playback', '/dashboard/#replay'),
+    receiver('Aircraft events', '/dashboard/#events'),
+    receiver('Export data', '/dashboard/#export')
   ];
   for (const item of receivers) item.remoteUrl = overrides[item.name] || null;
+  for (const [name, remoteUrl] of Object.entries(overrides)) {
+    if (!receivers.some(item => item.name === name)) receivers.push({name, remoteUrl});
+  }
   window.StationLinks = {
     receivers,
     providers: [

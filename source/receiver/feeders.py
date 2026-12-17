@@ -321,6 +321,11 @@ def build():
         row = blank_row(network)
         if key == "planefinder":
             unit = pf_unit
+        if states[unit] == "Missing":
+            row.update(service="Not installed", link="Not configured", mlat="Not configured",
+                       detail="This optional feeder is not installed.")
+            rows.append(row)
+            continue
         row["service"] = states[unit]
         detail = []
         link_time = mlat_time = None
@@ -407,10 +412,9 @@ def build():
         row["last_activity"] = max(times, default=None)
         row["detail"] = " ".join(detail)
         rows.append(row)
-    # Only the selected installed Plane Finder service belongs in diagnostics.
-    for unit in pf_units:
-        if unit != pf_unit and states[unit] in ("Missing", "Unknown"):
-            del states[unit]
+    # Only readsb and lighttpd are required. The map can be static files.
+    states = {unit: state for unit, state in states.items()
+              if unit in ("readsb", "lighttpd") or state != "Missing"}
     return states, rows
 
 
@@ -432,7 +436,8 @@ def collect():
         if not _pending and time.monotonic() - _last_refresh >= _REFRESH:
             _pending = True
             threading.Thread(target=_refresh, name="feeder-status", daemon=True).start()
-        return list(_rows) if _rows else [blank_row(n) for n in NETWORKS]
+        # Avoid recording a status change for every feeder on the first probe.
+        return list(_rows)
 
 
 def units():

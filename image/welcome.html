@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADS-B Platform</title>
+<style>body{font:17px/1.5 Arial,sans-serif;background:#191919;color:#eee;max-width:38rem;margin:10vh auto;padding:1em}h1{border-bottom:2px solid #e3a845}a{color:#ffd083}</style>
+<h1>ADS-B Platform</h1>
+<p id="first">First start? <a id="setup" href="/">Set up your station</a> with the one-time code from your card or Pi screen.</p>
+<p><a href="/dashboard/">Receiver dashboard</a> &nbsp; <a href="/tar1090/">Aircraft map</a></p>
+<script>
+const target=new URL('/',location.origin);target.port=8080;
+document.getElementById('setup').href=target.href;
+fetch('/dashboard/index.html',{method:'HEAD',cache:'no-store'}).then(r=>{if(r.ok)location.replace('/dashboard/');}).catch(()=>{});
+</script></html>

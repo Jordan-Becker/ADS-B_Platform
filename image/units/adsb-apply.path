@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch for completed ADS-B station setup
+Requires=adsb-prepare.service
+After=adsb-prepare.service
+ConditionPathExists=!/etc/adsb-platform/configured
+
+[Path]
+PathExists=/var/lib/adsb-setup/station.json
+
+[Install]
+WantedBy=multi-user.target
