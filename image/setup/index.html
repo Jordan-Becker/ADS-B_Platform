@@ -33,6 +33,21 @@ input::placeholder { color:#a9a59d }
 .code { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px 22px; padding:17px; align-items:center }
 .code p { margin:0; font-size:14px }
 code { display:block; margin-top:6px; color:var(--heading); font:14px/1.45 Consolas,monospace; overflow-wrap:anywhere }
+#sharing span { color:var(--muted); font-size:14px; font-weight:400 }
+.share { padding:14px 17px }
+.share p { margin:0 0 8px }
+.share code, .change code { display:inline; margin:0 }
+.options { display:flex; flex-wrap:wrap; align-items:stretch; gap:10px; margin:14px 0 10px }
+.options label { display:flex; align-items:center; gap:10px; flex:1 1 240px; padding:11px;
+  border:1px solid var(--rule); cursor:pointer; background:var(--bg) }
+.options input { margin:0; padding:0; flex:none; width:18px; height:18px; accent-color:var(--amber) }
+.options label:has(:checked) { border-color:var(--amber) }
+.change { font-size:14px }
+.share-save, .local-save { display:none }
+@supports selector(form:has(:checked)) {
+  form:has(input[name="share"]:checked) .generic-save { display:none }
+  form:has(#share-yes:checked) .share-save, form:has(#share-no:checked) .local-save { display:inline }
+}
 #code { font-family:Consolas,monospace }
 #message:not(:empty) { margin:16px 0 0; color:#ffc6bf; background:#382623; padding:12px 14px; border-left:4px solid #ffa197 }
 .actions { display:flex; align-items:center; gap:14px 20px; flex-wrap:wrap; margin:20px 0 }
@@ -43,7 +58,7 @@ button:hover,a:hover { background:#ffd795 }
 footer { padding-top:16px; border-top:1px solid var(--rule); font-size:14px }
 footer strong { color:var(--text) }
 @media (max-width:620px) {
-  .grid,.code { grid-template-columns:minmax(0,1fr); padding:14px }
+  .grid,.code,.share { grid-template-columns:minmax(0,1fr); padding:14px }
   h2 { padding-inline:14px }
   .actions { display:block }
   .actions p { margin-bottom:14px }
@@ -86,6 +101,18 @@ footer strong { color:var(--text) }
         <datalist id="zones">{{zones}}</datalist>
       </div>
     </section>
+    <section aria-labelledby="sharing">
+      <h2 id="sharing">Share aircraft messages <span>· Optional</span></h2>
+      <div class="share">
+        <p id="share-details">If you share, this Pi will send up to two raw messages per aircraft every 15 seconds, with UTC reception times, over the internet to the ADS-B Platform maintainer’s private dashboard.</p>
+        <p id="share-privacy">The feed excludes your antenna coordinates and station settings. Aircraft messages can include aircraft positions, which may reveal your general coverage area. The maintainer’s relay can see your IP address. It holds recent samples in memory for up to 90 seconds after the last report.</p>
+        <div class="options" role="radiogroup" aria-labelledby="sharing" aria-describedby="share-details share-privacy">
+          <label><input type="radio" id="share-yes" name="share" value="yes" required {{yes}}>Share aircraft messages</label>
+          <label><input type="radio" id="share-no" name="share" value="no" required {{no}}>Keep my data local</label>
+        </div>
+        <small>Both options keep all local features. Sharing starts only after you save. To change this later, run <code>sudo adsb-sharing off</code> or <code>sudo adsb-sharing on</code> on the Pi.</small>
+      </div>
+    </section>
     <section aria-labelledby="confirm">
       <h2 id="confirm">Confirm on this Pi</h2>
       <div class="code">
@@ -99,17 +126,19 @@ footer strong { color:var(--text) }
     </section>
     <div class="actions">
       <p>This page uses HTTP. Set up the receiver only on a trusted local network. Saving closes this setup page.</p>
-      <button type="submit">Save station settings</button>
+      <button type="submit"><span class="share-save">Save and share aircraft messages</span><span class="local-save">Save and keep local</span><span class="generic-save">Save station and sharing choice</span></button>
     </div>
   </form>
 </div>
 <div {{done_state}}>
   <h1>Station settings saved</h1>
+  <p><strong>{{result}}</strong></p>
+  <p class="change">You can change this on the Pi with <code>sudo adsb-sharing off</code> or <code>sudo adsb-sharing on</code>.</p>
   <p>Allow a minute for the receiver services to start. Then open the dashboard on this Pi at <strong>/dashboard/</strong> on port 80.</p>
   <div class="actions"><a href="{{dashboard}}">Open dashboard</a></div>
   <p>If the dashboard is still starting, wait a minute and reload it.</p>
 </div>
-<footer><strong>Optional data sharing</strong> &nbsp; Sending data to feeder networks requires separate accounts and further setup. This form collects no feeder keys.</footer>
+<footer><strong>Other feeder networks</strong> &nbsp; You can feed multiple networks at once. Each needs its own feeder software and setup. This form collects no feeder keys.</footer>
 </main>
 <script nonce="{{nonce}}">
 const zone = document.getElementById('tz');
@@ -126,6 +155,23 @@ if (!zone.value) {
 }
 const message = document.getElementById('message');
 if (message.textContent.trim()) message.focus();
+// Keep the user's choice on refresh, without caching the setup code or antenna settings.
+const form = document.querySelector('form');
+const key = 'adsb-platform.setup.share';
+if (form && !form.closest('[hidden]')) {
+  try {
+    if (!message.textContent.trim() && sessionStorage.getItem(key) === 'no') {
+      document.getElementById('share-no').checked = true;
+    }
+  } catch {}
+  form.addEventListener('change', event => {
+    if (event.target.name === 'share') {
+      try { sessionStorage.setItem(key, event.target.value); } catch {}
+    }
+  });
+} else {
+  try { sessionStorage.removeItem(key); } catch {}
+}
 </script>
 </body>
 </html>

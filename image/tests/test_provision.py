@@ -45,6 +45,7 @@ class SetupTest(unittest.TestCase):
         configure.apply(self.root)
         self.assertFalse(self.code.exists() or pending.exists())
         self.assertTrue((self.config/'configured').exists())
+        self.assertFalse((self.config/'share-enabled').exists())
         self.assertEqual((self.config/'readsb.env').read_text(),'LAT=12.50000000\nLON=-1.50000000\n')
         web = self.root/'opt/adsb-platform/current/web'
         self.assertEqual(sum(f.is_symlink() for f in web.rglob('*')),6)
@@ -52,6 +53,31 @@ class SetupTest(unittest.TestCase):
         self.assertIn('12.5',(web/'station.js').read_text())
         self.assertNotIn('AB1234567890CDEF',(web/'station.js').read_text())
         self.assertFalse((self.root/'run/issue.d/90-adsb.issue').exists())
+    def test_sharing_enabled_separate_from_site(self):
+        self.prepare()
+        (self.state/'station.json').write_text(json.dumps(dict(self.site,share=True)))
+        configure.apply(self.root)
+        flag = self.config/'share-enabled'
+        self.assertEqual(flag.read_text(), '1\n')
+        self.assertEqual(flag.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(json.loads((self.config/'station.json').read_text()),self.site)
+        self.assertNotIn('"share"', (self.root/'opt/adsb-platform/current/web/station.js').read_text())
+    def test_sharing_disabled_after_interrupted_apply(self):
+        self.prepare()
+        self.config.mkdir(parents=True)
+        (self.config/'share-enabled').write_text('1\n')
+        (self.state/'station.json').write_text(json.dumps(dict(self.site,share=False)))
+        configure.apply(self.root)
+        self.assertFalse((self.config/'share-enabled').exists())
+        self.assertTrue((self.config/'configured').exists())
+    def test_sharing_invalid_types(self):
+        self.prepare()
+        for invalid in (1,0,None,"yes","true","no",[],{}):
+            (self.state/'station.json').write_text(json.dumps(dict(self.site,share=invalid)))
+            with self.assertRaises(ValueError):
+                configure.apply(self.root)
+            self.assertFalse((self.config/'share-enabled').exists())
+            self.assertFalse((self.config/'configured').exists())
     def test_wrong_settings(self):
         self.prepare()
         for bad in [{'remote':{}},{'lat':'x'},{'lon':float('nan')},{'tz':'../UTC'}]:

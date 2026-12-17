@@ -69,7 +69,10 @@ def deploy(src, dest):
 def apply(root):
     state = root/'var/lib/adsb-setup'
     settings = json.loads(small_file(state/'station.json'))
-    if not isinstance(settings, dict) or set(settings) != {'lat','lon','agl_ft','elev_ft','tz'}:
+    if not isinstance(settings, dict):
+        raise ValueError("Unexpected settings")
+    share = settings.pop('share', False)
+    if type(share) is not bool or set(settings) != {'lat','lon','agl_ft','elev_ft','tz'}:
         raise ValueError("Unexpected settings")
     site, _, _ = build.validate(settings)
     opt = root/'opt'
@@ -85,6 +88,10 @@ def apply(root):
     conf = root/'etc/adsb-platform'
     write(conf/'readsb.env', 'LAT={lat:.8f}\nLON={lon:.8f}\n'.format(**site))
     write(conf/'station.json', json.dumps(site)+'\n')
+    if share:
+        write(conf/'share-enabled', '1\n', 0o644)
+    else:
+        (conf/'share-enabled').unlink(missing_ok=True)
     os.sync()
     write(conf/'configured', '1\n', 0o644)
     os.sync()

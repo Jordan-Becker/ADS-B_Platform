@@ -80,6 +80,48 @@ class TestSetup(unittest.TestCase):
             self.assertEqual(settings, json.loads(self.path.read_text()))
             self.assertEqual(errors.getvalue(), "")
 
+    def test_visible_choice_and_on(self):
+        page = self.request()[2]
+        self.assertIn('name="share" value="yes" required checked', page)
+        self.assertNotIn('name="share" value="no" required checked', page)
+        for words in ('Save and share aircraft messages', 'Save and keep local',
+                      'private dashboard', 'IP address', 'sudo adsb-sharing off'):
+            self.assertIn(words, page)
+        self.assertFalse(self.path.exists())
+        status, _, page = self.submit(dict(self.form(), share="yes"))
+        self.assertEqual(status, 201)
+        self.assertIn('Aircraft message sharing is enabled.', page)
+        self.assertIs(json.loads(self.path.read_text())['share'], True)
+
+    def test_keep_local_survives_retry(self):
+        form = dict(self.form(), share="no")
+        for changes, expected in ((dict(lat=-100), 400), (dict(tz="bad"), 400),
+                                  (dict(code="incorrect"), 403)):
+            status, _, page = self.submit(dict(form, **changes))
+            self.assertEqual(status, expected)
+            self.assertIn('name="share" value="no" required checked', page)
+            self.assertNotIn('name="share" value="yes" required checked', page)
+            self.assertNotIn(self.code, page)
+            self.assertFalse(self.path.exists())
+        status, _, page = self.submit(form)
+        self.assertEqual(status, 201)
+        self.assertIn('Aircraft message sharing is off.', page)
+        self.assertNotIn("share", json.loads(self.path.read_text()))
+        self.assertEqual(self.submit(dict(form, share="yes"))[0], 409)
+        self.assertNotIn("share", json.loads(self.path.read_text()))
+
+    def test_ambiguous_or_invalid_sharing_rejected(self):
+        form = self.form()
+        for value in ("", "Yes", "YES", "1", "false", "true", " yes"):
+            self.assertEqual(self.submit(dict(form, share=value))[0], 400)
+        for extra in [[("share", "yes"), ("share", "no")], [("share", "no"), ("share", "yes")]]:
+            self.assertEqual(self.submit(list(form.items()) + extra)[0], 400)
+        self.assertFalse(self.path.exists())
+        status, _, page = self.submit(form)
+        self.assertEqual(status, 201)
+        self.assertIn('Aircraft message sharing is off.', page)
+        self.assertNotIn("share", json.loads(self.path.read_text()))
+
     def test_invalid_values(self):
         form = self.form()
         for key, value in (("lat", "NaN"), ("lon", 181), ("lat", -95), ("lon", "-inf"),

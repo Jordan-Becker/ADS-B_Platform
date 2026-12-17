@@ -109,7 +109,7 @@ class SetupHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def page(self, status=200, message="", values=None, saved=False):
+    def page(self, status=200, message="", values=None, saved=False, sharing=None):
         nonce = secrets.token_urlsafe(18)
         page = self.server.page.replace("{{nonce}}", nonce)
         page = page.replace("{{dashboard}}", f"http://{self.hostname}/dashboard/")
@@ -117,6 +117,13 @@ class SetupHandler(BaseHTTPRequestHandler):
         page = page.replace("{{form_state}}", "hidden" if saved else "")
         page = page.replace("{{done_state}}", "" if saved else "hidden")
         page = page.replace("{{csrf}}", "" if saved else self.server.csrf)
+        # Preselect sharing on a fresh form only. Never infer consent from a missing POST field.
+        selected = status == 200 or (values or {}).get("share") == "yes"
+        page = page.replace("{{yes}}", "checked" if selected else "")
+        page = page.replace("{{no}}", "" if selected else "checked")
+        result = {True: "Aircraft message sharing is enabled.",
+                  False: "Aircraft message sharing is off."}.get(sharing, "")
+        page = page.replace("{{result}}", result)
         for key in (*FIELDS, "tz"):
             value = (values or {}).get(key, "").strip()
             if (key == "tz" and value not in ZONES) or (key != "tz" and not DECIMAL.fullmatch(value)):
@@ -159,9 +166,11 @@ class SetupHandler(BaseHTTPRequestHandler):
         try:
             raw = self.rfile.read(size)
             pairs = parse_qsl(raw.decode("ascii"), keep_blank_values=True, strict_parsing=True,
-                              max_num_fields=7, errors="strict")
+                              max_num_fields=8, errors="strict")
             fields = dict(pairs)
-            if len(raw) != size or set(fields) != {*FIELDS, "tz", "code", "csrf"}:
+            required = {*FIELDS, "tz", "code", "csrf"}
+            if (len(raw) != size or len(fields) != len(pairs) or
+                    set(fields) - {"share"} != required or fields.get("share", "no") not in ("yes", "no")):
                 raise ValueError()
         except ValueError:
             return self.send_bytes(400, "Invalid form. Reload setup to try again.")
@@ -174,7 +183,7 @@ class SetupHandler(BaseHTTPRequestHandler):
             now = time.monotonic()
             self.server.failures = [t for t in self.server.failures if now - t < 60]
             if len(self.server.failures) >= 8:
-                return self.page(429, "Too many attempts. Wait one minute, then try again.")
+                return self.page(429, "Too many attempts. Wait one minute, then try again.", fields)
             if not CODE.fullmatch(code) or not secrets.compare_digest(code, self.server.code):
                 self.server.failures.append(now)
                 return self.page(403, "Check the one-time code displayed on this Pi.", fields)
@@ -184,6 +193,9 @@ class SetupHandler(BaseHTTPRequestHandler):
                 site = station(fields)
             except ValueError:
                 return self.page(400, "Check the four numbers and their limits, then re-enter your code.", fields)
+            sharing = fields.get("share") == "yes"
+            if sharing:
+                site["share"] = True
             try:
                 save(self.server.path, site)
             except FileExistsError:
@@ -191,7 +203,7 @@ class SetupHandler(BaseHTTPRequestHandler):
             except OSError:
                 return self.send_bytes(500, "Could not save. Check storage and setup service permissions.")
             self.server.code = ""
-            self.page(201, saved=True)
+            self.page(201, saved=True, sharing=sharing)
 
 
 if __name__ == "__main__":

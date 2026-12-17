@@ -13,6 +13,8 @@ site={k:demo[k] for k in ['lat','lon','agl_ft','elev_ft','tz']}
 Path('/var/lib/adsb-setup/station.json').write_text(json.dumps(site))
 PY
 python3 -I -B image/configure.py apply
+test ! -e /etc/adsb-platform/share-enabled
+test -x /usr/local/sbin/adsb-sharing
 cd /opt/adsb-platform/current
 runuser -u adsb-platform -- python3 -B -c 'import collector,feeders,insights_backend'
 runuser -u adsb-platform-events -- python3 -B -c 'import observer,event_core'

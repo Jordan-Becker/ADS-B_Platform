@@ -59,8 +59,20 @@ local network. Setup and the dashboard use unencrypted HTTP.
    Enter signed decimal coordinates. Use negative values for west and
    south. Antenna elevation is the total height above sea level in feet.
    Antenna height is the distance above the ground in feet. Check the
-   time zone, enter your one-time code and save. Setup closes after
-   the first save.
+   time zone and enter your one-time code.
+
+   Review aircraft sharing before you save. Sharing with the project
+   maintainer's private dashboard is preselected. Choose Keep local if
+   you want no contribution. Nothing is shared before the form is saved.
+   Sharing sends selected direct aircraft messages and UTC reception
+   times over HTTPS every 15 seconds. The server can see your network
+   address. The feed excludes your antenna settings and site coordinates.
+   Aircraft messages can include aircraft positions, and traffic patterns
+   can give an idea of your coverage area.
+
+   Change your choice later on the Pi with sudo adsb-sharing off or
+   sudo adsb-sharing on. Check it with sudo adsb-sharing status.
+   Your choice has no effect on local recording or third-party feeders.
 
    Anyone with access to the dashboard can see your precise receiver
    location. Exported flight reports can also contain these coordinates.
@@ -80,5 +92,5 @@ local network. Setup and the dashboard use unencrypted HTTP.
 
        sudo /usr/local/sbin/adsb-check
 
-   No third-party feeder accounts are included. Sending data to feeder
+   No third-party feeder accounts are included. Sending data to other
    networks requires separate registration and configuration.

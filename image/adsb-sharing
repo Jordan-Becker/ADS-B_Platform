@@ -1,0 +1,60 @@
+#!/usr/bin/python3 -I
+"""Manage optional sharing with the project maintainer. No other feeders are changed."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+CONFIG = Path('/etc/adsb-platform')
+SERVICE = 'adsb-contribute.service'
+
+
+def system(*args):
+    return subprocess.run(['/usr/bin/systemctl', *args, SERVICE]).returncode == 0
+
+
+def main(action):
+    flag = CONFIG / 'share-enabled'
+    if action == 'status':
+        print('Sharing enabled.' if flag.is_file() and not flag.is_symlink() else 'Sharing disabled.')
+        print('Sender running.' if system('is-active', '--quiet') else 'Sender stopped.')
+        return
+    if os.geteuid() != 0:
+        sys.exit('Run sudo adsb-sharing ' + action)
+    if action == 'off':
+        flag.unlink(missing_ok=True)
+        os.sync()
+        if not system('stop'):
+            sys.exit('Permission removed. Check systemctl status adsb-contribute.service.')
+        print('Sharing stopped. The setting survives reboot.')
+        return
+    if not (CONFIG / 'configured').is_file():
+        sys.exit('Finish receiver setup before enabling sharing.')
+    sys.path.insert(0, '/opt/adsb-platform/source/image')
+    from contribute import HOST, available
+    if not available():
+        sys.exit('No relay is configured in this build.')
+    print(f'''This sends sampled aircraft radio messages and UTC times to the
+ADS-B Platform maintainer’s private dashboard through https://{HOST}:48479.
+Every 15 seconds the sender selects up to two messages per aircraft.
+No antenna coordinates or station ID are sent. Aircraft messages can
+contain aircraft positions. Reception patterns may suggest your area.
+The relay receives your network address. Sharing continues after a reboot.
+Use sudo adsb-sharing off at any time to stop.''')
+    if not sys.stdin.isatty() or input('Type SHARE to enable or press Enter to cancel: ').strip() != 'SHARE':
+        print('No changes made.')
+        return
+    flag.touch(mode=0o644)
+    os.sync()
+    if not system('restart') or not system('is-active', '--quiet'):
+        flag.unlink(missing_ok=True)
+        os.sync()
+        system('stop')
+        sys.exit('Sender could not start. Sharing is disabled.')
+    print('Sender started. Use sudo adsb-sharing off to stop.')
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] not in (['off'], ['on'], ['status']):
+        sys.exit('Usage: sudo adsb-sharing on | off | status')
+    main(sys.argv[1])
