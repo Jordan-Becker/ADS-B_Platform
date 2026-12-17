@@ -67,5 +67,12 @@ www=/usr/local/share/tar1090/html
 python3 "$here/deploy_map.py" "$work/tar1090" "$input" "$www"
 # git archives can inherit restrictive permissions from the host.
 chmod -R a+rX,go-w "$www"
+# Some Bookworm images ship mod_setenv disabled. Avoid loading modules twice.
+modules=$(/usr/sbin/lighttpd -p -f /etc/lighttpd/lighttpd.conf)
+for module in mod_alias mod_access mod_redirect mod_setenv; do
+    if [[ "$modules" != *"$module"* ]]; then
+        printf 'server.modules += ( "%s" )\n' "$module" >> /etc/lighttpd/conf-enabled/89-adsb-modules.conf
+    fi
+done
 install -D -m 0644 "$here/90-adsb-tar1090.conf" /etc/lighttpd/conf-enabled/90-adsb-tar1090.conf
 /usr/sbin/lighttpd -tt -f /etc/lighttpd/lighttpd.conf

@@ -5,7 +5,7 @@ This branch builds an experimental 64-bit Raspberry Pi OS Lite Bookworm card for
 ## Try the test image
 
 1. Sign in to GitHub, open the successful [test workflow](https://github.com/tashkb-pixel/ADS-B_Platform/actions/workflows/pi3-test.yml), download the artifact and extract its ZIP. Artifacts expire after 14 days.
-2. Check the compressed image against the included SHA-256 and the build log. On Windows run `certutil -hashfile ADS-B-Platform-Pi3-test01.img.xz SHA256` from the extracted folder.
+2. Check the compressed image against the included SHA-256 and the build log. On Windows run `certutil -hashfile ADS-B-Platform-Pi3-test02.img.xz SHA256` from the extracted folder.
 3. Follow [First-boot.txt](card/First-boot.txt). Use Raspberry Pi Imager with the compressed file and keep your working card safely aside. Choose Ethernet for this first hardware test. Use your own OS login. No login or feeder credentials are provided.
 4. Confirm live traffic, replay, events and export. Reboot and check that setup stays closed, history survives, and the decoder starts without intervention. Record the board model, RTL-SDR model, power supply and pass/fail results. Keep locations, setup codes and private logs out of public issues.
 

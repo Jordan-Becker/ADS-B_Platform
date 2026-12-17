@@ -45,10 +45,49 @@ for path in / /dashboard/ /dashboard/station.js /tar1090/ /tar1090/natural-earth
     if [[ "$path" == *.json ]]; then python3 -I -m json.tool /run/test-response >/dev/null; fi
     echo "PASS $path"
 done
+for account in adsb-platform adsb-platform-events adsb-platform-replay; do
+    install -d -m 0755 -o "$account" -g "$account" "/var/lib/$account" "/run/$account"
+done
+runuser -u adsb-platform -- python3 -B collector.py --once
+runuser -u adsb-platform-events -- python3 -B - <<'PYTHON'
+from pathlib import Path
+from observer import Observer
+monitor = Observer(Path('/run/readsb/aircraft.json'),Path('/var/lib/adsb-platform-events'),
+    Path('/run/adsb-platform-events'),Path('/run/adsb-platform/coverage.json'),Path('/run/readsb/receiver.json'))
+monitor.tick()
+monitor.close()
+PYTHON
+# A card expands at boot. The pre-expansion smoke test has less than 8 GiB free.
+runuser -u adsb-platform-replay -- python3 -I -B /opt/adsb-platform-replay/recorder.py --once --free-reserve 0
+python3 -I -B - <<'PYTHON'
+from urllib.request import urlopen
+from urllib.error import HTTPError
+import json
+import time
+for path in ['dashboard/data/'+kind+'.json' for kind in ('live','history','coverage','events')] + [
+        'dashboard/aircraft-events/index.json','dashboard/replay-archive/index.json',
+        'tar1090/data/receiver.json','tar1090/data/aircraft.json']:
+    with urlopen('http://127.0.0.1/'+path,timeout=5) as r:
+        if r.status != 200 or 'no-store' not in r.headers.get('Cache-Control',''):
+            raise RuntimeError('Missing live response or no-store header for '+path)
+        doc=json.load(r)
+        if path=='dashboard/data/live.json':
+            assert abs(time.time()-doc['ts'])<45
+        print('PASS no-store and valid JSON',path)
+for path in ['tar1090/data/forbidden.json', 'dashboard/../station_settings.py', 'dashboard/station_settings.py']:
+    try:
+        urlopen('http://127.0.0.1/'+path,timeout=5)
+    except HTTPError as exc:
+        if exc.code not in [400,403,404]:
+            raise
+    else:
+        raise RuntimeError('Unexpected response for '+path)
+PYTHON
 kill -0 "$web" "$decoder"
 stop
 trap - EXIT
 cd /
 rm -rf /opt/adsb-platform/current /opt/adsb-platform-replay /var/lib/adsb-setup /var/lib/readsb
+rm -rf /var/lib/adsb-platform{,-events,-replay}
 rm -f /etc/adsb-platform/{readsb.env,configured,station.json} /var/log/lighttpd/*.log
 echo 'ARM test with simulated location and no SDR passed. Sample configuration removed.'

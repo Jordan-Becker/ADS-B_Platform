@@ -58,6 +58,7 @@ dest=$root$project
 mkdir -p "$dest"
 cp -a LICENSE station.example.json image source tools "$dest/"
 rm -rf "$dest/source/system/optional-pi3" "$dest/source/recording/legacy"
+find "$dest" -type d -name __pycache__ -prune -exec rm -rf -- {} +
 cp -a "$work/input" "$root/tmp/adsb-input"
 chown -R root:root "$dest" "$root/tmp/adsb-input"
 chmod -R a+rX,go-w "$dest"
@@ -72,7 +73,8 @@ rm -f "$root"/etc/ssh/ssh_host_* "$root"/var/lib/systemd/random-seed "$root/var/
 : >"$root/etc/machine-id"
 ln -s /etc/machine-id "$root/var/lib/dbus/machine-id"
 for f in etc/adsb-platform/configured etc/adsb-platform/station.json etc/adsb-platform/readsb.env \
-         opt/adsb-platform/current var/lib/adsb-setup boot/firmware/adsb-code.txt boot/firmware/ssh; do
+         opt/adsb-platform/current var/lib/adsb-setup var/lib/readsb var/lib/adsb-platform \
+         var/lib/adsb-platform-events var/lib/adsb-platform-replay boot/firmware/adsb-code.txt boot/firmware/ssh; do
     [[ ! -e "$root/$f" ]] || { echo "Unexpected $f"; exit 1; }
 done
 test -z "$(find "$root/etc/NetworkManager/system-connections" -type f -name '*.nmconnection' -print -quit 2>/dev/null || true)"
@@ -85,7 +87,7 @@ e2fsck -fn "${loop}p2"
 fsck.vfat -n "${loop}p1"
 losetup -d "$loop"
 loop=
-name=ADS-B-Platform-Pi3-test01.img.xz
+name=ADS-B-Platform-Pi3-test02.img.xz
 xz -T3 -2 -c "$disk" > "$out/$name"
 cp image/card/{Prepare-Card.cmd,First-boot.txt} "$out/"
 printf 'ADS-B Platform Pi 3 B+ hardware test\nSource %s\nBase %s\nOS SHA256 %s\n' "$(git -c safe.directory="$src" rev-parse HEAD)" "$base" "$hash" > "$out/Build.txt"
@@ -94,3 +96,4 @@ xz -t "$name"
 sha256sum "$name" | tee "$name.sha256"
 sha256sum -c "$name.sha256"
 du -h "$name"
+sha256sum Prepare-Card.cmd First-boot.txt

@@ -28,6 +28,7 @@ def deploy(source, earth, destination):
     for key in [*"0123456789ABCDEF", "operators", "icao_aircraft_types2", "airport-coords", "regIcao"]:
         (db / f"{key}.js").write_text("{}\n")
     (db / "ranges.js").write_text('{"military":[]}\n')
+    (destination / "upintheair.json").write_text("null\n")
     chunks = destination / "chunks"
     chunks.mkdir()
     (chunks / "chunks.json").write_text('{"chunks":[],"chunks_all":[]}\n')
