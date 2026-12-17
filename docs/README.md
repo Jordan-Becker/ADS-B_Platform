@@ -4,6 +4,7 @@
 
 - [Flash a spare card and set up the Pi](first-boot.md)
 - [Replay a sample flight on your computer](demo.md)
+- [Feed multiple ADS-B networks from one receiver](feeding.md)
 - [Troubleshooting](troubleshooting/README.md)
 - [Share feedback or test results](https://github.com/tashkb-pixel/ADS-B_Platform/issues/new?template=feedback.yml)
 

@@ -1,6 +1,6 @@
 # ADS-B Platform
 
-Track aircraft with a Raspberry Pi and an RTL-SDR. When a flight catches your eye, replay its path, inspect the radio messages your antenna received and save a report you can open offline.
+Track aircraft with a Raspberry Pi and an RTL-SDR. **One receiver can [feed multiple ADS-B aggregators at the same time](docs/feeding.md)** while you record flights locally. Replay a flight, inspect the messages your antenna received and save a report you can open offline.
 
 **[Download the Pi 3 B+ image](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.2/ADS-B-Platform-Pi3-test02.img.xz)** · [First boot](docs/first-boot.md) · [Try the demo](docs/demo.md) · [Screenshots](docs/screenshots/README.md) · [Give feedback](https://github.com/tashkb-pixel/ADS-B_Platform/issues/new?template=feedback.yml)
 
@@ -25,7 +25,11 @@ Track aircraft with a Raspberry Pi and an RTL-SDR. When a flight catches your ey
 - **Check the Pi.** Follow signal quality, message rate, CPU temperature and storage use over time.
 - **Export a flight.** Save a track, recorded radio messages and a standalone HTML report.
 
-The image includes readsb and tar1090. Sharing data with feeder networks requires separate software and registration.
+## Feed multiple networks
+
+You can send the same local reception to FlightAware, Flightradar24 and other networks at once. The dashboard has feeder diagnostics for those two plus ADS-B Exchange, AirNav RadarBox, Plane Finder and Airplanes.Live.
+
+Beta 2 includes readsb and tar1090. **Sharing is optional and off by default.** Install and configure a separate feeder client for each network you choose. Each client reads the same local Beast TCP output. [See the connection settings and checks](docs/feeding.md).
 
 ## Help shape the next version
 
