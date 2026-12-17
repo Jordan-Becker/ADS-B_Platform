@@ -2,10 +2,14 @@
 
 Track aircraft with a Raspberry Pi and an RTL-SDR. When a flight catches your eye, replay its path, inspect the radio messages your antenna received and save a report you can open offline.
 
-**[Download the Pi 3 B+ image](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.2/ADS-B-Platform-Pi3-test02.img.xz)** · [First boot](docs/first-boot.md) · [Try the demo](docs/demo.md) · [Give feedback](https://github.com/tashkb-pixel/ADS-B_Platform/issues/new?template=feedback.yml)
+**[Download the Pi 3 B+ image](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.2/ADS-B-Platform-Pi3-test02.img.xz)** · [First boot](docs/first-boot.md) · [Try the demo](docs/demo.md) · [Screenshots](docs/screenshots/README.md) · [Give feedback](https://github.com/tashkb-pixel/ADS-B_Platform/issues/new?template=feedback.yml)
 
 > [!IMPORTANT]
 > **Experimental beta 2.** The image passed automated checks. I haven’t booted it on a physical Pi or tested it with a live radio yet. Use a **spare** microSD card and keep your working card safe.
+
+[![Playback timeline, regional aircraft map and searchable aircraft list](docs/screenshots/playback.png)](docs/screenshots/README.md)
+
+*Playback on my development receiver. It heard 151 aircraft in this frame. The circle marks flight GTI2567.* [See all six screenshots](docs/screenshots/README.md)
 
 ## Get started
 
