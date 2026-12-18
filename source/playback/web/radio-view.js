@@ -37,7 +37,7 @@
   const next = button('Next messages',()=>{page++; render();});
   const pos = element('span');
   footer.append(prev,document.createTextNode(' '),pos,document.createTextNode(' '),next);
-  const legend = element('small','¹ Original receiver signal byte (0–255). Station time is when the Pi read the message.');
+  const legend = element('small','¹ Original receiver signal byte (0–255). Station time is when the recorder read the message.');
   box.append(note,wrap,footer,legend); host.append(load,box);
   host.hidden = box.hidden = true;
 

@@ -1,0 +1,137 @@
+"""Optional per-user readsb build, passive hardware checks and launch arguments."""
+import math
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import tempfile
+
+PINS = Path(__file__).resolve().parents[1] / 'image' / 'receiver' / 'pins.sh'
+UPSTREAM = 'https://github.com/wiedehopf/readsb.git'
+PACKAGES = ('ca-certificates', 'git', 'gcc', 'make', 'libc6-dev', 'libusb-1.0-0-dev',
+            'librtlsdr-dev', 'libncurses-dev', 'zlib1g-dev', 'libzstd-dev', 'pkg-config')
+USB = Path('/sys/bus/usb/devices')
+NODES = Path('/dev/bus/usb')
+PROC = Path('/proc')
+RUN = Path('/run')
+UNIT_DIRS = [Path(p) / 'systemd/system' for p in ('/etc', '/run', '/usr/lib', '/lib')]
+
+
+def _value(path):
+    try:
+        return path.read_text(encoding='ascii').strip()
+    except (OSError, UnicodeError):
+        return ''
+
+
+def _usb():
+    """Check the two generic Realtek IDs supported in Beta 3 without opening the radio."""
+    count = accessible = 0
+    try:
+        devices = list(USB.iterdir())
+    except OSError:
+        return False, 0, 0
+    for path in devices:
+        if (_value(path / 'idVendor').lower() != '0bda'
+                or _value(path / 'idProduct').lower() not in ('2832', '2838')):
+            continue
+        count += 1
+        bus, dev = (_value(path / key) for key in ('busnum', 'devnum'))
+        if not (bus.isdecimal() and dev.isdecimal()):
+            continue
+        node = NODES / bus.zfill(3) / dev.zfill(3)
+        if os.access(node, os.R_OK | os.W_OK):
+            accessible += 1
+    return True, count, accessible
+
+
+def probe():
+    """No serials, locations, account names, process arguments or radio data."""
+    visible, count, accessible = _usb()
+    try:
+        names = {_value(p / 'comm') for p in PROC.iterdir() if p.name.isdecimal()}
+    except OSError:
+        names = set()
+    return {
+        'machine': platform.machine(),
+        'usb_visible': visible,
+        'rtl_count': count,
+        'rtl_accessible': accessible,
+        'readsb_installed': bool(shutil.which('readsb')),
+        'readsb_service': any((p / 'readsb.service').is_file() for p in UNIT_DIRS),
+        'readsb_active': 'readsb' in names,
+        'readsb_json': (RUN / 'readsb/aircraft.json').is_file(),
+        'dump1090_active': any(name.startswith('dump1090') for name in names),
+        'dump1090_json': any((RUN / name / 'aircraft.json').is_file()
+                             for name in ('dump1090', 'dump1090-fa', 'dump1090-mutability')),
+    }
+
+
+def build_decoder(prefix: Path, install_deps: bool = False) -> Path:
+    """Install only the pinned executable into the private Beta 4 directory."""
+    if os.geteuid() == 0:
+        raise RuntimeError('Run as a normal user. Only the optional apt step uses sudo.')
+    if platform.system() != 'Linux' or platform.machine() not in ('x86_64', 'aarch64', 'arm64'):
+        raise RuntimeError('This decoder build targets Linux x86-64 and ARM64.')
+    pin = re.findall(r'^readsb_commit=([0-9a-f]{40})$', PINS.read_text('ascii'), re.M)
+    if len(pin) != 1:
+        raise ValueError('Missing or ambiguous readsb source revision.')
+    if install_deps:
+        if not shutil.which('apt-get') or not shutil.which('sudo'):
+            raise RuntimeError('This dependency installer needs Debian or Ubuntu with sudo and apt-get.')
+        subprocess.run(['sudo', 'apt-get', 'update'], check=True)
+        subprocess.run(['sudo', 'apt-get', 'install', '--no-install-recommends', '-y',
+                        *PACKAGES], check=True)
+    missing = [tool for tool in ('git', 'make', 'gcc', 'pkg-config') if not shutil.which(tool)]
+    if missing:
+        raise RuntimeError('Missing build tools: ' + ', '.join(missing))
+    target = Path(prefix).resolve() / 'bin' / 'readsb'
+    if target.parent.is_symlink() or target.is_symlink():
+        raise ValueError('Refusing a linked decoder installation path.')
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # Keep temporary output on the same filesystem for atomic upgrades.
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix='.build-') as tmp:
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+        env['GIT_TERMINAL_PROMPT'] = '0'
+
+        def run(*args, **kw):
+            return subprocess.run(args, cwd=tmp, env=env, check=True, **kw)
+
+        run('git', 'init', '--quiet')
+        run('git', '-c', 'fetch.fsckObjects=true', 'fetch', '--no-tags', '--depth=1', UPSTREAM, pin[0])
+        actual = run('git', 'rev-parse', 'FETCH_HEAD', stdout=subprocess.PIPE, text=True).stdout.strip()
+        if actual != pin[0]:
+            raise RuntimeError('The readsb checkout did not match the pinned revision.')
+        run('git', 'checkout', '--quiet', '--detach', pin[0])
+        run('make', '-j2', 'RTLSDR=yes', 'readsb')
+        built = Path(tmp) / 'readsb'
+        built.chmod(0o700)
+        run(str(built), '--version', timeout=10)
+        built.replace(target)
+    return target
+
+
+def live_command(binary: Path, station: dict, output: Path, state: Path,
+                 port: int, *, net_only: bool = False) -> list[str]:
+    """Return argv only. The supervisor manages the private directories and process."""
+    if type(port) is not int or not 1024 <= port <= 65535:
+        raise ValueError('Choose a nonprivileged Beast port between 1024 and 65535.')
+    coords = []
+    for key, limit in (('lat', 90), ('lon', 180)):
+        value = station.get(key)
+        if type(value) not in (int, float) or not (-limit <= value <= limit and math.isfinite(value)):
+            raise ValueError('Invalid station ' + key)
+        coords.append(f'--{key}={value:.8f}')
+    device = (['--net-only'] if net_only else
+              ['--device-type', 'rtlsdr', '--device', '0', '--gain', 'auto', '--ppm', '0'])
+    # readsb 3.16.21 uses "0" for a disabled listener. Other optional ports default off.
+    return [
+        str(binary), *device, *coords, '--max-range', '450',
+        '--write-json', str(output), '--write-json-every', '1', '--json-location-accuracy', '2',
+        '--write-state', str(state), '--write-state-every', '3600', '--range-outline-hours', '876000',
+        '--net', '--net-bind-address', '127.0.0.1', '--net-bo-port', str(port),
+        '--net-bi-port', '0', '--net-ri-port', '0', '--net-ro-port', '0', '--net-sbs-port', '0',
+        '--quiet',
+    ]

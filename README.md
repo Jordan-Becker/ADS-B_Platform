@@ -1,15 +1,19 @@
-# ADS-B Platform · Beta 3 test image
+# ADS-B Platform · Linux Beta 4 preview
 
-This experimental Raspberry Pi 3 B+ build adds optional aircraft sharing. **Use a spare card.** Physical receiver testing is still pending. [Beta 2 remains available](https://github.com/tashkb-pixel/ADS-B_Platform/releases).
+Watch nearby aircraft, replay a recorded flight and inspect the individual radio messages behind it. This branch adds a per-user installer for 64-bit Debian and Ubuntu on x86-64 and ARM64. You can try the dashboard in Ubuntu on WSL 2 without a radio.
 
-[Download from the latest successful pi3-image-test run](https://github.com/tashkb-pixel/ADS-B_Platform/actions/workflows/pi3-test.yml?query=branch%3Api3-image-test) · [First boot](image/card/First-boot.txt) · [Sharing and privacy](image/COMMUNITY.md) · [Feeding multiple networks](https://github.com/tashkb-pixel/ADS-B_Platform/blob/main/docs/feeding.md)
+**Under development.** This is a test build. Physical RTL-SDR reception on these Linux targets still needs testing. Use the [Pi image branch](https://github.com/tashkb-pixel/ADS-B_Platform/tree/pi3-image-test) for the separate Raspberry Pi preview, or see [published releases](https://github.com/tashkb-pixel/ADS-B_Platform/releases).
 
-Sign in to GitHub, open the run and download **ADS-B-Platform-Pi3-v0.1.0-beta.3-test01** under Artifacts. Extract the ZIP and follow the included instructions. Test artifacts expire after 14 days.
+## Try it with eight simulated aircraft
 
-## Before saving setup
+1. Sign in to GitHub, open a [successful Beta 4 run](https://github.com/tashkb-pixel/ADS-B_Platform/actions/workflows/beta4.yml?query=branch%3Abeta4-linux-test) and extract **ADS-B-Platform-Beta4-Linux-WSL** under Artifacts. Test downloads expire after 14 days.
+2. On Windows, start `ADS-B-Beta4.cmd` from the extracted folder with an existing Ubuntu WSL 2 distribution. On Linux, run `python3 ADS-B-Beta4.py` as your regular user. Both need Python 3.10+ in Linux.
+3. Open the URL printed in the terminal. In **Events**, look for TEST124. After the next minute starts, open **Playback** and select an aircraft to see recorded radio messages.
 
-The setup screen preselects **Share aircraft messages**. Choose **Keep my data local** before saving if you prefer. You can turn sharing off at any time with `sudo adsb-sharing off`. Local recording and separately configured feeder networks work with either setting.
+The demo keeps its data local. It requires no administrator access. Select **Stop test** to finish. See the [Linux guide](linux/README.md) for real receivers, optional sharing, uninstall instructions and source builds.
 
-When enabled, the sender uploads selected direct ADS-B frames and reception times every 15 seconds to `adsbplatform.duckdns.org:48479` over HTTPS. It leaves out receiver coordinates and station IDs. Aircraft positions and traffic patterns can suggest a coverage area. The relay can see incoming IP addresses.
+## Feedback
 
-The maintainer’s private Shared tab keeps these reports separate from local traffic and marks them unverified. The public upload endpoint provides no remote map or aircraft list.
+I’m actively working on this project. Some of the code and documentation were generated with AI assistance. Try it out and [open an issue](https://github.com/tashkb-pixel/ADS-B_Platform/issues) if you encounter a bug or have a suggestion. Include what you tried and what happened. The **Download test report** link produces a small JSON file you can review before posting. Keep station settings, credentials and private logs out of public issues.
+
+[Feeding multiple networks](https://github.com/tashkb-pixel/ADS-B_Platform/blob/main/docs/feeding.md) · [License](LICENSE)

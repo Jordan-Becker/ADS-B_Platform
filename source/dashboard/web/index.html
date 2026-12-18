@@ -108,7 +108,8 @@
     </section>
   </section>
   <section id="page-cooling" class="page" hidden>
-    <section class="panel">
+    <p id="cool-unavailable" class="caption" hidden>This system has no CPU temperature or fan duty readings. Receiver history is shown below.</p>
+    <section class="panel" id="cool-controller">
       <div class="panelhead"><h2>Fan controller</h2><span id="cool-fresh" class="small"></span></div>
       <dl class="cool-facts">
         <div><dt>Target temperature</dt><dd id="cool-target">—</dd></div>
@@ -128,10 +129,10 @@
         </div>
       </div>
       <div class="cool-instructions"><span id="cool-time">Waiting for readings</span><small>Tap or hover to compare a minute. Use the arrow keys to move through time.</small></div>
-      <div id="cool-plots" tabindex="0" role="group" aria-label="Aligned charts of CPU temperature, fan duty, dropped SDR samples per minute and message rate. Use left and right arrow keys to inspect recorded minutes."></div>
+      <div id="cool-plots" tabindex="0" role="group" aria-label="Aligned charts of available cooling and receiver metrics. Use left and right arrow keys to inspect recorded minutes."></div>
       <div id="cool-axis" aria-hidden="true"></div>
     </section>
-    <section class="panel lower">
+    <section id="cool-settings" class="panel lower">
       <div class="panelhead"><h2>Recorded changes</h2><span class="cool-keys"><span class="cool-key-fan">Fan settings</span></span></div>
       <div id="cool-events" class="cool-events"></div>
       <button id="cool-more" type="button" class="subtlebtn" hidden>Show more changes</button>
@@ -284,7 +285,7 @@
       <div class="pad" id="station-checks"></div>
     </section>
     <section class="panel"><div class="panelhead"><h2>Feeder diagnostics</h2></div><div id="feeder-details"></div></section>
-    <div class="sys-grid lower"><section class="panel"><div class="panelhead"><h2>Raspberry Pi health</h2></div><div class="pad" id="health"></div></section><section class="panel"><div class="panelhead"><h2>Core utilization &amp; frequency</h2></div><div class="pad" id="cores-system"></div></section></div>
+    <div class="sys-grid lower"><section class="panel"><div class="panelhead"><h2>System health</h2></div><div class="pad" id="health"></div></section><section class="panel"><div class="panelhead"><h2>Core utilization &amp; frequency</h2></div><div class="pad" id="cores-system"></div></section></div>
     <section class="panel lower"><div class="panelhead"><h2>Recent events</h2></div><div id="events"></div></section>
   </section>
   <section id="page-links" class="page" hidden>
@@ -319,7 +320,7 @@
     <section class="panel" aria-labelledby="export-history-heading">
       <div class="panelhead"><h2 id="export-history-heading">Minute history</h2></div>
       <div class="pad">
-        <p>Download receiver, Pi and fan metrics together. CSV includes station and UTC time. Blank cells indicate unavailable readings. JSON also includes recorded fan starts and cooling events.</p>
+        <p>Download receiver, system and fan metrics together. CSV includes station and UTC time. Blank cells indicate unavailable readings. JSON also includes recorded fan starts and cooling events.</p>
         <div class="trendcontrols">
           <div class="selectfield"><label for="export-window">Time range</label>
             <select id="export-window"><option value="1">Last hour</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option></select>

@@ -674,7 +674,7 @@ def run(args, stop):
     archive = Archive(args.archive, args.byte_limit, args.free_reserve, args.sample_seconds)
     capture = None
     if not args.once and not args.no_radio:
-        capture = radio_module().Capture()
+        capture = radio_module().Capture(port=getattr(args, "beast_port", 30005))
         capture.start()
     lost, write_errors, last_write_error = 0, 0, None
 
@@ -755,8 +755,11 @@ def main():
     parser.add_argument("--byte-limit", type=int, default=None, help="optional absolute archive cap in bytes")
     parser.add_argument("--free-reserve", type=int, default=8*GIB)
     parser.add_argument("--once", action="store_true", help="record one fresh snapshot and exit")
+    parser.add_argument("--beast-port", type=int, default=30005, help="local readsb Beast port")
     parser.add_argument("--no-radio", action="store_true", help="record decoded aircraft snapshots only")
     args = parser.parse_args()
+    if not 1 <= args.beast_port <= 65535:
+        parser.error("invalid Beast port")
     if not 1 <= args.sample_seconds <= 60 or (args.byte_limit is not None and args.byte_limit <= 0) or args.free_reserve < 0:
         parser.error("invalid sampling interval, budget or free-space reserve")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")

@@ -5,7 +5,7 @@
   const stamp = new Intl.DateTimeFormat('en-US', {timeZone:zone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
   const clock = new Intl.DateTimeFormat('en-US', {timeZone:zone,hour:'numeric',minute:'2-digit'});
   const day = new Intl.DateTimeFormat('en-US', {timeZone:zone,weekday:'short',hour:'numeric'});
-  const metrics = [
+  const tracks = [
     {key:'temp_c', label:'CPU temperature',unit:'°C',color:'var(--accent, #efbb75)'},
     {key:'fan_duty_pct',label:'Commanded fan duty',unit:'%',color:'var(--green, #bfd095)',percent:true},
     {key:'sdr_dropped_per_min',label:'Dropped SDR samples per minute',unit:'samples/min',color:'#e5ddd0'},
@@ -34,7 +34,7 @@
   }
   const host = $('cool-plots');
   let hours = 1, history, live, model, selected = null, shownEvents = 8;
-  let cachedHistory, cachedWidth, cachedHours, chartViews = [];
+  let cachedHistory, cachedWidth, cachedHours, cachedSensors, metrics=tracks, chartViews = [];
   const size = {left:48,right:13,top:10,bottom:84,height:100};
   function prepare(h, span, endFallback) {
     const fields = h?.fields || [], input = h?.rows || [];
@@ -211,7 +211,20 @@
   }
   function draw() {
     const width = Math.max(180,Math.round(host.clientWidth)-16);
-    if (cachedWidth===width && cachedHistory===history && cachedHours===hours) return;
+    const hasTemperature=finite(live?.system?.temp_c), hasDuty=finite(live?.system?.fan?.duty_pct);
+    const sensors=Number(hasTemperature)+2*Number(hasDuty);
+    if (cachedWidth===width && cachedHistory===history && cachedHours===hours && cachedSensors===sensors) return;
+    cachedSensors=sensors;
+    function recorded(key) {
+      const i=history?.fields?.indexOf(key) ?? -1;
+      return i>=0 && history.rows.some(row=>finite(row[i]));
+    }
+    const temperature=hasTemperature || recorded('temp_c');
+    const duty=hasDuty || recorded('fan_duty_pct');
+    metrics=tracks.filter(t=>t.key==='temp_c'?temperature:t.key==='fan_duty_pct'?duty:true);
+    $('cool-controller').hidden=!duty && !live?.alerts?.active?.some(a=>a.key==='cooling');
+    $('cool-settings').hidden=!duty && !history?.cooling_events?.length;
+    $('cool-unavailable').hidden=!live || temperature || duty;
     cachedWidth=width; cachedHistory=history; cachedHours=hours;
     model = prepare(history,hours,Date.now()/1000);
     if (selected !== null && (selected < model.start || selected >= model.end)) selected = null;

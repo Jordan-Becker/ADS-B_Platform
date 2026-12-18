@@ -23,7 +23,7 @@
 
   async function readDataset(name) {
     const response = await fetch('data/'+name+'.json', {cache:'no-store', signal:AbortSignal.timeout(15000)});
-    if (!response.ok) throw Error('The Pi returned HTTP '+response.status+'.');
+    if (!response.ok) throw Error('The dashboard returned HTTP '+response.status+'.');
     const payload = await response.json();
     if (!parseStamp(payload?.ts)) throw Error('The snapshot has no valid collection time.');
     return payload;

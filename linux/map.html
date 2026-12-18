@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Local aircraft scope · ADS-B Platform</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;color:#edeae5;background:#1b1b19;font:14px/1.35 Arial,Helvetica,sans-serif;color-scheme:dark}
+header,footer{display:flex;align-items:center;gap:8px;background:#242423;padding:7px 10px}
+header{border-bottom:1px solid #4c4b47}footer{border-top:1px solid #4c4b47;color:#c7c4bd}
+header strong{font-size:15px}#mode{color:#efbb75;margin-right:auto}
+button,select{background:#33312e;color:#f3efe8;border:1px solid #716d65;border-radius:0;font:inherit;min-height:31px;min-width:32px;padding:4px 8px}
+button{cursor:pointer;font-weight:bold}button:hover,select:hover{background:#423a31}
+button:disabled{opacity:.5;cursor:default}select{max-width:45vw}
+:focus-visible{outline:2px solid #ffd795;outline-offset:-2px}
+main{position:relative;flex:1;min-height:120px;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#status,#notice{position:absolute;margin:0;pointer-events:none;color:#d1cec6;background:#1b1b19e8;padding:3px 6px}
+#status{top:5px;left:5px;font-size:13px}
+#notice{top:50%;left:50%;transform:translate(-50%,-50%);width:max-content;max-width:90%;border:1px solid #716d65;text-align:center;padding:9px 14px}
+#details{font-variant-numeric:tabular-nums}#details.alert{color:#ffa197}
+@media(max-width:550px),(max-height:420px){
+  header,footer{padding:5px 7px;gap:5px}body,#status{font-size:12px}header strong{font-size:13px}
+  footer{min-height:52px}select{padding:4px;max-width:38vw}
+}
+@media(max-width:298px){header strong{display:none}}
+</style>
+<header>
+  <strong>Local scope</strong><span id="mode"></span>
+  <button id="out" aria-label="Zoom out">−</button>
+  <button id="in" aria-label="Zoom in">+</button>
+  <button id="reset">Reset</button>
+</header>
+<main>
+  <canvas id="scope" tabindex="0" role="group" aria-label="Aircraft relative to receiver" aria-describedby="keys"></canvas>
+  <span hidden id="keys">Arrow keys pan. Plus and minus zoom. Home resets. Use the aircraft menu below the scope to select a flight.</span>
+  <p id="status"></p><p id="notice" role="status">Connecting to the receiver…</p>
+</main>
+<footer>
+  <select id="pick" aria-label="Select aircraft"><option value="">Aircraft</option></select>
+  <span id="details">Select a flight for details. Drag to pan.</span>
+</footer>
+<script src="/dashboard/station.js"></script>
+<script>
+'use strict';
+(() => {
+  const $=id=>document.getElementById(id);
+  const canvas=$('scope'), ctx=canvas.getContext('2d'), pick=$('pick');
+  const rad=Math.PI/180, tau=2*Math.PI, finite=Number.isFinite;
+  const position=p=>finite(p?.lat)&&finite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;
+  const heading=a=>[a.track,a.true_heading].find(finite);
+  const fmt=(v,u)=>finite(v)?Math.round(v).toLocaleString('en-US')+' '+u:'';
+  const altitude=a=>a.alt_baro==='ground'?'Ground':fmt(a.alt_baro??a.alt_geom,'ft');
+  const plane=new Path2D('M0 -11 Q1.5 -11 1.5 -7 L1.5 -3 10 2 10 4 1.4 1.4 1 7 4 9 4 10 0 9 -4 10 -4 9 -1 7 -1.4 1.4 -10 4 -10 2 -1.5 -3 -1.5 -7 Q-1.5 -11 0 -11Z');
+  let site=globalThis.AdsbStation, simulated=site?.simulated===true;
+  let flights=[], trails=new Map(), hits=[], selected='', menuKey='', heard=0, warning='';
+  let radius=125, cameraX=0, cameraY=0, initial=true, scale=1, width=0, height=0;
+  // Azimuthal equidistant projection with east to the right and south down.
+  function project(a) {
+    const lon=(a.lon-site.lon)*rad, lat=a.lat*rad, base=site.lat*rad;
+    const east=Math.cos(lat)*Math.sin(lon);
+    const north=Math.cos(base)*Math.sin(lat)-Math.sin(base)*Math.cos(lat)*Math.cos(lon);
+    const dot=Math.sin(base)*Math.sin(lat)+Math.cos(base)*Math.cos(lat)*Math.cos(lon);
+    const bearing=Math.atan2(east,north), nm=3440.065*Math.atan2(Math.hypot(east,north),dot);
+    return {x:nm*Math.sin(bearing),y:-nm*Math.cos(bearing),nm,bearing:(Math.round(bearing/rad)+360)%360};
+  }
+  function reset() {
+    cameraX=cameraY=0;
+    radius=simulated?115:Math.min(500,Math.max(25,...flights.map(f=>f.nm*1.15)));
+    initial=!flights.length;
+    paint();
+  }
+  function accept(data) {
+    const previous=trails;
+    flights=[];trails=new Map();heard=data.aircraft.length;
+    for(const a of data.aircraft) {
+      if(!position(a)||typeof a.hex!=='string'||!/^~?[0-9a-f]{6}$/i.test(a.hex)||a.seen_pos>60)continue;
+      const name=typeof a.flight==='string'?a.flight.replace(/[^a-z0-9 -]/gi,'').trim().slice(0,10):'';
+      const emergency=typeof a.emergency==='string'&&a.emergency!=='none'?a.emergency.slice(0,24):'';
+      const f={...project(a),id:a.hex.toUpperCase(),name:name||a.hex.toUpperCase(),emergency,a};
+      if(trails.has(f.id))continue;
+      const points=previous.get(f.id)||[], last=points[points.length-1];
+      if(last&&(data.now<last.t||data.now-last.t>15||Math.hypot(last.x-f.x,last.y-f.y)>6))points.length=0;
+      points.push({x:f.x,y:f.y,t:data.now});
+      while(points.length>61||data.now-points[0].t>90)points.shift();
+      trails.set(f.id,points);
+      flights.push(f);
+    }
+    flights.sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+    if(!trails.has(selected))selected='';
+    const key=flights.map(f=>f.id+' '+f.name).join('|');
+    if(key!==menuKey){
+      pick.replaceChildren(new Option('Aircraft',''),...flights.map(f=>new Option(f.name===f.id?f.id:f.name+' · '+f.id,f.id)));
+      menuKey=key;
+    }
+    pick.value=selected;pick.disabled=!flights.length;
+    if(initial&&flights.length)reset();else paint();
+  }
+  function circle(x,y,r,stroke,fill) {
+    ctx.beginPath();ctx.arc(x,y,r,0,tau);
+    if(fill){ctx.fillStyle=fill;ctx.fill()}
+    if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}
+  }
+  function text(s,x,y,color='#b8b5ae',font='12px Arial') {
+    ctx.font=font;ctx.lineWidth=4;ctx.strokeStyle='#1b1b19';ctx.strokeText(s,x,y);
+    ctx.fillStyle=color;ctx.fillText(s,x,y);ctx.lineWidth=1;
+  }
+  function grid(cx,cy) {
+    const far=Math.hypot(width/2+Math.abs(cx-width/2),height/2+Math.abs(cy-height/2));
+    ctx.strokeStyle='#373732';ctx.beginPath();
+    for(let n=0;n<12;n++){
+      ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.sin(n*tau/12)*far,cy+Math.cos(n*tau/12)*far);
+    }
+    ctx.stroke();
+    const step=[.5,1,2,5,10,20,25,50,100,200,500,1000].find(v=>v*scale>=Math.min(56,Math.min(width,height)/5))||1000;
+    const near=Math.hypot(Math.max(0,-cx,cx-width),Math.max(0,-cy,cy-height));
+    const labelBounds=[];
+    ctx.setLineDash([3,5]);
+    for(let i=Math.max(1,Math.floor(near/(step*scale)));i*step*scale<far;i++){
+      const r=i*step*scale;
+      circle(cx,cy,r,'#656055');
+      if(cy-r>11&&cy-r<height){
+        text(i*step+' NM',cx+5,cy-r+4);
+        labelBounds.push([cx+3,cy-r-8,cx+55,cy-r+7]);
+      }
+    }
+    ctx.setLineDash([]);
+    circle(cx,cy,7,'#bfd095','#1b1b19');circle(cx,cy,3,null,'#bfd095');
+    text('N',width-20,18,'#edeae5','bold 12px Arial');
+    ctx.fillStyle='#edeae5';ctx.beginPath();ctx.moveTo(width-16,21);ctx.lineTo(width-11,35);
+    ctx.lineTo(width-16,32);ctx.lineTo(width-21,35);ctx.fill();
+    const length=step*scale;
+    text(step+' NM',11,height-15,'#edeae5');
+    ctx.strokeStyle='#edeae5';ctx.beginPath();ctx.moveTo(11,height-13);ctx.lineTo(11,height-9);
+    ctx.lineTo(11+length,height-9);ctx.lineTo(11+length,height-13);ctx.stroke();
+    return labelBounds;
+  }
+  function paint(){
+    width=canvas.clientWidth;height=canvas.clientHeight;
+    if(!width||!height)return;
+    const dpr=Math.min(2,window.devicePixelRatio||1);
+    const w=Math.round(width*dpr),h=Math.round(height*dpr);
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);ctx.lineJoin='round';
+    scale=Math.min(width,height)/(radius*2);
+    const cx=width/2-cameraX*scale,cy=height/2-cameraY*scale;
+    $('in').disabled=radius<=2;$('out').disabled=radius>=600;
+    hits=[];const ringLabels=grid(cx,cy);
+    const focus=flights.find(f=>f.id===selected);
+    const order=focus?[...flights.filter(f=>f!==focus),focus]:flights;
+    for(const f of order){
+      const x=cx+scale*f.x,y=cy+scale*f.y;
+      ctx.beginPath();
+      for(const p of trails.get(f.id))ctx.lineTo(cx+scale*p.x,cy+scale*p.y);
+      ctx.strokeStyle=f===focus?'#fff0c9':'#ad8254';ctx.lineWidth=f===focus?2:1;ctx.stroke();ctx.lineWidth=1;
+      if(x>=0&&x<width&&y>=0&&y<height)hits.push({x,y,f});
+    }
+    const occupied=hits.map(({x,y})=>[x-10,y-10,x+10,y+10]);
+    occupied.push(...ringLabels,[0,0,158,26],[width-28,0,width,40],[0,height-30,94,height],[cx-9,cy-9,cx+9,cy+9]);
+    for(const {x,y,f} of hits){
+      const color=f.emergency?'#ffa197':f===focus?'#fff3ce':'#efbb75';
+      if(f===focus)circle(x,y,15,color);
+      const degrees=heading(f.a);
+      if(finite(degrees)){
+        ctx.save();ctx.translate(x,y);ctx.rotate(degrees*rad);
+        ctx.strokeStyle='#1b1b19';ctx.lineWidth=2;ctx.stroke(plane);ctx.fillStyle=color;ctx.fill(plane);ctx.restore();
+      }else circle(x,y,5,'#1b1b19',color);
+    }
+    // When traffic is dense, prefer the selected flight and skip overlapping labels.
+    for(const {x,y,f} of hits.slice(-250).reverse()){
+      const alt=altitude(f.a), label=f.name;
+      ctx.font='bold 12px Arial';
+      const w=Math.ceil(Math.max(ctx.measureText(label).width,ctx.measureText(alt).width));
+      const top=alt?14:7;
+      const side=x<cx?-1:1;
+      for(const [dx,dy] of [[14,0],[14,-13],[14,13],[14,-22],[14,22],[38,0],[33,-36],[33,36],[14,-50],[14,50]]){
+        let placed=false;
+        for(const dir of [side,-side]){
+          const l=x+(dir>0?dx:-dx-w),t=y+dy-top,r=l+w,b=y+dy+top;
+          if(l<3||r>width-3||t<3||b>height-3||occupied.some(o=>l<o[2]&&r>o[0]&&t<o[3]&&b>o[1]))continue;
+          if(dy||dx!==14){
+            ctx.strokeStyle='#9a896d';ctx.beginPath();
+            ctx.moveTo(x+dir*9,y+Math.sign(dy)*6);ctx.lineTo(x+dir*(dx-2),y+dy);
+            ctx.stroke();
+          }
+          text(label,l,t+11,f.emergency?'#ffa197':'#f4e3c6','bold 12px Arial');
+          if(alt)text(alt,l,t+25,'#d2cfc8');
+          occupied.push([l-3,t-2,r+3,b+2]);placed=true;break;
+        }
+        if(placed)break;
+      }
+    }
+    $('mode').textContent=simulated?'Simulated':'';
+    $('status').textContent=hits.length+' in view · '+heard+' heard';
+    $('details').className=focus?.emergency?'alert':'';
+    $('details').textContent=focus?[focus.emergency,altitude(focus.a),fmt(focus.a.gs,'kt'),
+      focus.nm.toFixed(1)+' NM',focus.bearing+'° true'].filter(Boolean).join(' · '):'Select a flight for details. Drag to pan.';
+    const note=warning||(!heard?'Waiting for aircraft…':!flights.length?'Waiting for aircraft positions…':!hits.length?'No aircraft in view. Try Reset.':'');
+    $('notice').hidden=!note;$('notice').textContent=note;
+  }
+  function zoom(factor,x=width/2,y=height/2) {
+    const next=Math.max(2,Math.min(600,radius/factor));
+    cameraX+=(x-width/2)*(1-next/radius)/scale;
+    cameraY+=(y-height/2)*(1-next/radius)/scale;
+    radius=next;initial=false;paint();
+  }
+  function choose(id,recenter=false){
+    selected=id;pick.value=id;
+    const f=flights.find(f=>f.id===id);
+    if(recenter&&f&&!hits.some(h=>h.f===f)){cameraX=f.x;cameraY=f.y}
+    paint();
+  }
+  pick.onchange=()=>choose(pick.value,true);
+  $('reset').onclick=reset;$('out').onclick=()=>zoom(1/1.45);$('in').onclick=()=>zoom(1.45);
+  canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0?1.2:1/1.2,e.offsetX,e.offsetY)};
+  canvas.onkeydown=e=>{
+    if(e.key==='Home')reset();
+    else if(e.key==='Escape')choose('');
+    else if(e.key==='+'||e.key==='=')zoom(1.45);
+    else if(e.key==='-')zoom(1/1.45);
+    else if(/^Arrow(Left|Right|Up|Down)$/.test(e.key)){
+      cameraX+=(e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0)*40/scale;
+      cameraY+=(e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0)*40/scale;paint();
+    }else return;
+    e.preventDefault();
+  };
+  let drag=null;
+  canvas.onpointerdown=e=>{
+    if(e.button!==0||drag)return;
+    canvas.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx:cameraX,cy:cameraY,moved:false};
+  };
+  canvas.onpointermove=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(Math.hypot(dx,dy)>4)drag.moved=true;
+    if(drag.moved){cameraX=drag.cx-dx/scale;cameraY=drag.cy-dy/scale;initial=false;paint()}
+  };
+  canvas.onpointerup=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    if(!drag.moved){
+      let closest='',range=18;
+      for(const {x,y,f} of hits){
+        const d=Math.hypot(x-e.offsetX,y-e.offsetY);
+        if(d<=range){closest=f.id;range=d}
+      }
+      choose(closest===selected?'':closest);
+    }
+    drag=null;
+  };
+  canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
+  async function read(name) {
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),3500);
+    try{
+      const r=await fetch('/tar1090/data/'+name+'.json',{cache:'no-store',signal:controller.signal});
+      if(!r.ok)throw Error();
+      return await r.json();
+    }finally{clearTimeout(timer)}
+  }
+  let gotSite=false;
+  async function refresh(){
+    try{
+      if(document.hidden)return;
+      if(!gotSite){
+        const rx=await read('receiver').catch(()=>null);
+        if(position(rx)){site=rx;gotSite=true}
+        simulated=simulated||rx?.simulated===true;
+      }
+      const data=await read('aircraft');
+      if(!Array.isArray(data.aircraft)||!finite(data.now))throw Error();
+      simulated=simulated||data.simulated===true;
+      warning=!position(site)?'Receiver position unavailable.':Math.abs(Date.now()/1000-data.now)>15?'Waiting for a current receiver update…':'';
+      accept(warning?{aircraft:[]}:data);
+    }catch{
+      warning='Waiting for the receiver feed…';accept({aircraft:[]});
+    }finally{setTimeout(refresh,1500)}
+  }
+  new ResizeObserver(paint).observe(canvas);
+  refresh();
+})();
+</script>
+</html>

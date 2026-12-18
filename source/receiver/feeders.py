@@ -432,6 +432,8 @@ def _refresh():
 def collect():
     """Return the latest immutable-by-convention snapshot without blocking sampling."""
     global _pending
+    if os.environ.get("ADSB_PLATFORM_FEEDER_PROBES") == "0":
+        return []
     with _lock:
         if not _pending and time.monotonic() - _last_refresh >= _REFRESH:
             _pending = True
@@ -441,6 +443,8 @@ def collect():
 
 
 def units():
+    if os.environ.get("ADSB_PLATFORM_FEEDER_PROBES") == "0":
+        return {}
     with _lock:
         return dict(_states)
 

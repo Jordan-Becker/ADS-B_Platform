@@ -255,6 +255,9 @@ input[type=range], .fx-radio input,
 }
 
 .kpi + .kpi { border-left: 1px solid var(--line); }
+#cores-overview { max-height: 18rem; overflow: auto; }
+#cores-system { max-height: 32rem; overflow: auto; }
+.core { grid-template-columns: minmax(4em, max-content) minmax(48px, 1fr) 3.6em; }
 .kpi .big,
 .kpi:nth-child(2) .big, .kpi:nth-child(3) .big {
   color: var(--heading);

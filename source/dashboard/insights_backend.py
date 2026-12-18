@@ -142,14 +142,20 @@ class Insights:
         self.alert(now, "radio", "Aircraft data", "Decoder data is stale or unavailable",
                    not fresh if isinstance(fresh, bool) else None, 180, unknown)
         usb = system.get("usb")
-        self.alert(now, "usb", "FlightStick USB", "Receiver USB device is missing",
-                   not usb if isinstance(usb, bool) else None, 180, unknown)
+        if system.get("usb_expected", True):
+            self.alert(now, "usb", "RTL-SDR USB", "Receiver USB device is missing",
+                       not usb if isinstance(usb, bool) else None, 180, unknown)
+        else:
+            self.disable_check("usb")
 
         cooling = None
         if all(finite(v) for v in (duty, temp, target)):
             cooling = duty >= HIGH_DUTY and temp >= target + COOLING_MARGIN
-        self.alert(now, "cooling", "Cooling headroom", "Fan command ≥95% and CPU ≥2 °C above target",
-                   cooling, 300, unknown)
+        if system.get("fan") is not None:
+            self.alert(now, "cooling", "Cooling headroom", "Fan command ≥95% and CPU ≥2 °C above target",
+                       cooling, 300, unknown)
+        else:
+            self.disable_check("cooling")
         for row in rows:
             key = "feeder-" + row["id"]
             service, link = row.get("service"), row.get("link")
@@ -166,3 +172,9 @@ class Insights:
             self.alert(now, key, row["name"], detail, bad, 300, unknown)
         return dict(ts=int(now), active=[dict(row) for row in self.open.values()],
                     pending=[dict(row) for row in self.waiting.values()], unknown=unknown)
+
+    def disable_check(self, key):
+        """An unsupported device does not represent a fault or a recovery."""
+        self.waiting.pop(key, None)
+        if self.open.pop(key, None) is not None:
+            self.db.execute("DELETE FROM station_open_alert WHERE name=?", (key,))
