@@ -1,6 +1,6 @@
-# Shared traffic preview
+# Shared traffic in Beta 3
 
-This branch prepares a future card image. The current public beta 2 has no community sender. This preview contains no live hostname, certificate, shop address, dashboard access or private keys. Its sender cannot upload anything without a configured destination.
+This test image connects to `adsbplatform.duckdns.org:48479` over HTTPS if you save the sharing option. The card includes the relay’s public certificate. The current public Beta 2 has no community sender.
 
 ## What you choose at setup
 

@@ -1,9 +1,15 @@
 ADS-B Platform
-Raspberry Pi 3 B+ test image | First boot
+Raspberry Pi 3 B+ Beta 3 test 01 | First boot
 
 Use a spare microSD card of 16 GB or larger. Flashing erases the selected
 card. Set your current working card aside. Connect the Pi only to a trusted
 local network. Setup and the dashboard use unencrypted HTTP.
+
+Sharing is preselected. Choose Keep my data local before saving to
+decline. If enabled, the receiver sends sampled aircraft frames and UTC
+times to adsbplatform.duckdns.org over HTTPS on TCP 48479. The project
+maintainer can see the traffic and the connection IP. Aircraft tracks
+may suggest a coverage area. No inbound router changes are needed.
 
 1. Flash the spare card
 

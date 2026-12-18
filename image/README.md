@@ -1,11 +1,11 @@
 # Raspberry Pi 3 B+ hardware test
 
-This branch builds an experimental 64-bit Raspberry Pi OS Lite Bookworm card for one RTL-SDR. See [the community sharing guide](COMMUNITY.md) for the new setup choice. This preview branch has no active relay. Use a **spare** microSD card and a trusted network. The dashboard, map and setup use HTTP and show the exact antenna position to local clients. No port forwarding.
+This branch builds an experimental 64-bit Raspberry Pi OS Lite Bookworm card for one RTL-SDR. See [the community sharing guide](COMMUNITY.md) for the new setup choice. This Beta 3 test card includes the project relay and a choice during setup. Use a **spare** microSD card and a trusted network. The dashboard, map and setup use HTTP and show the exact antenna position to local clients. No port forwarding.
 
 ## Try the test image
 
 1. Sign in to GitHub, open the successful [test workflow](https://github.com/tashkb-pixel/ADS-B_Platform/actions/workflows/pi3-test.yml), download the artifact and extract its ZIP. Artifacts expire after 14 days.
-2. Check the compressed image against the included SHA-256 and the build log. On Windows run `certutil -hashfile ADS-B-Platform-Pi3-test03.img.xz SHA256` from the extracted folder.
+2. Check the compressed image against the included SHA-256 and the build log. On Windows run `certutil -hashfile ADS-B-Platform-Pi3-v0.1.0-beta.3-test01.img.xz SHA256` from the extracted folder.
 3. Follow [First-boot.txt](card/First-boot.txt). Use Raspberry Pi Imager with the compressed file and keep your working card safely aside. Choose Ethernet for this first hardware test. Use your own OS login. No login or feeder credentials are provided.
 4. Confirm live traffic, replay, events and export. Reboot and check that setup stays closed, history survives, and the decoder starts without intervention. Record the board model, RTL-SDR model, power supply and pass/fail results. Keep locations, setup codes and private logs out of public issues.
 

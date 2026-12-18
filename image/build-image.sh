@@ -79,6 +79,7 @@ for f in etc/adsb-platform/share-enabled etc/adsb-platform/configured etc/adsb-p
 done
 test -z "$(find "$root/etc/NetworkManager/system-connections" -type f -name '*.nmconnection' -print -quit 2>/dev/null || true)"
 test -s "$boot/ADSB-PI3.TXT"
+cmp image/relay-public.json "$dest/image/relay-public.json"
 # Clear free extents inside the loop file to avoid retaining deleted build inputs.
 sync
 umount -R "$root"
@@ -87,10 +88,10 @@ e2fsck -fn "${loop}p2"
 fsck.vfat -n "${loop}p1"
 losetup -d "$loop"
 loop=
-name=ADS-B-Platform-Pi3-test03.img.xz
+name=ADS-B-Platform-Pi3-v0.1.0-beta.3-test01.img.xz
 xz -T3 -2 -c "$disk" > "$out/$name"
 cp image/card/{Prepare-Card.cmd,First-boot.txt} "$out/"
-printf 'ADS-B Platform Pi 3 B+ hardware test\nSource %s\nBase %s\nOS SHA256 %s\n' "$(git -c safe.directory="$src" rev-parse HEAD)" "$base" "$hash" > "$out/Build.txt"
+printf 'ADS-B Platform Pi 3 B+ Beta 3 test 01\nSource %s\nBase %s\nOS SHA256 %s\n' "$(git -c safe.directory="$src" rev-parse HEAD)" "$base" "$hash" > "$out/Build.txt"
 cd "$out"
 xz -t "$name"
 sha256sum "$name" | tee "$name.sha256"

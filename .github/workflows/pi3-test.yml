@@ -26,6 +26,24 @@ jobs:
           node tests/test_plane_icons.js
           node tests/test_metadata_families.js
           for script in image/*.sh image/receiver/*.sh; do bash -n "$script"; done
+      - name: Verify pinned TLS certificate and RADIO1 from outside the shop
+        if: github.ref == 'refs/heads/pi3-image-test'
+        run: |
+          python3 -B - <<'PY'
+          import sys, tempfile
+          from pathlib import Path
+          sys.path.insert(0,'image')
+          from prepare_relay import prepare, load, SETTINGS
+          host, pem = load(SETTINGS)
+          with tempfile.TemporaryDirectory() as temp:
+              certificate = Path(temp) / 'public.pem'
+              certificate.write_text(pem, encoding='ascii')
+              prepared = Path(temp) / 'relay-public.json'
+              prepare(host, certificate, prepared)
+              if load(prepared) != (host, pem):
+                  raise SystemExit('Relay settings mismatch')
+          print('PASS pinned relay certificate and RADIO1')
+          PY
       - name: Install disk utilities
         if: github.ref == 'refs/heads/pi3-image-test'
         run: |
@@ -39,7 +57,7 @@ jobs:
         if: github.ref == 'refs/heads/pi3-image-test'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ADS-B-Platform-Pi3-test03
+          name: ADS-B-Platform-Pi3-v0.1.0-beta.3-test01
           path: dist/
           compression-level: 0
           if-no-files-found: error

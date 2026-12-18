@@ -104,7 +104,7 @@ footer strong { color:var(--text) }
     <section aria-labelledby="sharing">
       <h2 id="sharing">Share aircraft messages <span>· Optional</span></h2>
       <div class="share">
-        <p id="share-details">If you share, this Pi will send up to two raw messages per aircraft every 15 seconds, with UTC reception times, over the internet to the ADS-B Platform maintainer’s private dashboard.</p>
+        <p id="share-details">If you share, this Pi will send up to two raw messages per aircraft every 15 seconds, with UTC reception times, over the internet to the ADS-B Platform maintainer’s private dashboard. The relay is adsbplatform.duckdns.org (HTTPS, port 48479).</p>
         <p id="share-privacy">The feed excludes your antenna coordinates and station settings. Aircraft messages can include aircraft positions, which may reveal your general coverage area. The maintainer’s relay can see your IP address. It holds recent samples in memory for up to 90 seconds after the last report.</p>
         <div class="options" role="radiogroup" aria-labelledby="sharing" aria-describedby="share-details share-privacy">
           <label><input type="radio" id="share-yes" name="share" value="yes" required {{yes}}>Share aircraft messages</label>
