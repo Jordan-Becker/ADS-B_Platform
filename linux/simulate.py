@@ -27,6 +27,20 @@ ROUTES = (
     ("d0f606", "SIM606", 33000, -450, 53, 91),
 )
 FRAMES_PER_AIRCRAFT = 4
+MAX_AIRCRAFT = 500
+
+
+def traffic_route(n):
+    """Repeatable routes. Smaller simulations are prefixes of larger ones."""
+    # Spread the new flights over the original coverage disk without stacking
+    # tracks on shared rings. Each radius is unique and stays under 98 NM.
+    radius = math.sqrt(8**2 + (97**2 - 8**2) * ((n * 193) % 503) / 503)
+    speed = 160 + (n * 47) % 330
+    return (f"{0xa40000 + n:06x}", f"LAB{n:04d}", 4000 + ((n * 17) % 72) * 500,
+            speed if n % 2 else -speed, radius, (n * 137.507764) % 360)
+
+
+TRAFFIC = ROUTES + tuple(traffic_route(n) for n in range(len(ROUTES) + 1, MAX_AIRCRAFT + 1))
 
 
 def position(distance, bearing):
@@ -44,12 +58,17 @@ def position(distance, bearing):
     return round(math.degrees(lat), 6), round(LON + math.degrees(delta), 6), math.degrees(toward_center)
 
 
-def aircraft(elapsed, tick):
+def aircraft(elapsed, tick, count=8, repeat_event=0):
+    if not len(ROUTES) <= count <= MAX_AIRCRAFT:
+        raise ValueError("Choose 8 to 500 simulated aircraft.")
+    if repeat_event and repeat_event < 31:
+        raise ValueError("Use 0 for one event or at least 31 seconds between events.")
+    event_time = elapsed % repeat_event if repeat_event else elapsed
     rows = []
-    for code, flight, altitude, speed, radius, initial in ROUTES:
+    for code, flight, altitude, speed, radius, initial in TRAFFIC[:count]:
         bearing = math.radians(initial) + elapsed * speed / (3600 * radius)
         lat, lon, toward = position(radius, bearing)
-        medical = flight == "TEST124" and 10 <= elapsed < 20
+        medical = flight == "TEST124" and 10 <= event_time < 20
         rows.append(dict(
             hex=code, flight=flight, type="adsb_icao", category="A3", lat=lat, lon=lon,
             alt_baro=altitude, gs=abs(speed), track=round(toward - math.copysign(90, speed), 1) % 360,
@@ -117,7 +136,7 @@ def publish(path, value):
     fd, name = tempfile.mkstemp(dir=path.parent)
     try:
         with os.fdopen(fd, "w") as f:
-            json.dump(value, f, separators=(",", ":"), allow_nan=False)
+            f.write(json.dumps(value, separators=(",", ":"), allow_nan=False))
             f.write("\n")
         os.replace(name, path)
     finally:
@@ -137,7 +156,20 @@ def snapshots(root, rows, tick, now):
                                          messages=count * (tick + 1), aircraft=rows))
 
 
-def run(root, port, stop):
+def feed_local_decoder(conn, port, data):
+    """Push a single second of Beast data. Retry on the next tick after a disconnect."""
+    try:
+        if conn is None:
+            conn = socket.create_connection(("127.0.0.1", port), timeout=.15)
+        conn.sendall(data)
+        return conn
+    except OSError:
+        if conn is not None:
+            conn.close()
+        return None
+
+
+def run(root, port, stop, count=8, feed_port=None, repeat_event=0):
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     ready = root / "beast.port"
     with (root / ".simulator.lock").open("a") as lock, socket.socket() as server:
@@ -152,11 +184,12 @@ def run(root, port, stop):
         server.setblocking(False)
         publish(root / "receiver.json", RECEIVER)
         clients = set()
+        feed = None
         started, tick = time.monotonic(), 0
         try:
             while not stop.is_set():
                 cycle = time.monotonic()
-                rows = aircraft(cycle - started, tick)
+                rows = aircraft(cycle - started, tick, count, repeat_event)
                 snapshots(root, rows, tick, time.time())
                 if tick == 0:
                     publish(ready, server.getsockname()[1])
@@ -170,6 +203,8 @@ def run(root, port, stop):
                     conn.setblocking(False)
                     clients.add(conn)
                 data = beast(rows, tick)
+                if feed_port:
+                    feed = feed_local_decoder(feed, feed_port, data)
                 for conn in tuple(clients):
                     try:
                         conn.sendall(data)
@@ -179,6 +214,8 @@ def run(root, port, stop):
                 tick += 1
                 stop.wait(max(0, cycle + 1 - time.monotonic()))
         finally:
+            if feed is not None:
+                feed.close()
             for conn in clients:
                 conn.close()
             ready.unlink(missing_ok=True)
@@ -188,13 +225,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--count", type=int, default=8, help="8 to 500 aircraft, four messages per aircraft per second")
+    parser.add_argument("--feed-port", type=int, help="Also send to a dedicated test readsb Beast input on loopback")
+    parser.add_argument("--repeat-event", type=int, default=0, help="Repeat TEST124 alert every N seconds, 0 for once")
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
         parser.error("Port must be between 0 and 65535")
+    if not len(ROUTES) <= args.count <= MAX_AIRCRAFT:
+        parser.error("Choose 8 to 500 simulated aircraft")
+    if args.feed_port is not None:
+        if not 1024 <= args.feed_port <= 65535 or args.feed_port == args.port:
+            parser.error("Choose a separate test decoder input port between 1024 and 65535")
+    if args.repeat_event and args.repeat_event < 31:
+        parser.error("Use 0 for one event or at least 31 seconds between events")
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
-    run(args.output, args.port, stop)
+    run(args.output, args.port, stop, args.count, args.feed_port, args.repeat_event)
 
 
 if __name__ == "__main__":

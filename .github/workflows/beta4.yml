@@ -53,3 +53,26 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
+  portable:
+    name: Build offline WSL decoder
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the exact public revision
+        run: |
+          git init --quiet
+          git fetch --quiet --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach "$GITHUB_SHA"
+      - name: Build and verify pinned readsb plus corresponding source
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y git make gcc libc6-dev zlib1g-dev libzstd-dev binutils
+          bash linux/portable/build.sh portable-out
+      - name: Upload offline decoder and source
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: readsb-loopback-x86_64
+          path: portable-out/
+          retention-days: 14
+          if-no-files-found: error

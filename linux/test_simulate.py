@@ -30,6 +30,78 @@ with patch.dict(sys.modules, station_settings=SimpleNamespace(SITE=sim.RECEIVER)
 
 
 class SimulatorTest(unittest.TestCase):
+    def test_high_traffic(self):
+        for count in (250, 500):
+            with self.subTest(count=count):
+                rows = sim.aircraft(10, 10, count)
+                self.assertEqual(rows[:8], sim.aircraft(10, 10))
+                self.assertEqual(len({r["hex"] for r in rows}), count)
+                self.assertEqual(len({r["flight"] for r in rows}), count)
+                self.assertEqual(len({(r["lat"], r["lon"]) for r in rows}), count)
+                self.assertEqual([r["flight"] for r in rows if r["emergency"] != "none"], ["TEST124"])
+                other = sim.aircraft(11, 11, count)
+                for old, new in zip(rows, other):
+                    self.assertEqual(old["hex"], new["hex"])
+                    self.assertNotEqual((old["lat"], old["lon"]), (new["lat"], new["lon"]))
+                frames = list(radio.BeastFrames().feed(sim.beast(rows, 10)))
+                self.assertEqual(len(frames), count * 4)
+                self.assertEqual([x[8:11].hex() for x in frames[::4]], [r["hex"] for r in rows])
+                self.assertLess(int.from_bytes(frames[-1][:6], "big"), 11 * 12_000_000)
+                now = time.time()
+                _, snapshot, details = recorder.normalize(dict(aircraft=rows, now=now), now)
+                self.assertEqual(len(snapshot), count)
+                self.assertEqual(len(details), count)
+
+    def test_repeated_event_does_not_reset_tracks(self):
+        for tick in (10, 19, 20, 39, 50, 60, 36010):
+            rows = sim.aircraft(tick, tick, 250, repeat_event=40)
+            expected = "lifeguard" if 10 <= tick % 40 < 20 else "none"
+            self.assertEqual(rows[0]["emergency"], expected)
+            self.assertEqual(rows[0]["messages"], (tick + 1) * 4)
+            original = sim.aircraft(tick, tick, 250)
+            original[0]["emergency"] = expected
+            self.assertEqual(rows, original)
+        for count in (7, 501):
+            with self.assertRaises(ValueError):
+                sim.aircraft(0, 0, count)
+        with self.assertRaises(ValueError):
+            sim.aircraft(0, 0, repeat_event=20)
+
+    def test_feeding_and_reconnecting(self):
+        def receive(sock):
+            sock.settimeout(5)
+            stream, frames = radio.BeastFrames(), []
+            while len(frames) < 2000:
+                chunk = sock.recv(65536)
+                self.assertTrue(chunk)
+                frames.extend(stream.feed(chunk))
+            self.assertEqual(len({frame[8:11].hex() for frame in frames}), 500)
+            return int.from_bytes(frames[0][:6], "big")
+
+        with tempfile.TemporaryDirectory() as temp, socket.socket() as decoder:
+            decoder.bind(("127.0.0.1", 0))
+            decoder.listen()
+            decoder.settimeout(7)
+            cmd = [sys.executable, "-I", "-B", sim.__file__, "--output", temp, "--count", "500",
+                   "--feed-port", str(decoder.getsockname()[1]), "--repeat-event", "60"]
+            with subprocess.Popen(cmd) as child:
+                try:
+                    with decoder.accept()[0] as sock:
+                        first = receive(sock)
+                    root = Path(temp)
+                    with socket.create_connection(("127.0.0.1", int((root / "beast.port").read_text())), 3) as client:
+                        self.assertGreater(receive(client), first)
+                    with decoder.accept()[0] as sock:
+                        self.assertGreater(receive(sock), first)
+                    document = json.loads((root / "aircraft.json").read_bytes())
+                    self.assertEqual(len(document["aircraft"]), 500)
+                    self.assertEqual(document["messages"], document["aircraft"][0]["messages"] * 500)
+                    child.terminate()
+                    self.assertEqual(child.wait(timeout=4), 0)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+
     def test_motion_and_emergency(self):
         log = events.EventLog(":memory:")
         self.addCleanup(log.close)
