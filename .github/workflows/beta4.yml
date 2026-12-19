@@ -45,18 +45,18 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install --no-install-recommends -y ca-certificates git gcc make libc6-dev libusb-1.0-0-dev librtlsdr-dev libncurses-dev zlib1g-dev libzstd-dev pkg-config
           python3 -I -B linux/verify.py dist --native
-      - name: Upload Linux and WSL test files
-        if: matrix.cpu == 'x86-64'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: ADS-B-Platform-Beta4-Linux-WSL
-          path: dist/
-          if-no-files-found: error
-          retention-days: 14
 
   portable:
-    name: Build offline WSL decoder
-    runs-on: ubuntu-22.04
+    name: Offline Test 2 / ${{ matrix.cpu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cpu: x86-64
+            runner: ubuntu-22.04
+          - cpu: ARM64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
       - name: Check out the exact public revision
@@ -69,10 +69,21 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install --no-install-recommends -y git make gcc libc6-dev zlib1g-dev libzstd-dev binutils
           bash linux/portable/build.sh portable-out
-      - name: Upload offline decoder and source
+      - name: Package the offline installer
+        run: python3 -I -B linux/package.py dist --offline portable-out
+      - name: Verify the bundled decoder, timed trial and automatic recovery
+        run: |
+          if [ "$(cat /proc/1/comm)" = systemd ]; then
+            sudo systemctl start "user@$(id -u).service"
+            export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+            python3 -I -B linux/verify_stress.py dist --require-service
+          else
+            python3 -I -B linux/verify_stress.py dist
+          fi
+      - name: Upload tested preview with decoder and corresponding source
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: readsb-loopback-x86_64
-          path: portable-out/
+          name: ADS-B-Beta4-Test2-${{ matrix.cpu }}
+          path: dist/
           retention-days: 14
           if-no-files-found: error

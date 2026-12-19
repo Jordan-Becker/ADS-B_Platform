@@ -239,3 +239,7 @@ aircraft-events/
 *.zip
 *.img
 *.img.xz
+
+# Beta 4 offline package inputs and local build output.
+linux/offline/
+portable-out/

@@ -79,7 +79,8 @@ def handlers(files, diagnostics, stop, demo):
                     self.send_header('Content-Type','application/json')
                     self.send_header('Content-Length',str(len(body)))
                     if path.endswith('report.json'):
-                        self.send_header('Content-Disposition','attachment; filename="ADS-B-Beta4-check.json"')
+                        name='ADS-B-Beta4-Test2-check.json' if files.get('test') else 'ADS-B-Beta4-check.json'
+                        self.send_header('Content-Disposition',f'attachment; filename="{name}"')
                     self.end_headers()
                     if self.command=='GET': self.wfile.write(body)
                     return
@@ -109,16 +110,16 @@ def viewer(port, **kw):
             if candidate==port or not candidate: raise
 
 def enhance(web, mode):
-    addon=Path(__file__).with_name('panel.html').read_text(encoding='utf8')
-    labels={'demo':'Simulated traffic','existing':'Local readsb','rtl':'RTL-SDR receiver'}
+    addon=Path(__file__).with_name('stress.html' if mode=='stress' else 'panel.html').read_text(encoding='utf8')
+    labels={'stress':'Simulated traffic · readsb','demo':'Simulated traffic','existing':'Local readsb','rtl':'RTL-SDR receiver'}
     addon=addon.replace('%%MODE%%',labels[mode])
-    if mode!='demo':
+    if mode not in ('demo','stress'):
         addon=re.sub(r'<!-- demo -->.*?<!-- end -->','',addon,flags=re.S)
     f=web/'index.html'
     html=f.read_text(encoding='utf8').replace('<main id="content"',addon+'\n<main id="content"')
     html=html.replace('1090 MHz ADS-B receiver','Linux beta 4 · '+labels[mode]).replace(
         'Interactive tar1090 aircraft map','Local aircraft scope')
-    if mode=='demo':
+    if mode in ('demo','stress'):
         html=html.replace('Live airspace','Simulated airspace')
     f.write_text(html,encoding='utf8')
     app=web/'app.js'

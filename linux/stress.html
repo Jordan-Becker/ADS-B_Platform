@@ -1,0 +1,123 @@
+<style>
+#lab4{background:#25241f;border-bottom:1px solid #514c40;color:#edeae5;font:14px/1.45 Arial,sans-serif;font-variant-numeric:tabular-nums}
+#lab4 .inner4{width:min(1280px,100%);margin:auto;padding:9px clamp(16px,3.3vw,42px);overflow-wrap:anywhere}
+#lab4 .row4,#lab4 .checks4{display:flex;align-items:center;flex-wrap:wrap;gap:4px 18px}
+#lab4 strong,#lab4 a,#lab4 summary{color:#efbb75}
+#lab4 a,#lab4 summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+#lab4 strong{font-size:15px}
+#lab4 .grow4{flex:1 1 215px}
+#lab4 .ready4{color:#bfd095}
+#lab4 .error4{color:#ffa197}
+#lab4 .subtlebtn{padding:4px 11px;font:600 14px Arial,sans-serif}
+#lab4 p,#lab4 .checks4{margin:5px 0}
+#lab4 .dim4{color:#cdc8bf}
+#lab4 details{margin-top:3px}
+#lab4 progress{display:block;appearance:none;overflow:hidden;width:100%;height:4px;border:0;margin:7px 0;background:#504b44;accent-color:#efbb75}
+#lab4 progress::-webkit-progress-bar{background:#504b44}
+#lab4 progress::-webkit-progress-value{background:#efbb75}
+#lab4 progress::-moz-progress-bar{background:#efbb75}
+@media(max-width:660px){#lab4 .grow4{flex-basis:100%}#lab4 .row4{column-gap:12px}#lab4 .subtlebtn{min-height:34px}}
+</style>
+<aside id="lab4" aria-label="Beta 4 receiver test">
+  <div class="inner4">
+    <div class="row4">
+      <strong>Beta 4 · Receiver test</strong>
+      <span id="progress4" class="grow4" role="status">Starting readsb…</span>
+      <a href="/beta4/report.json" download="ADS-B-Beta4-Test2-check.json">Download test report</a>
+      <button class="subtlebtn" id="stop4" type="button">Stop test</button>
+    </div>
+    <progress id="time4" max="1" value="0" aria-label="Test time elapsed"></progress>
+    <div class="row4 dim4">
+      <span id="traffic4">Simulated aircraft</span>
+      <span id="messages4"></span>
+      <span id="memory4"></span>
+      <span id="share4">Sharing off</span>
+    </div>
+    <p id="skipped4" hidden>User service restart skipped. Open Receiver checks for details.</p>
+    <p id="issues4" class="error4" role="alert" hidden></p>
+    <details>
+      <summary id="summary4">Receiver checks</summary>
+      <div class="checks4" id="checks4"></div>
+      <p id="metrics4"></p>
+      <p id="recovery4"></p>
+      <p id="service4"></p>
+      <p id="wizard4"></p>
+      <p class="dim4">The simulator sends radio messages to the real readsb decoder on this computer. The setup wizard runs in practice mode. The test leaves no new services enabled.</p>
+      <p class="dim4">A report is saved when the test finishes. Stopping early saves a partial result. You can download a copy at any time.</p>
+    </details>
+  </div>
+</aside>
+<script>
+(()=>{
+  const el=id=>document.getElementById(id+'4');
+  const progress=el('progress'),stop=el('stop');
+  const number=n=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:1}):'—';
+  const clock=s=>{
+    s=Math.max(0,Math.ceil(s));
+    return Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s';
+  };
+  let ended=false,finished=false;
+  function draw(d){
+    const t=d.test,service=t.service||{},issues=t.health_issues||[];
+    const checks=Object.entries(d.checks||{}),passed=checks.filter(([,ok])=>ok).length;
+    finished=t.stage==='complete'||t.stage==='failed';
+    const success=finished&&d.passed&&t.stage==='complete';
+    progress.className='grow4'+(finished?(success?' ready4':' error4'):'');
+    const state=t.stage==='warming'?'Warming up':t.checkpoint?'Initial checks passed':'Running';
+    const remaining=clock(t.duration_s-t.elapsed_s);
+    progress.textContent=finished
+      ?(success?(service.status==='skipped'?'Test passed · Service check skipped':'Test passed'):t.stage==='failed'?'Test failed':'Test complete · Review checks')+' · '+clock(t.elapsed_s)
+      :state+' · '+remaining+' remaining';
+    el('time').max=Math.max(1,t.duration_s);
+    el('time').value=t.elapsed_s;
+    el('traffic').textContent=number(d.aircraft)+' of '+number(t.count??500)+' simulated aircraft';
+    el('messages').textContent=number(d.recorded_messages)+' messages recorded';
+    el('memory').textContent=number(t.memory_mib)+' MiB used · '+number(t.peak_mib)+' MiB peak';
+    el('share').textContent=d.sharing?'Sharing on':'Sharing off';
+    el('share').className=d.sharing?'error4':'';
+    el('skipped').hidden=service.status!=='skipped';
+    el('issues').hidden=!issues.length;
+    if(el('issues').textContent!==issues.join(' · '))el('issues').textContent=issues.join(' · ');
+    el('summary').textContent='Receiver checks · '+passed+' of '+checks.length+' passed';
+    el('checks').replaceChildren(...checks.map(([name,ok])=>{
+      const span=document.createElement('span');
+      span.className=ok?'ready4':finished?'error4':'';
+      span.textContent=name+(ok?' ✓':finished?' · incomplete':' · waiting');
+      return span;
+    }));
+    el('metrics').textContent=number(t.received)+' messages received · '+number(t.drops)+' dropped · '+number(t.samples)+' samples';
+    el('recovery').textContent='Collector restarts · '+number(t.restarts)+'. One restart is intentional about 40 seconds into the test.';
+    el('service').className=service.status==='failed'?'error4':'';
+    el('service').textContent='User service restart · '+(service.status||'waiting')+(service.reason?' · '+service.reason:'');
+    el('wizard').textContent='Setup wizard practice · '+(t.wizard?'passed':finished?'incomplete':'waiting');
+  }
+  async function poll(){
+    if(ended)return;
+    try{
+      const r=await fetch('/beta4/status.json',{cache:'no-store'});
+      if(!r.ok)throw Error();
+      const info=await r.json();
+      if(!ended)draw(info);
+    }catch{
+      if(!ended)progress.textContent='No response from receiver · Retrying…';
+    }
+    if(!ended)setTimeout(poll,2500);
+  }
+  stop.onclick=async()=>{
+    stop.disabled=true;
+    try{
+      const r=await fetch('/beta4/stop',{method:'POST',headers:{'X-ADSB-Lab':'stop'}});
+      if(!r.ok)throw Error();
+      ended=true;
+      const notice=document.createElement('p');
+      notice.style.cssText='margin:24px;font:16px/1.5 Arial,sans-serif';
+      notice.textContent='Test stopped. '+(finished?'':'The run ended early. ')+'Check the terminal for the report. You can close this tab.';
+      document.body.replaceChildren(notice);
+    }catch{
+      stop.disabled=false;
+      progress.textContent='Use Ctrl+C in the terminal to stop.';
+    }
+  };
+  poll();
+})();
+</script>

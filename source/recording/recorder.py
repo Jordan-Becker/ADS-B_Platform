@@ -716,7 +716,7 @@ def collect(args, stop, archive, drain_radio):
     while not stop.is_set():
         started = time.monotonic()
         drain_radio()
-        if started - last_published >= 60:
+        if started - last_published >= getattr(args, "publish_seconds", 60):
             archive.publish_root()
             last_published = started
         frame = None
@@ -752,6 +752,7 @@ def main():
     parser.add_argument("--source", type=Path, default=Path("/run/readsb/aircraft.json"))
     parser.add_argument("--archive", type=Path, default=Path("/var/lib/adsb-platform-replay/archive"))
     parser.add_argument("--sample-seconds", type=int, default=10)
+    parser.add_argument("--publish-seconds", type=int, default=60, choices=range(1, 61), metavar="SECONDS")
     parser.add_argument("--byte-limit", type=int, default=None, help="optional absolute archive cap in bytes")
     parser.add_argument("--free-reserve", type=int, default=8*GIB)
     parser.add_argument("--once", action="store_true", help="record one fresh snapshot and exit")

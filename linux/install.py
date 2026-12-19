@@ -73,6 +73,8 @@ def run(args):
                     stage = Path(tmp) / 'release'
                     shutil.copytree(source, stage, ignore=shutil.ignore_patterns('__pycache__'))
                     (stage / 'linux/adsb-beta4').chmod(0o700)
+                    if (stage / 'linux/offline/readsb').exists():
+                        (stage / 'linux/offline/readsb').chmod(0o700)
                     stage.rename(dest)
             if current.is_symlink() and current.resolve() != dest:
                 switch(base, 'previous', current.readlink())

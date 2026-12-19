@@ -21,8 +21,11 @@ sys.path[:0]=[str(HERE),str(ROOT/'tools')]
 import build
 import decoder
 import web
+import startup
+import stress
+import wizard
 
-VERSION='0.1.0-beta.4-test01'
+VERSION='0.1.0-beta.4-test02'
 BASE=Path.home()/'.local/share/adsb-platform-beta4'
 RUNTIME=BASE/'runtime'
 SITE=BASE/'station.json'
@@ -107,37 +110,6 @@ def consent(on):
         (BASE/'share-enabled').unlink(missing_ok=True)
     print('Live sharing '+('enabled. Restart live mode to connect.' if on else 'off.'))
 
-def startup(binary, enable):
-    if UNIT.is_symlink() or (UNIT.exists() and not UNIT.read_text().startswith('# ADS-B Platform Beta 4\n')):
-        raise ValueError('Existing service is not managed by Beta 4.')
-    ctl=['systemctl','--user']
-    if enable:
-        if not SITE.exists() or not (BASE/'bin/readsb').exists():
-            raise ValueError('Complete setup and build the decoder first.')
-        if not binary.exists(): raise ValueError('Install the package first.')
-        UNIT.parent.mkdir(exist_ok=True,parents=True)
-        UNIT.write_text("""# ADS-B Platform Beta 4
-[Unit]
-Description=ADS-B Platform Linux receiver
-After=network.target
-[Service]
-Type=simple
-ExecStart="%h/.local/share/adsb-platform-beta4/current/linux/adsb-beta4" live
-Restart=on-failure
-RestartSec=30
-UMask=0077
-NoNewPrivileges=yes
-[Install]
-WantedBy=default.target
-""")
-        subprocess.run(ctl+['daemon-reload'],check=True)
-        subprocess.run(ctl+['enable','--now',UNIT.name],check=True)
-        print('User service enabled. It starts with your Linux user session.')
-    elif UNIT.exists():
-        subprocess.run(ctl+['disable','--now',UNIT.name],check=True)
-        UNIT.unlink()
-        subprocess.run(ctl+['daemon-reload'],check=True)
-
 def summary(mode,files,started,children,system_info):
     live=read(files['telemetry']/'live.json')
     radio=live.get('radio',{})
@@ -174,8 +146,30 @@ def expect(p, predicate, what, seconds=18):
         time.sleep(.15)
     raise RuntimeError(what+' did not become ready.')
 
-def launch(mode,port):
-    demo=mode=='demo'
+def launch(mode, port, duration=3600, count=500):
+    timed=mode=='stress'
+    demo=mode in ('demo','stress')
+    trial=None
+    if timed:
+        binary=HERE/'offline/readsb'
+        if binary.is_file():
+            with binary.open('rb') as f:
+                header=f.read(20)
+            machine={'x86_64':62,'aarch64':183,'arm64':183}.get(platform.machine())
+            if header[:4]!=b'\x7fELF' or int.from_bytes(header[18:20],'little')!=machine:
+                raise ValueError('Use a test package matching the CPU of this Linux machine.')
+        else:
+            binary=BASE/'bin/readsb'
+        if not binary.is_file():
+            raise ValueError('Use the offline Test 2 package or build-decoder before a timed run.')
+        if shutil.disk_usage(BASE).free < 768*MIB:
+            raise ValueError('Allow at least 768 MiB of free disk space for the stress test.')
+        rehearsal=wizard.run(sys.modules[__name__], practice=True)
+        print('Setup practice passed for USB and existing readsb. No station changes.')
+        service=startup.probe()
+        print('User service restart check - '+service['status']+'. '+service['reason'])
+        if (BASE/'last-test.json').exists():
+            os.replace(BASE/'last-test.json',BASE/'previous-test.json')
     if not demo and not SITE.exists():
         raise ValueError('Run setup first. No receiver settings were changed.')
     station=DEMO if demo else build.validate(read(SITE))[0]
@@ -200,11 +194,14 @@ def launch(mode,port):
     for sig in (signal.SIGINT,signal.SIGTERM,signal.SIGHUP):
         signal.signal(sig,lambda *_:stop.set())
     children={}
+    recipes={}
+    failures={}
     def spawn(name,args,**env):
         clean={k:v for k,v in os.environ.items() if not k.startswith(('PYTHON','ADSB_PLATFORM_'))}
         clean.update({k:str(v) for k,v in env.items()})
         p=subprocess.Popen([str(a) for a in args],env=clean,cwd=BASE,stdin=subprocess.DEVNULL,
                            start_new_session=True)
+        recipes[name]=(args,env)
         children[name]=p
         return p
     with tempfile.TemporaryDirectory(dir=BASE,prefix='session-') as session:
@@ -213,14 +210,34 @@ def launch(mode,port):
         replay=tmp/'stage/opt/adsb-platform-replay'
         source=Path('/run/readsb') if mode=='existing' else tmp/'readsb'
         if mode!='existing': source.mkdir()
-        files=dict(source=source,telemetry=tmp/'telemetry',monitor=profile/'monitor',
+        files=dict(test=timed,source=source,telemetry=tmp/'telemetry',monitor=profile/'monitor',
                    archive=profile/'archive',events=profile/'events/public',web=main/'web')
         web.enhance(files['web'],mode)
-        def report(): return summary(mode,files,started,children,system_info)
+        def snapshot(): return summary(mode,files,started,children,system_info)
+        def report(): return trial.result if trial is not None and trial.result else snapshot()
         server=web.viewer(port,files=files,diagnostics=report,stop=stop,demo=demo)
+        def stop_children():
+            # Flush both archives while the decoder still owns its output stream.
+            for group in [set(children)-{'decoder','simulator'}, {'decoder','simulator'}]:
+                workers=[p for k,p in children.items() if k in group and p.poll() is None]
+                for p in workers: p.terminate()
+                for p in workers:
+                    try: p.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        p.kill()
+                        p.wait()
         try:
             beast=30005
-            if demo:
+            if timed:
+                command,feed,beast=stress.command(binary,station,source,tmp)
+                proc=spawn('decoder',command)
+                expect(proc,(source/'aircraft.json').exists,'Bundled readsb',30)
+                generator=tmp/'test-input'
+                sim=spawn('simulator',PY+[HERE/'simulate.py','--output',generator,'--count',count,
+                            '--repeat-event',300,'--feed-port',feed])
+                expect(sim,lambda:len(read(source/'aircraft.json').get('aircraft',[]))==count,
+                       'Decoding simulated traffic',25)
+            elif demo:
                 s=spawn('simulator',PY+[HERE/'simulate.py','--output',source,'--port','0'])
                 expect(s,(source/'beast.port').exists,'Simulator')
                 beast=int((source/'beast.port').read_text())
@@ -241,61 +258,111 @@ def launch(mode,port):
                   '--runtime-dir',files['monitor']])
             recorder=spawn('recorder',PY+[replay/'recorder.py','--source',source/'aircraft.json',
                 '--archive',files['archive'],'--beast-port',beast,
-                '--sample-seconds',2 if demo else 10,'--byte-limit',(128 if demo else 4096)*MIB,
-                '--free-reserve',(256 if demo else 1024)*MIB])
+                '--sample-seconds',5 if timed else 2 if demo else 10,'--publish-seconds',5 if timed else 60,
+                '--byte-limit',(384 if timed else 128 if demo else 4096)*MIB,
+                '--free-reserve',(512 if timed else 256 if demo else 1024)*MIB])
             expect(collector,(files['telemetry']/'live.json').exists,'Collector')
             expect(observer,(files['events']/'index.json').exists,'Event logger')
             expect(recorder,(files['archive']/'index.json').exists,'Recorder',45)
             if sharing(mode):
                 (BASE/'configured').touch()
                 spawn('sender',PY+[HERE/'sender.py',BASE,beast])
+            if timed:
+                trial=stress.Trial(count,duration,service,rehearsal,started,read)
+                trial.update(snapshot(),files,children)
             url=f'http://127.0.0.1:{server.server_port}/dashboard/'
             save(RUNTIME,dict(url=url,mode=mode))
             print('ADS-B Platform Beta 4 started. Mode = '+mode,flush=True)
             print('Open '+url,flush=True)
-            if demo:
+            if timed:
+                print(f'{count} simulated aircraft through readsb. Duration {duration//60} min {duration%60} s.')
+                print('Sharing off. This test stops its own collector once to check automatic recovery.')
+            elif demo:
                 print('8 simulated aircraft. No transmissions. Allow 75 seconds for playback and radio checks.',flush=True)
             print('Keep this window open. Press Ctrl+C to stop.',flush=True)
             passed=False
             server.timeout=.25
-            due=0
+            due=next_note=0
+            def save_trial(partial=False):
+                doc=report()
+                if partial:
+                    doc=dict(doc,passed=False,test=dict(doc['test'],stage='stopped'))
+                save(BASE/'last-test.json',doc)
+                print('Saved',BASE/'last-test.json',flush=True)
+                stress.export_windows(doc)
             while not stop.is_set():
                 server.handle_request()
                 if time.monotonic()<due: continue
                 due=time.monotonic()+1
+                if timed and trial.done: continue
+                inject=timed and trial.crash_due()
+                if inject: trial.crash(children['collector'])
                 for label,worker in list(children.items()):
                     if worker.poll() is None: continue
                     if label=='sender' and not sharing(mode):
                         del children[label]
-                    else: raise RuntimeError(label+' stopped unexpectedly.')
+                        continue
+                    # Bound retries. systemd can retry the whole live stack if this limit is hit.
+                    attempts=[t for t in failures.get(label,[]) if time.monotonic()-t<300]
+                    if len(attempts)>=3: raise RuntimeError(label+' stopped repeatedly.')
+                    failures[label]=attempts+[time.monotonic()]
+                    if timed:
+                        if not (inject and label=='collector'):
+                            trial.issue(label+' stopped unexpectedly.')
+                        if label=='collector': trial.info['restarts']+=1
+                    print('Restarting '+label+'.',flush=True)
+                    args,env=recipes[label]
+                    spawn(label,args,**env)
+                if timed:
+                    doc=trial.update(snapshot(),files,children)
+                    t=doc['test']
+                    if t['elapsed_s']>=next_note or trial.done:
+                        next_note=t['elapsed_s']+60
+                        print(f"{t['elapsed_s']}/{duration} s | {doc['aircraft']} aircraft | {t['received']:,} received | {t['memory_mib']} MiB RSS",flush=True)
+                    if trial.done:
+                        stop_children()
+                        doc=trial.finalize(files['archive'])
+                        save_trial()
+                        print(f"Saved {doc['recorded_messages']:,} radio messages in this test.")
+                        print(('PASS' if doc['passed'] else 'FAIL')+' - timed receiver test finished.')
+                        if not doc['passed']:
+                            print('Review',', '.join(k for k,v in doc['checks'].items() if not v))
+                        print('Download the report, then select Stop test to close this window.')
+                    continue
                 if demo and not passed and report()['passed']:
                     print('PASS - Beta 4 receiver checks passed.',flush=True)
                     passed=True
         finally:
             server.server_close()
             RUNTIME.unlink(missing_ok=True)
-            # Let the recorder flush before disconnecting its Beast source.
-            for group in [set(children)-{'decoder','simulator'}, {'decoder','simulator'}]:
-                workers=[p for k,p in children.items() if k in group and p.poll() is None]
-                for p in workers: p.terminate()
-                for p in workers:
-                    try: p.wait(timeout=10)
-                    except subprocess.TimeoutExpired:
-                        p.kill()
-                        p.wait()
+            stop_children()
+            if timed and trial is not None and trial.result and not trial.done:
+                save_trial(partial=True)
             print('Receiver stopped. Local recordings retained.',flush=True)
 
 def main():
     home()
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('action',nargs='?',default='demo',choices=['demo','live','existing','setup','status',
-        'stop','doctor','build-decoder','sharing','autostart','remove','install'])
+        'stop','doctor','quick','soak','wizard','build-decoder','sharing','autostart','remove','install'])
     p.add_argument('setting',nargs='?',choices=['on','off','status'])
+    p.add_argument('--duration',type=int)
+    p.add_argument('--count',type=int,default=500)
     p.add_argument('--port',type=int)
     p.add_argument('--install-deps',action='store_true')
     args=p.parse_args()
     if args.port is not None and not (1024<=args.port<=65535 or args.port==0):
         p.error('Use port 0 or 1024 to 65535.')
+    if args.action=='wizard':
+        wizard.run(sys.modules[__name__])
+        return
+    if args.action in ('quick','soak'):
+        seconds=args.duration if args.duration is not None else (180 if args.action=='quick' else 3600)
+        if not 90<=seconds<=86400 or not 8<=args.count<=500:
+            p.error('Use 90 to 86400 seconds and 8 to 500 aircraft.')
+        with locked():
+            launch('stress',args.port,seconds,args.count)
+        return
     if args.action=='doctor':
         print(json.dumps(dict(**system(),hardware=decoder.probe(),private_decoder=(BASE/'bin/readsb').is_file()),indent=2))
         return
@@ -308,7 +375,7 @@ def main():
         if endpoint.hostname!='127.0.0.1' or not endpoint.port: raise ValueError('Invalid session record')
         conn=http.client.HTTPConnection('127.0.0.1',endpoint.port,timeout=4)
         if args.action=='stop':
-            if session['mode']!='demo': raise ValueError('Stop the live receiver in its terminal or user service.')
+            if session['mode'] not in ('demo','stress'): raise ValueError('Stop the live receiver in its terminal or user service.')
             conn.request('POST','/beta4/stop',headers={'Origin':'http://'+endpoint.netloc,'X-ADSB-Lab':'stop'})
         else: conn.request('GET','/beta4/status.json')
         r=conn.getresponse()
@@ -323,7 +390,7 @@ def main():
         return
     if args.action=='autostart':
         if args.setting not in ('on','off'): p.error('Use autostart on or off.')
-        startup(BASE/'current/linux/adsb-beta4',args.setting=='on')
+        startup.configure(sys.modules[__name__],args.setting=='on')
         return
     if args.action=='install': return
     with locked():
