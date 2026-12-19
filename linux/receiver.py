@@ -199,8 +199,15 @@ def launch(mode, port, duration=3600, count=500):
     def spawn(name,args,**env):
         clean={k:v for k,v in os.environ.items() if not k.startswith(('PYTHON','ADSB_PLATFORM_'))}
         clean.update({k:str(v) for k,v in env.items()})
-        p=subprocess.Popen([str(a) for a in args],env=clean,cwd=BASE,stdin=subprocess.DEVNULL,
-                           start_new_session=True)
+        # Keep routine diagnostics from the network-only decoder out of the test results.
+        # Live USB messages continue to the terminal.
+        if timed and name=='decoder':
+            with (tmp/'decoder.log').open('ab') as log:
+                p=subprocess.Popen([str(a) for a in args],env=clean,cwd=BASE,stdin=subprocess.DEVNULL,
+                                   start_new_session=True,stderr=log)
+        else:
+            p=subprocess.Popen([str(a) for a in args],env=clean,cwd=BASE,stdin=subprocess.DEVNULL,
+                               start_new_session=True)
         recipes[name]=(args,env)
         children[name]=p
         return p
@@ -231,7 +238,11 @@ def launch(mode, port, duration=3600, count=500):
             if timed:
                 command,feed,beast=stress.command(binary,station,source,tmp)
                 proc=spawn('decoder',command)
-                expect(proc,(source/'aircraft.json').exists,'Bundled readsb',30)
+                try:
+                    expect(proc,(source/'aircraft.json').exists,'Bundled readsb',30)
+                except RuntimeError:
+                    print((tmp/'decoder.log').read_text(errors='replace')[-700:],file=sys.stderr)
+                    raise
                 generator=tmp/'test-input'
                 sim=spawn('simulator',PY+[HERE/'simulate.py','--output',generator,'--count',count,
                             '--repeat-event',300,'--feed-port',feed])
@@ -263,7 +274,9 @@ def launch(mode, port, duration=3600, count=500):
                 '--free-reserve',(512 if timed else 256 if demo else 1024)*MIB])
             expect(collector,(files['telemetry']/'live.json').exists,'Collector')
             expect(observer,(files['events']/'index.json').exists,'Event logger')
-            expect(recorder,(files['archive']/'index.json').exists,'Recorder',45)
+            index=files['archive']/'index.json'
+            expect(recorder,lambda: index.exists() and (not timed or index.stat().st_mtime>=started),
+                   'Recorder',45)
             if sharing(mode):
                 (BASE/'configured').touch()
                 spawn('sender',PY+[HERE/'sender.py',BASE,beast])

@@ -178,3 +178,19 @@ def probe():
                         _ctl('stop', unit, timeout=3)
     except (OSError, subprocess.SubprocessError):
         return {'status': 'failed', 'reason': 'Could not run the transient restart check.'}
+
+
+def before_login():
+    """Only after BOOT and APPLY. Linger affects every user service on the account."""
+    uid = str(os.getuid())
+    try:
+        check = ['loginctl', 'show-user', uid, '--property=Linger', '--value']
+        if _run(check) != 'yes':
+            _run(['loginctl', '--no-ask-password', 'enable-linger', uid])
+            if _run(check) != 'yes':
+                raise RuntimeError('Could not confirm user lingering.')
+    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+        raise RuntimeError('Login startup is enabled. Your Linux session could not enable or verify '
+                           'startup before login. An administrator can enable lingering for this account.') from exc
+    print('Boot startup enabled for this Linux user. The account can now run user services before login.')
+    print('To reverse that account setting later, use loginctl disable-linger if no other service needs it.')

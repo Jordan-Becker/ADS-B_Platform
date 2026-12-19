@@ -11,6 +11,7 @@ class Plan:
     build: str
     share: bool
     start: bool
+    boot: bool = False
 
 
 def _ask(prompt):
@@ -115,11 +116,15 @@ def _plan(r, mode, ask, say, *, rehearsal=False):
         say('The relay sees your IP. Aircraft positions may suggest your coverage area.')
         say('Antenna coordinates and receiver IDs are excluded.')
         share = _choice(ask, say, 'Type SHARE to opt in or press Enter to keep data local.', ('', 'SHARE')) == 'SHARE'
-    start = False
+    start = boot = False
     if ready and service:
         say('START starts reception now and installs a systemd user service for login and failure recovery.')
-        start = _choice(ask, say, 'Type START to enable it or press Enter to leave startup unchanged.',
-                        ('', 'START')) == 'START'
+        say('BOOT also enables systemd lingering. All user services on this account can then run')
+        say('at Linux boot before login and after logout. This setting remains if you remove the program.')
+        say('Under WSL the Linux distribution must start first. Windows startup is unchanged.')
+        startup = _choice(ask, say, 'Type START, BOOT, or press Enter to leave startup unchanged.',
+                          ('', 'START', 'BOOT'))
+        start, boot = bool(startup), startup == 'BOOT'
 
     say('4. Review the proposed settings.')
     say('Source     ' + ('USB RTL-SDR' if usb else 'Existing local readsb'))
@@ -127,21 +132,21 @@ def _plan(r, mode, ask, say, *, rehearsal=False):
     say(f"Elevation  {station['elev_ft']} ft above sea level   Height   {station['agl_ft']} ft above ground")
     say('Build      ' + {'': 'Skip', 'BUILD': 'Compile readsb', 'APT': 'Install packages with sudo and compile readsb'}[build])
     say('Sharing    ' + ('Enable for live USB reception' if share else 'Turn live sharing off'))
-    say('Startup    ' + ('Start now and on login' if start else 'Unchanged'))
+    say('Startup    ' + ('Start now and enable account lingering at Linux boot' if boot else 'Start now and on login' if start else 'Unchanged'))
     if not ready:
         say('This receiver still needs the missing hardware, decoder or local data before it can run.')
     if ask('Type APPLY to confirm or press Enter to cancel.') != 'APPLY':
         return None
-    return Plan(mode, station, build, share, start)
+    return Plan(mode, station, build, share, start, boot)
 
 
 def _exercise(r):
     # Replay both branches including rejected latitude, time zone, and sharing default.
     station = dict(lat=40., lon=-105., elev_ft=5000., agl_ft=20., tz='UTC')
-    for mode, options in [('live', ['BUILD', '', 'START']), ('existing', [''])]:
+    for mode, options in [('live', ['BUILD', '', 'START']), ('existing', ['BOOT']), ('existing', [''])]:
         answers = iter(['91', '40', '-105', '5000', '20', 'Invalid_Time_Zone', '', *options, 'APPLY'])
         plan = _plan(r, mode, lambda _: next(answers), lambda _: None, rehearsal=True)
-        expected = Plan(mode, station, 'BUILD' if mode == 'live' else '', False, mode == 'live')
+        expected = Plan(mode, station, 'BUILD' if mode == 'live' else '', False, mode == 'live' or 'BOOT' in options, 'BOOT' in options)
         if plan != expected or next(answers, None) is not None:
             raise RuntimeError('Station wizard practice check failed.')
     return True
@@ -185,6 +190,8 @@ def run(receiver_module, *, practice=False):
     if plan.start:
         # The new service needs the same exclusive lock as foreground reception.
         r.startup.configure(r, True, mode=plan.mode)
+        if plan.boot:
+            r.startup.before_login()
     else:
         if plan.mode == 'live' and not os.access(r.BASE / 'bin/readsb', os.X_OK):
             print('Run the wizard again to build readsb before starting live reception.')

@@ -119,6 +119,14 @@ class TestWizard(unittest.TestCase):
         self.r.decoder.build_decoder.assert_not_called()
         self.r.consent.assert_called_once_with(False)
 
+    def test_boot_requires_explicit_selection_and_apply(self):
+        self.hw['readsb_json'] = True
+        self.assertFalse(self.setup_inputs('2', *self.coordinates, 'BOOT', ''))
+        self.r.startup.before_login.assert_not_called()
+        self.assertTrue(self.setup_inputs('2', *self.coordinates, 'BOOT', 'APPLY'))
+        self.r.startup.configure.assert_called_once_with(self.r, True, mode='existing')
+        self.r.startup.before_login.assert_called_once_with()
+
     def test_corrupt_settings_never_overwritten(self):
         self.r.SITE.write_text('{}')
         with self.assertRaises(ValueError):

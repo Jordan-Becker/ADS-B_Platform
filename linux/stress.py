@@ -252,8 +252,7 @@ def export_windows(doc):
             path = Path(directory) / ('ADS-B-Beta4-Test2-check' + suffix + '.json')
             try:
                 with path.open('x', encoding='utf-8') as f:
-                    json.dump(doc, f, indent=2)
-                    f.write('\\n')
+                    print(json.dumps(doc, indent=2), file=f)
             except FileExistsError:
                 continue
             print('Report beside your Windows launcher - ' + path.name, flush=True)

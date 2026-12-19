@@ -33,6 +33,20 @@ class StartupTests(unittest.TestCase):
             return str(self.unit)
         return ''
 
+    def test_boot_preserves_existing_account_settings(self):
+        with patch('startup._run', return_value='yes') as run, redirect_stdout(StringIO()):
+            startup.before_login()
+        self.assertEqual(run.call_count, 1)
+        self.assertIn('show-user', run.call_args.args[0])
+
+    def test_boot_verifies_linger_and_handles_denial(self):
+        with patch('startup._run', side_effect=['no', '', 'yes']) as run, redirect_stdout(StringIO()):
+            startup.before_login()
+        self.assertIn('enable-linger', run.call_args_list[1].args[0])
+        with patch('startup._run', side_effect=['no', PermissionError()]):
+            with self.assertRaisesRegex(RuntimeError, 'Login startup is enabled'):
+                startup.before_login()
+
     def test_login_and_disable_existing(self):
         with patch('startup.available', return_value=True), patch('startup._ctl', self.ctl), redirect_stdout(StringIO()):
             startup.configure(self.app, True, 'existing')

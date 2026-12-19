@@ -51,7 +51,7 @@ bin="$work/test/readsb/readsb"
 readelf -d "$bin" > "$work/dynamic"
 sed -n 's/.*(NEEDED).*\[\(.*\)\].*/\1/p' "$work/dynamic" > "$work/libs"
 cat "$work/libs"
-if grep -Ev '^(libc\.so\.6|libm\.so\.6|libz\.so\.1|libzstd\.so\.1|libpthread\.so\.0|librt\.so\.1)$' "$work/libs"; then
+if grep -Ev '^(libc\.so\.6|libm\.so\.6|libz\.so\.1|libzstd\.so\.1|libpthread\.so\.0|librt\.so\.1|ld-linux-aarch64\.so\.1)$' "$work/libs"; then
     echo "Unexpected shared library in the test decoder" >&2
     exit 1
 fi
