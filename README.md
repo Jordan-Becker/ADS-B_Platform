@@ -4,13 +4,14 @@ Track aircraft, replay a flight and inspect the 1090 MHz radio messages behind i
 
 ## Install Beta 4.2 for Windows or Linux
 
-**[Download Beta 4.2 setup ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/archive/5e32b47bee86694666261a5e316aed38c8105100.zip)** · [Setup guide](https://github.com/Jordan-Becker/ADS-B_Platform/blob/5e32b47bee86694666261a5e316aed38c8105100/linux/README.md) · [Build checks](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50685794784)
+**[Download Beta 4.2 setup ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/archive/bf31026f0828f62306fb5134c5929025011ab2c4.zip)** · [Setup guide](https://github.com/Jordan-Becker/ADS-B_Platform/blob/bf31026f0828f62306fb5134c5929025011ab2c4/linux/README.md) · [Build checks](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50689351353)
 
 **Preview** · Physical RTL-SDR testing is still pending. For live aircraft, use one supported USB RTL-SDR and a 1090 MHz antenna or an existing local readsb receiver.
 
 1. Extract the whole ZIP and open the folder inside. On Windows, double-click **Setup-Windows.cmd** and choose a WSL 2 installation. On Linux, choose **Run in Terminal** for **Setup-Linux.sh**.
-2. Choose **USB RTL-SDR** or **local readsb**. Follow the prompts for Linux packages and device access. On Windows, review the [USB sharing settings](https://github.com/Jordan-Becker/ADS-B_Platform/blob/5e32b47bee86694666261a5e316aed38c8105100/linux/README.md#windows-usb) before approving usbipd-win.
-3. Enter your antenna details, choose **Start now in this window** and confirm the settings. For USB, look for **Direct ADS-B confirmed** under **Receiver checks**.
+2. Choose **USB RTL-SDR** or **local readsb**. Follow the prompts for Linux packages and device access. On Windows, review the [USB sharing settings](https://github.com/Jordan-Becker/ADS-B_Platform/blob/bf31026f0828f62306fb5134c5929025011ab2c4/linux/README.md#windows-usb) before approving usbipd-win.
+3. Enter your antenna details. Check the suggested [station time zone](https://github.com/Jordan-Becker/ADS-B_Platform/blob/bf31026f0828f62306fb5134c5929025011ab2c4/linux/README.md#station-time-zone) or choose **9** to browse by region and city. If Linux needs time-zone data, Ubuntu and Debian can repair it with your approval.
+4. Choose **Start now in this window** and confirm the settings. For USB, look for **Direct ADS-B confirmed** under **Receiver checks**.
 
 **Waiting for a radio?** Choose **Prepare a USB station** on Windows. Setup can save the station and build the decoder for later. It won't generate aircraft.
 
