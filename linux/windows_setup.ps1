@@ -2,6 +2,48 @@
 # The installed WSL application owns station settings and the receiver.
 $script:WslExe = Join-Path $env:SystemRoot 'System32\wsl.exe'
 
+function Resolve-ReceiverTimeZone([string]$Iana, [string]$WindowsId) {
+    # Some Windows releases use aliases that Linux distributions ship separately.
+    $aliases = @{
+        'America/Indianapolis' = 'America/Indiana/Indianapolis'
+        'America/Louisville' = 'America/Kentucky/Louisville'
+        'America/Godthab' = 'America/Nuuk'
+        'Asia/Calcutta' = 'Asia/Kolkata'
+        'Asia/Katmandu' = 'Asia/Kathmandu'
+        'Asia/Rangoon' = 'Asia/Yangon'
+        'Europe/Kiev' = 'Europe/Kyiv'
+        'Etc/UTC' = 'UTC'
+    }
+    if ($aliases.ContainsKey($Iana)) { return $aliases[$Iana] }
+    if ($Iana -ceq 'UTC' -or $Iana -cmatch '\A[A-Za-z]+(?:/[A-Za-z0-9_+-]+)+\z') {
+        return $Iana
+    }
+    # Fallback for systems that cannot load Windows.Globalization. Do not guess
+    # a region from the current UTC offset or send the station position anywhere.
+    $fallback = @{
+        'US Eastern Standard Time' = 'America/Indiana/Indianapolis'
+        'Eastern Standard Time' = 'America/New_York'
+        'Central Standard Time' = 'America/Chicago'
+        'Mountain Standard Time' = 'America/Denver'
+        'US Mountain Standard Time' = 'America/Phoenix'
+        'Pacific Standard Time' = 'America/Los_Angeles'
+        'Alaskan Standard Time' = 'America/Anchorage'
+        'Hawaiian Standard Time' = 'Pacific/Honolulu'
+        'UTC' = 'UTC'
+    }
+    return $fallback[$WindowsId]
+}
+
+function Get-ReceiverTimeZone {
+    $iana = ''
+    try {
+        $iana = [Windows.Globalization.Calendar,Windows.Globalization,ContentType=WindowsRuntime]::new().GetTimeZone()
+    } catch { } # Some Windows Server installations lack WinRT.
+    $id = ''
+    try { $id = [TimeZoneInfo]::Local.Id } catch { }
+    return Resolve-ReceiverTimeZone $iana $id
+}
+
 function Read-SetupChoice([string]$Label) {
     $answer = Read-Host $Label
     if ($null -eq $answer) { return '' }
@@ -64,7 +106,8 @@ function Select-SetupSystem {
 }
 
 function Test-SetupLibraries([string]$Distro) {
-    try { & $script:WslExe -d $Distro --exec python3 -I -B -c "import sys,sqlite3,zlib,zoneinfo; zoneinfo.ZoneInfo('UTC'); sys.exit(int(sys.version_info < (3,10)))" *> $null }
+    # The wizard verifies and repairs the selected zone and UTC together.
+    try { & $script:WslExe -d $Distro --exec python3 -I -B -c "import sys,sqlite3,zlib,zoneinfo; sys.exit(int(sys.version_info < (3,10)))" *> $null }
     catch { return $false }
     return ($LASTEXITCODE -eq 0)
 }
@@ -136,6 +179,10 @@ function Start-ReceiverSetup {
     # The wizard, sudo, and first-run prompts all keep a real interactive stdin.
     $env:ADSB_WIN_BROWSER = Join-Path $env:SystemRoot 'explorer.exe'
     $env:WSLENV = 'ADSB_SETUP_FILE/p:ADSB_WIN_BROWSER/p:' + $env:WSLENV
+    # A new WSL installation may still use UTC. Send the local Windows zone as
+    # a suggestion for this launch. The wizard checks Linux data before saving.
+    $env:ADSB_WINDOWS_TZ = Get-ReceiverTimeZone
+    if ($env:ADSB_WINDOWS_TZ) { $env:WSLENV = 'ADSB_WINDOWS_TZ/u:' + $env:WSLENV }
     $entry = "import os,sys,runpy; p=os.environ.get('ADSB_SETUP_FILE'); p and os.path.isfile(p) or sys.exit('Extract the whole ZIP to a local Windows folder first.'); runpy.run_path(p,run_name='__main__')"
     & $script:WslExe -d $distro --exec python3 -I -B -u -c $entry @step
     if ($LASTEXITCODE -ne 0) { throw 'Receiver setup stopped. Check the message above and open this file again to retry.' }

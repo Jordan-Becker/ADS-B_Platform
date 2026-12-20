@@ -16,7 +16,7 @@ import wizard
 
 
 class TestWizard(unittest.TestCase):
-    coordinates = ['40', '-105', '5000', '20', '']
+    coordinates = ['40', '-105', '5000', '20', '0']
     station = dict(lat=40, lon=-105, elev_ft=5000, agl_ft=20, tz='UTC')
 
     def setUp(self):
@@ -104,7 +104,7 @@ class TestWizard(unittest.TestCase):
     def test_no_hardware_save_only_validation(self):
         self.hw['rtl_count'] = self.hw['rtl_accessible'] = 0
         self.assertTrue(self.setup_inputs('1', '', 'nan', '-91', '40', '-181', '-105', 'inf',
-                                          '5000', '-1', '20', 'Bogus_Zone', '', '', 'APPLY'))
+                                          '5000', '-1', '20', 'Bogus_Zone', '0', '', 'APPLY'))
         self.assertEqual(self.r.read(self.r.SITE), self.station)
         self.r.decoder.build_decoder.assert_not_called()
         self.r.consent.assert_not_called()
@@ -142,7 +142,7 @@ class TestWizard(unittest.TestCase):
     def test_existing_decoder_preserves_station_and_uses_no_usb(self):
         self.hw['readsb_json'] = True
         self.r.SITE.write_text(json.dumps(self.station))
-        self.assertTrue(self.setup_inputs('1', '2', 'START', 'APPLY'))
+        self.assertTrue(self.setup_inputs('1', '2', '', 'START', 'APPLY'))
         self.r.decoder.build_decoder.assert_not_called()
         self.r.consent.assert_called_once_with(False)
         self.r.startup.configure.assert_called_once_with(self.r, True, mode='existing')
@@ -184,7 +184,7 @@ class TestWizard(unittest.TestCase):
         exe.touch(mode=0o700)
         missing = dict(self.hw, rtl_count=0, rtl_accessible=0)
         self.r.decoder.probe.side_effect = [missing, self.hw]
-        self.assertTrue(self.setup_inputs('r', '', '1', '1', source='1'))
+        self.assertTrue(self.setup_inputs('r', '', '', '1', '1', source='1'))
         self.r.decoder.build_decoder.assert_not_called()
         self.r.launch.assert_called_once_with('rtl', None)
         self.r.startup.configure.assert_not_called()
@@ -215,7 +215,7 @@ class TestWizard(unittest.TestCase):
         exe = self.r.BASE / 'bin/readsb'
         exe.parent.mkdir()
         exe.touch(mode=0o700)
-        self.assertTrue(self.setup_inputs('SHARE', 'START', 'APPLY', source='prepare'))
+        self.assertTrue(self.setup_inputs('', 'SHARE', 'START', 'APPLY', source='prepare'))
         self.r.decoder.build_decoder.assert_not_called()
         self.r.decoder.probe.assert_not_called()
         self.r.consent.assert_not_called()
@@ -227,7 +227,7 @@ class TestWizard(unittest.TestCase):
         self.r.launch.assert_not_called()
         self.r.startup.configure.assert_not_called()
         self.r.decoder.probe.side_effect = [self.hw, dict(self.hw, readsb_json=True)]
-        self.assertTrue(self.setup_inputs('r', '1', '1', source='2'))
+        self.assertTrue(self.setup_inputs('r', '', '1', '1', source='2'))
         self.r.launch.assert_called_once_with('existing', None)
         self.r.decoder.build_decoder.assert_not_called()
 
@@ -261,6 +261,35 @@ class TestWizard(unittest.TestCase):
             with patch('wizard.time.monotonic', side_effect=[0, 1, 35]), patch('wizard.time.sleep'), redirect_stdout(io.StringIO()):
                 wizard._service_dashboard(self.r, 'rtl', previous)
             self.r.open_dashboard.assert_not_called()
+
+    def test_change_prepared_zone_with_backup_and_confirmation(self):
+        self.r.SITE.write_text(json.dumps(self.station))
+        old = self.r.SITE.read_bytes()
+        self.assertFalse(self.setup_inputs('5','','',source='prepare'))
+        self.assertEqual(self.r.SITE.read_bytes(),old)
+        self.assertFalse(list(self.r.BASE.glob('before-time-zone-*')))
+        self.assertTrue(self.setup_inputs('5','','1',source='prepare'))
+        new = dict(self.station,tz='America/Indiana/Indianapolis')
+        self.assertEqual(self.r.read(self.r.SITE),new)
+        self.assertEqual([p.read_bytes() for p in self.r.BASE.glob('before-time-zone-*')],[old])
+        self.r.launch.assert_not_called()
+        self.r.consent.assert_not_called()
+
+    def test_recorded_profile_keeps_zone(self):
+        self.r.SITE.write_text(json.dumps(self.station))
+        (self.r.BASE/'data/rtl').mkdir(parents=True)
+        self.assertTrue(self.setup_inputs('','1',source='prepare'))
+        self.assertEqual(self.r.read(self.r.SITE),self.station)
+        self.assertFalse(list(self.r.BASE.glob('before-time-zone-*')))
+
+    def test_changed_during_build_is_preserved(self):
+        self.r.SITE.write_text(json.dumps(self.station))
+        changed = dict(self.station, lat=41.0)
+        self.r.decoder.build_decoder.side_effect = lambda *_: self.r.SITE.write_text(json.dumps(changed))
+        with self.assertRaisesRegex(ValueError,'changed'):
+            self.setup_inputs('5','1','1',source='prepare')
+        self.assertEqual(self.r.read(self.r.SITE),changed)
+        self.assertFalse(list(self.r.BASE.glob('before-time-zone-*')))
 
     def test_corrupt_settings_never_overwritten(self):
         self.r.SITE.write_text('{}')

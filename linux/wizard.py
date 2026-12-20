@@ -4,6 +4,9 @@ import math
 import os
 import re
 import time
+import tempfile
+
+import zone_menu
 
 
 @dataclass(frozen=True)
@@ -15,6 +18,7 @@ class Plan:
     start: bool
     boot: bool = False
     foreground: bool = False
+    original: dict | None = None
 
 
 def _ask(prompt):
@@ -32,7 +36,7 @@ def _choice(ask, say, prompt, choices):
         say('Choose one of the listed options or enter Q to cancel.')
 
 
-def _station(build, ask, say):
+def _station(build, ask, say, *, rehearsal=False):
     settings = {}
     say('2. Enter the antenna position. Use negative numbers for west and south.')
     for key, label, low, high in (
@@ -49,12 +53,14 @@ def _station(build, ask, say):
             except ValueError:
                 pass
             say(f'Enter a number from {low} to {high}.')
-    while True:
-        settings['tz'] = ask('Time zone, e.g. America/Indiana/Indianapolis [UTC]') or 'UTC'
-        try:
-            return build.validate(settings)[0]
-        except ValueError:
-            say('Use an installed time zone name or press Enter for UTC.')
+    settings['tz'] = zone_menu.choose(ask, say, practice=rehearsal)
+    return build.validate(settings)[0]
+
+
+def _history(r):
+    # Receiver profiles use the station time zone for daily summaries.
+    # Do not change their day boundaries or merge them with test data.
+    return any(os.path.lexists(r.BASE / 'data' / m) for m in ('rtl', 'existing'))
 
 
 def _saved(r):
@@ -63,8 +69,27 @@ def _saved(r):
     if not r.SITE.exists():
         return None
     settings = r.read(r.SITE)
-    r.build.validate(settings)
+    # A missing zone file is repairable. Validate the remaining fields first
+    # so that damaged or unrelated settings can never be replaced by setup.
+    if zone_menu.known(settings.get('tz')) != settings.get('tz') or not settings.get('tz'):
+        raise ValueError('Unrecognized saved time zone. Station settings left unchanged.')
+    r.build.validate(dict(settings, tz='UTC'))
     return settings
+
+
+def _save_station(r, plan):
+    if plan.original == plan.station:
+        return
+    if plan.original is not None:
+        if _history(r) or dict(plan.original, tz=plan.station['tz']) != plan.station:
+            raise ValueError('The live profile changed. Station settings left unchanged.')
+        with tempfile.NamedTemporaryFile(dir=r.BASE, prefix='before-time-zone-',
+                                         suffix='.json', delete=False) as backup:
+            backup.write(r.SITE.read_bytes())
+            backup.flush()
+            os.fsync(backup.fileno())
+        print('Previous station settings backed up in ' + os.path.basename(backup.name))
+    r.save(r.SITE, plan.station)
 
 
 def _repair(r):
@@ -160,8 +185,12 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
         if r.UNIT.exists():
             say('An existing Beta 4 startup service stays in place unless you choose to update it.')
     if saved:
-        say('2. Reusing your saved station to preserve range history.')
-    station = saved or _station(r.build, ask, say)
+        say('2. Reusing your saved antenna location.')
+        name = zone_menu.choose(ask, say, saved=saved['tz'], locked=_history(r))
+        station = dict(saved, tz=name)
+        r.build.validate(station)
+    else:
+        station = _station(r.build, ask, say, rehearsal=rehearsal)
     say('3. Receiver options')
     build = ''
     if usb:
@@ -194,7 +223,7 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
         say('Reception cannot start until the live source and decoder are ready.')
     if not _choice(ask, say, 'Type 1 or APPLY to confirm, or press Enter to cancel.', ('1', 'APPLY', '')):
         return None
-    return Plan(mode, station, build, share, startup in ('START', 'BOOT'), startup == 'BOOT', startup == 'NOW')
+    return Plan(mode, station, build, share, startup in ('START', 'BOOT'), startup == 'BOOT', startup == 'NOW', saved)
 
 
 def _exercise(r):
@@ -279,12 +308,13 @@ def run(receiver_module, *, practice=False, port=None, source=None):
 
     with r.locked():
         saved = _saved(r)
-        if saved is not None and saved != plan.station:
+        if saved != plan.original:
             raise ValueError('Station settings changed during setup. Restart the wizard.')
         if plan.build:
             r.decoder.build_decoder(r.BASE, plan.build == 'APT')
-        if saved is None:
-            r.save(r.SITE, plan.station)
+        if _saved(r) != plan.original:
+            raise ValueError('Station settings changed while building. Reopen setup.')
+        _save_station(r, plan)
         if plan.share is not None:
             r.consent(plan.share)
     print('Station settings saved.')

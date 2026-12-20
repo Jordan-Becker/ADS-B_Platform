@@ -2,6 +2,7 @@
 
 ## Beta 4.2 · Test builds
 
+- Windows and Linux setup now detects the local time zone, offers numbered world regions and cities, and checks the selected clock. Ubuntu and Debian can repair missing rules with approval.
 - Added optional port-specific USB setup on Debian and Ubuntu with a removal command.
 - Added [guided setup for six networks](docs/feeding.md) and a stable local input when selected.
 - Added direct reception checks, 24-hour sampling and reception after a Linux reboot.

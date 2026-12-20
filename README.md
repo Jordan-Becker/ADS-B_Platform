@@ -14,7 +14,7 @@ Extract the **whole ZIP**. Inside the extracted folder, open **Setup-Windows.cmd
 
 1. Double-click **Setup-Windows.cmd**. Choose your Ubuntu or Debian installation in WSL 2, or choose **N** for a separate Ubuntu 24.04 installation if offered.
 2. Pick **Connect a USB RTL-SDR**, **Use readsb** in the selected Linux installation, or **Prepare a USB station** for later.
-3. Follow the prompts. The wizard checks required packages and asks before making USB changes. Enter the location of your antenna and review the summary.
+3. Follow the prompts. The wizard checks required packages and asks before making USB changes. Enter your antenna location. Check the suggested local time, or pick a [time zone by number](linux/README.md#station-time-zone). Approve a repair if Linux needs regional clock data.
 4. Choose **Start now in this window** when the receiver is ready. The wizard opens the local dashboard or prints its address. Keep the window open.
 
 For USB reception, plug in one supported RTL-SDR and a 1090 MHz antenna. The first setup needs internet and may ask for administrator approval and a Linux password. Windows USB attachment uses usbipd-win. Review the [USB sharing and network details](linux/README.md#windows-usb) before approving. Reopen setup after unplugging the stick or restarting WSL.

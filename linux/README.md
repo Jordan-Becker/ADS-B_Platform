@@ -12,6 +12,24 @@ Choose a local receiver, enter the antenna position, and confirm the proposed ch
 
 With no radio, choose **3** on the Windows source screen to prepare a USB station. The Linux source screen uses **1** for USB, then Enter to prepare if the device is absent. You may build the decoder now or skip it. Preparation starts no receiver, changes no sharing preference and generates no sample aircraft.
 
+### Station time zone
+
+The wizard suggests your Windows time zone in WSL or the Linux computer's zone on a native installation. Detection stays local. If the antenna is in another time zone, choose that zone instead. Press **Enter** to accept the displayed default. Check the local clock before saving.
+
+| Choice | Station clock | Choice | Station clock |
+| --- | --- | --- | --- |
+| 1 | Eastern · New York | 5 | Indiana · Indianapolis |
+| 2 | Central · Chicago | 6 | Arizona · Phoenix |
+| 3 | Mountain · Denver | 7 | Alaska · Anchorage |
+| 4 | Pacific · Los Angeles | 8 | Hawaii · Honolulu |
+| 9 | Browse world regions and cities | 0 | UTC |
+
+You can also type a city such as `Kathmandu` or a full IANA name such as `Australia/Adelaide`. Shortcuts such as `EST` select US regional rules with daylight saving where applicable. In the world list use **N** or **P** to change pages, or Enter to go back.
+
+Setup checks both UTC and the selected regional rules. If data is missing or unreadable, Ubuntu and Debian with sudo can refresh package lists and reinstall `tzdata` after you approve. This requires internet and may prompt for your Linux password. Setup checks the rules again before saving. If the region is still unavailable, select another working zone or quit. On other distributions, restore your system's time-zone data through its package manager. Practice never installs packages.
+
+**Already prepared a station?** Open the new installer in the same Linux account. On Windows choose **3** for preparation again. Enter keeps your saved zone. Choose **D** for a different detected zone or select a number. Confirming a new zone backs up the original station file in the private installation directory. A station with a live receiver profile keeps its zone to preserve historical day boundaries. This does not change the computer's time-zone setting.
+
 ### Windows USB
 
 Connect one RTL-SDR with USB ID 0bda:2832 or 0bda:2838. Choose **1** in Windows. Setup can install [usbipd-win](https://learn.microsoft.com/windows/wsl/connect-usb) 5 or later through Windows Package Manager. It asks before installing or binding a device. Installation adds a Windows service, driver and firewall rule for local subnets. Binding persists and can make the device available to other computers allowed by the firewall. Use a trusted network. The prompt shows how to revoke sharing. This is separate from optional aircraft data sharing.
@@ -103,7 +121,7 @@ Run `python3 ADS-B-Beta4-2.py wizard` from the extracted folder or `ADS-B-Beta4-
 
 **USB access.** Run option 4 first. Supported IDs are `0bda:2832` and `0bda:2838`. The wizard will not take over an existing decoder. On native Debian or Ubuntu with sudo and udev, type `USB` only after checking the proposed change. A rule assigns the matching stick on that port to your Linux account and releases the DVB television driver on reconnect. Reconnect in the same port and repeat the check. To undo, stop the receiver and run `~/.local/share/adsb-platform-beta4/current/linux/adsb-beta4 usb off`, confirm with `REMOVE`, then reconnect. Do this before uninstalling or moving ports. WSL requires separate [Windows USB attachment](https://learn.microsoft.com/windows/wsl/connect-usb) and Linux permissions. Use native Linux for an unattended hardware test.
 
-**Station setup.** Enter the antenna coordinates, elevations in feet and IANA time zone. Review each option and choose 1 to confirm. The wizard retains the first live location to protect range history. Practice mode writes no station settings.
+**Station setup.** Enter the antenna coordinates and elevations in feet, then [check the local clock](#station-time-zone). Review each option and choose 1 to confirm. The wizard retains the first live location to protect range history. Practice mode writes no station settings.
 
 For USB, BUILD downloads the pinned readsb source and compiles a separate USB-capable decoder under your account. APT also uses sudo to install the build dependencies. Building the decoder leaves USB settings and existing services unchanged. Only the separately confirmed USB fix writes a udev rule. For existing readsb, the dashboard reads `/run/readsb/aircraft.json`. Raw recording needs a Beast stream on loopback port 30005. Existing [network feeders](../docs/feeding.md) can continue using their decoder.
 

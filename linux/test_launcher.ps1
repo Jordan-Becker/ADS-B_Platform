@@ -5,6 +5,28 @@ $launcher = 'ADS-B-Beta4.cmd'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('ADS-B New User ' + [guid]::NewGuid())
 $log = Join-Path $work 'calls.txt'
 
+. "$PSScriptRoot/windows_setup.ps1"
+$zoneCases = @(
+    @('America/Indianapolis','US Eastern Standard Time','America/Indiana/Indianapolis'),
+    @('','US Eastern Standard Time','America/Indiana/Indianapolis'),
+    @('','Eastern Standard Time','America/New_York'),
+    @('','US Mountain Standard Time','America/Phoenix'),
+    @('Asia/Katmandu','Nepal Standard Time','Asia/Kathmandu'),
+    @('Australia/Lord_Howe','Unknown','Australia/Lord_Howe'),
+    @('Etc/UTC','UTC','UTC'),
+    @('','UTC','UTC'),
+    @('Etc/../../etc/passwd','Unknown',$null),
+    @('No/Such:VAR/p','Unknown',$null),
+    @('','Unknown',$null)
+)
+foreach ($case in $zoneCases) {
+    if ((Resolve-ReceiverTimeZone $case[0] $case[1]) -cne $case[2]) {
+        throw "Incorrect Windows zone conversion for $($case[0]) and $($case[1])."
+    }
+}
+$script:windowsZone = Get-ReceiverTimeZone
+if (!$script:windowsZone) { throw 'Windows runner time zone was not detected.' }
+
 function Test-Route([string]$Options, [string]$Calls, [int]$Exit = 0, [string]$Fail = '') {
     [IO.File]::WriteAllText($log, '')
     $start = New-Object Diagnostics.ProcessStartInfo
@@ -15,6 +37,8 @@ function Test-Route([string]$Options, [string]$Calls, [int]$Exit = 0, [string]$F
     # Resolve only the local test executable and where.exe, even on real WSL hosts.
     $start.EnvironmentVariables['PATH'] = $work
     $start.EnvironmentVariables['WSLENV'] = 'KEEP_ME'
+    $start.EnvironmentVariables['ADSB_WINDOWS_TZ'] = 'Ignore/Inherited'
+    $start.EnvironmentVariables['EXPECTED_SETUP_ZONE'] = $script:windowsZone
     $start.EnvironmentVariables['FAIL_CALL'] = $Fail
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
@@ -61,12 +85,18 @@ public static class WslStub {
         if (tail == "--exec id -u") { Console.WriteLine("1000"); return "probe:" + a[1]; }
         if (tail.Contains("ADSB_SETUP_FILE") && tail.Contains("wizard")) {
             string setup = Environment.GetEnvironmentVariable("ADSB_SETUP_FILE");
-            if (!File.Exists(setup) || !Environment.GetEnvironmentVariable("WSLENV").Contains("ADSB_SETUP_FILE/p"))
+            string bridge = Environment.GetEnvironmentVariable("WSLENV");
+            if (!File.Exists(setup) || !bridge.Contains("ADSB_SETUP_FILE/p") || !bridge.Contains("ADSB_WIN_BROWSER/p") || !bridge.Contains("KEEP_ME"))
                 return "wrong setup env";
+            if (!bridge.Contains("ADSB_WINDOWS_TZ/u:") || Environment.GetEnvironmentVariable("ADSB_WINDOWS_TZ") != Environment.GetEnvironmentVariable("EXPECTED_SETUP_ZONE"))
+                return "wrong Windows time zone";
             if (setup.EndsWith("install.py") != tail.Contains("runpy")) return "wrong installer";
             return String.Join(" ", a, 9, a.Length - 9) + ":" + a[1];
         }
-        if (tail.Contains("zoneinfo") && tail.Contains("sys.exit(int(")) return "libraries:" + a[1];
+        if (tail.Contains("zoneinfo") && tail.Contains("sys.exit(int(")) {
+            if (tail.Contains("ZoneInfo(")) return "premature zone check";
+            return "libraries:" + a[1];
+        }
         if (tail.Contains("pathlib,platform,sys")) { Console.WriteLine("2838"); return "stick:" + a[1]; }
         if (tail.StartsWith("--exec sh -c . /etc/os-release")) return "os:" + a[1];
         if (tail == "-u root --exec apt-get update") return "update:" + a[1];
@@ -166,7 +196,7 @@ public static class WslStub {
     Test-Route 'test' "$libs,os:Debian,update:Debian" 1 'libs:Debian,update:Debian'
     Test-Route 'test' "$libs,$install" 1 'libs:Debian,deps:Debian'
     Test-Route 'test' "$libs,$install,probe:Debian,check:Debian" 1 'libs:Debian,check:Debian'
-    Write-Host 'PASS - Windows CMD routing, stdin payload, report folder and failure handling.'
+    Write-Host 'PASS - Windows time zone detection, WSL environment, CMD routing, stdin payload and failure handling.'
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force
 }

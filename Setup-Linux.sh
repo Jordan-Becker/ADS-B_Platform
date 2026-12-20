@@ -8,7 +8,7 @@ if [ "$(id -u)" = 0 ]; then
     exit 1
 fi
 ready() {
-    python3 -I -B -c "import sys,sqlite3,zlib,zoneinfo; zoneinfo.ZoneInfo('UTC'); sys.exit(int(sys.version_info < (3,10)))" >/dev/null 2>&1
+    python3 -I -B -c "import sys,sqlite3,zlib,zoneinfo; sys.exit(int(sys.version_info < (3,10)))" >/dev/null 2>&1
 }
 if ! ready; then
     if [ -r /etc/os-release ]; then . /etc/os-release; fi

@@ -35,6 +35,7 @@ class TestStart(unittest.TestCase):
                 out = run(py + [script] if script != installed else [script])
                 self.assertIn('Linux receiver setup',out)
                 self.assertFalse((base / 'station.json').exists())
+            env['ADSB_WINDOWS_TZ'] = 'America/Indiana/Indianapolis'
             for file, body in ((source, setup), (cmd, cmd.read_text('ascii'))):
                 env['ADSB_SETUP_FILE'] = str(file)
                 command = body.split('    $entry = "',1)[1].split('"',1)[0]
@@ -43,7 +44,10 @@ class TestStart(unittest.TestCase):
                 self.assertFalse((base / 'station.json').exists())
                 out = run(args + ['prepare'], '40\n-105\n5000\n20\n\n\n1\n')
                 self.assertIn('Preparation complete', out)
-                self.assertEqual(json.loads((base/'station.json').read_text())['lon'],-105)
+                station = json.loads((base/'station.json').read_text())
+                self.assertEqual(station['lon'],-105)
+                self.assertEqual(station['tz'],env['ADSB_WINDOWS_TZ'])
+                self.assertIn('Browse world cities',out)
                 self.assertFalse((base / 'runtime').exists())
                 self.assertFalse((base / 'share-enabled').exists())
                 self.assertFalse((base / 'data').exists())

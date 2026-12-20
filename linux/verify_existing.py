@@ -79,7 +79,7 @@ def test_existing(folder, home):
         # Launch from the setup wizard, using the default foreground choice.
         proc = subprocess.Popen([*command, 'wizard', '--source', '2', '--port', '0'],
                                 env=env, stdin=subprocess.PIPE)
-        proc.stdin.write(b'1\n1\n')
+        proc.stdin.write(b'\n1\n1\n')
         proc.stdin.close()
         try:
             await_ready(proc, runtime.exists, 50)

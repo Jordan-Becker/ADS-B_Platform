@@ -34,6 +34,9 @@ linux/startup.py
 linux/stress.py
 linux/stress.html
 linux/wizard.py
+linux/zone_menu.py
+linux/zone_repair.py
+linux/zone_names.txt
 source/dashboard/collector.py
 source/dashboard/insights_backend.py
 source/dashboard/web/app.js
