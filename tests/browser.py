@@ -1,4 +1,6 @@
 """Test a local dashboard copy in a browser using synthetic data."""
+import errno
+import time
 import functools
 import http.server
 import threading
@@ -116,7 +118,16 @@ def run(source, chrome=None):
                     except subprocess.TimeoutExpired:
                         browser.kill()
                         browser.wait()
-                profile.cleanup()
+                # A Chromium helper can finish a cache write just after the main
+                # process exits. Retry only this race, never browser assertions.
+                for attempt in range(6):
+                    try:
+                        profile.cleanup()
+                        break
+                    except OSError as e:
+                        if e.errno != errno.ENOTEMPTY or attempt == 5:
+                            raise
+                        time.sleep(.1 * (attempt + 1))
                 server.shutdown()
                 t.join(2)
 

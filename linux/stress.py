@@ -29,6 +29,55 @@ def command(binary, station, source, state):
     return args, incoming, outgoing
 
 
+def decode_fixture(binary):
+    """Check readsb's sample converter and demodulator in a file-only process."""
+    # 2.4 MS/s UC8 test fixture from TEST124 at simulator tick 1. Four
+    # messages in silence, independent of the decoder network connection.
+    from base64 import b64decode
+    import subprocess
+    import tempfile
+    import zlib
+    fixture = zlib.decompress(b64decode(
+        'eNrtmdERgyAQBVunBVqgBVughesnkIzGFzhQv+K4m5kMuSHnE392zhAAAADgaViIYSmflbqOparkkMr3'
+        'p17XqaxM6vs+9de+HmR/Kt9hq+ddhrW/bX1q3d579L+2rTXPN79eN0gf7b907mu03yR/b3/vfNq6l9/r'
+        'r/eVnfz55/w1v/dcvOu2OXPzXAAAAAB/vJc/ap+5V7Ye5HmZTbxp7JVenrH3xZOeOPJfPc849VAb+qzv'
+        '3QAAAIA/3s8fl44fzfzxulce87h/qY88UeeSyTlnb46ZmD8CAADgj7f0x7Me1M4He/nn77WPvV/2/Evn'
+        'ldfPrc3fmzPqvXj9j+WMzVwSAAAAnsYLGiA6WA=='))
+    expected = {b'*8dabc123255054d4c72d202556e1;', b'*8dabc123990110a66004004644a8;',
+                b'*8dabc123e108080000000008ac4b;', b'*8dabc12358a582d249d5e5cf593d;'}
+    args = [str(binary), '--device-type', 'ifile', '--ifile', '-', '--iformat', 'UC8',
+            '--no-interactive', '--raw', '--throttle']
+    with tempfile.TemporaryFile() as samples, selectors.DefaultSelector() as events:
+        # Readsb 3.16.21 can flag EOF as an unexpected worker exit.
+        # Add sparse padding and stop the process explicitly after decoding.
+        samples.write(fixture * 128)
+        samples.truncate(48_000_000)
+        samples.seek(0)
+        with subprocess.Popen(args, stdin=samples, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL) as proc:
+            received = bytearray()
+            try:
+                events.register(proc.stdout, selectors.EVENT_READ)
+                until = time.monotonic() + 5
+                while time.monotonic() < until and len(received) < 32768:
+                    if not events.select(.25):
+                        continue
+                    block = os.read(proc.stdout.fileno(), 4096)
+                    if not block:
+                        break
+                    received.extend(block)
+                    if expected.issubset(bytes(received).splitlines()):
+                        break
+            finally:
+                proc.terminate()
+                try:
+                    proc.communicate(timeout=4)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.communicate()
+            return proc.returncode == 0 and expected.issubset(bytes(received).splitlines())
+
+
 def usb_practice():
     """Run the same selection logic with fixtures. Never enumerate a physical device."""
     hw = dict(readsb_json=False,readsb_service=False,readsb_active=False,
@@ -275,6 +324,7 @@ class Trial:
         checks['Local only'] = not doc['sharing'] and 'sender' not in children
         checks['Setup practice'] = t['wizard']
         if 'feeder_setup' in t:
+            checks['Simulated signal decoding'] = t['sample_decode']
             checks['USB setup practice'] = t['usb_practice']
             checks['Feeder setup practice'] = t['feeder_setup']
             checks['Two local Beast readers'] = t['two_clients']

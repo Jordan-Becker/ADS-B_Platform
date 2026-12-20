@@ -205,6 +205,8 @@ def launch(mode, port, duration=3600, count=500, batch=False):
         if not binary.is_file():
             raise ValueError('Use the offline Beta 4 package or build-decoder before a timed run.')
         decoder.preflight(binary)
+        sample_decode=stress.decode_fixture(binary)
+        print('Simulated I/Q decoding '+('passed.' if sample_decode else 'failed.'))
         if shutil.disk_usage(BASE).free < 768*MIB:
             raise ValueError('Allow at least 768 MiB of free disk space for the stress test.')
         rehearsal=wizard.run(sys.modules[__name__], practice=True)
@@ -344,6 +346,7 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                 spawn('sender',PY+[HERE/'sender.py',BASE,beast])
             if timed:
                 trial=stress.Trial(count,duration,service,rehearsal,started,read)
+                trial.info['sample_decode']=sample_decode
                 trial.info['usb_practice']=stress.usb_practice()
                 trial.info['physical_usb']='untested'
                 trial.info['feeder_setup']=feeders.exercise()

@@ -58,7 +58,7 @@ def verify(folder, seconds, require_service):
         assert not any(x in raw for x in (b'127.0.0.1', b'TEST124', b'abc123', b'/home/', b'/tmp/', b'"lat"', b'"lon"'))
         check_dashboard(url, report, 500)
         t = report['test']
-        assert t['physical_usb'] == 'untested' and t['usb_practice']
+        assert t['sample_decode'] and t['physical_usb'] == 'untested' and t['usb_practice']
         assert t['two_clients'] and t['feeder_setup']
         assert not (base / 'feeder-plan.json').exists()
         assert t['wizard'] and t['restarts'] == 1 and t['recovery_s'] <= 18

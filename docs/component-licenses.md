@@ -2,11 +2,15 @@
 
 The [MIT license](../LICENSE) covers original ADS-B Platform code. The programs and datasets below have separate terms. A URL such as `/tar1090/` can point to different software on different installations.
 
-## Beta 4.1 for Linux and WSL
+## Beta 4.2 tests for Linux and WSL
 
 The live view is [the local aircraft scope](../linux/map.html). Playback draws [the project's own symbols](../source/playback/web/plane-icons.js). Both run without the tar1090 application. The Linux packages do not distribute tar1090 or a real aircraft registry. Demo aircraft types and registrations are synthetic.
 
 The offline installer includes **readsb** as a separate executable for simulated traffic. This version is GPL-3.0-or-later. Under `~/.local/share/adsb-platform-beta4/current/linux/offline/` the installer keeps the executable, `LICENSE`, `COPYING`, `BUILD.txt` and `source.tar.gz`. The archive contains the matching source and `rebuild.sh`. Keep these together if you redistribute the package. The [build script](../linux/portable/build.sh) builds from that same archive.
+
+## Raspberry Pi test build
+
+The [4.2 test card](../image/README.md) also includes tar1090 and readsb. Keep its own matching `Receiver-source-and-notices.tar.xz`, `OS-packages.tsv`, `Build.txt`, and checksums from the same artifact. The ARM64 image uses a different readsb build from the desktop test. Audit any redistributable system package sources and third-party assets before publishing another image. This is a test build.
 
 ## Separate Raspberry Pi download
 
