@@ -13,13 +13,15 @@ Extract the **whole ZIP**. Inside the extracted folder, open **Setup-Windows.cmd
 ### Windows
 
 1. Double-click **Setup-Windows.cmd**. Choose your Ubuntu or Debian installation in WSL 2, or choose **N** for a separate Ubuntu 24.04 installation if offered.
-2. Pick **Connect a USB RTL-SDR**, **Use readsb** in the selected Linux installation, or **Prepare a USB station** for later.
+2. Pick **Connect a USB RTL-SDR**, **Use readsb** in the selected Linux installation, or **Open the dashboard without a receiver**.
 3. Follow the prompts. The wizard checks required packages and asks before making USB changes. Enter your antenna location. Check the suggested local time, or pick a [time zone by number](linux/README.md#station-time-zone). Approve a repair if Linux needs regional clock data.
 4. Choose **Start now in this window** when the receiver is ready. The wizard opens the local dashboard or prints its address. Keep the window open.
 
 For USB reception, plug in one supported RTL-SDR and a 1090 MHz antenna. The first setup needs internet and may ask for administrator approval and a Linux password. Windows USB attachment uses usbipd-win. Review the [USB sharing and network details](linux/README.md#windows-usb) before approving. Reopen setup after unplugging the stick or restarting WSL.
 
-**No stick yet?** Preparing a station saves your settings and can build the decoder. No aircraft appear until a real source is connected. For an optional simulation, see [software tests](linux/README.md#test-on-windows).
+**No stick yet?** Choose **3** on Windows or **6** on Linux. Press Enter to skip the decoder. After confirmation, explore the dashboard with **Waiting for receiver** and no sample aircraft. Click **Stop dashboard** and reopen setup when you connect your radio.
+
+**Community sharing** defaults to **1 Yes** for new USB stations. Choose **2 No** to keep messages local. Sharing sends direct aircraft messages, UTC reception times and signal levels to the project relay during live USB reception. Receiver coordinates stay local. [See privacy and upload details](linux/README.md#community-sharing).
 
 ### Linux or Raspberry Pi
 
@@ -27,7 +29,7 @@ On a 64-bit Ubuntu or Debian desktop, choose **Run in Terminal** for **Setup-Lin
 
 The [separate Pi 3 B+ test image](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50682743527/artifacts/17388129969) uses its own [first-boot setup](image/README.md). Use a spare card. This test artifact requires sign-in and expires in January 2027.
 
-The Pi first-boot page preselects community sharing. Select **Keep my data local** before saving to decline. Review [what gets shared](image/COMMUNITY.md). Linux USB sharing requires an explicit choice. Sharing with this project is separate from third-party feeder accounts.
+The Pi first-boot page preselects community sharing. Select **Keep my data local** before saving to decline. Review [what gets shared](image/COMMUNITY.md). Sharing with this project is separate from third-party feeder accounts.
 
 ## What to check
 

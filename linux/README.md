@@ -10,25 +10,31 @@
 
 Choose a local receiver, enter the antenna position, and confirm the proposed changes. Choose **1** at the decoder prompt for guided build dependencies on Ubuntu or Debian. This step needs internet and a Linux password. **1** at the startup prompt runs the receiver in this window. After confirmation, the browser should open automatically on a desktop. You can also use the printed local address. Stop with Ctrl+C. Reopen the same installer to reuse the station. With a running receiver, the installer can open its current dashboard without replacing the installation.
 
-With no radio, choose **3** on the Windows source screen to prepare a USB station. The Linux source screen uses **1** for USB, then Enter to prepare if the device is absent. You may build the decoder now or skip it. Preparation starts no receiver, changes no sharing preference and generates no sample aircraft.
+**No receiver yet?** Choose **3** in the Windows source menu or **6** in the Linux menu. Enter your station settings. Press Enter to skip building the decoder, review the sharing preference and confirm with **1**. The dashboard opens with **Waiting for receiver**. You can explore all 12 tabs. This session has no aircraft, simulated data, recordings or uploads. It leaves previous flight history alone.
+
+Keep setup open while browsing. When you have a radio, click **Stop dashboard** and reopen setup. Select USB or local readsb. Plugging in a stick alone does not start recording or sharing.
 
 ### Station time zone
 
 The wizard suggests your Windows time zone in WSL or the Linux computer's zone on a native installation. Detection stays local. If the antenna is in another time zone, choose that zone instead. Press **Enter** to accept the displayed default. Check the local clock before saving.
 
-| Choice | Station clock | Choice | Station clock |
-| --- | --- | --- | --- |
-| 1 | Eastern · New York | 5 | Indiana · Indianapolis |
-| 2 | Central · Chicago | 6 | Arizona · Phoenix |
-| 3 | Mountain · Denver | 7 | Alaska · Anchorage |
-| 4 | Pacific · Los Angeles | 8 | Hawaii · Honolulu |
-| 9 | Browse world regions and cities | 0 | UTC |
+| Choice | Time zone |
+| --- | --- |
+| 1 | Eastern |
+| 2 | Central |
+| 3 | Mountain |
+| 4 | Pacific |
+| 5 | Alaska |
+| 6 | Hawaii |
+| 7 | Other |
+
+Choose **7** for UTC, Arizona, Indianapolis or a worldwide list of cities. **1** keeps a detected Indianapolis clock.
 
 You can also type a city such as `Kathmandu` or a full IANA name such as `Australia/Adelaide`. Shortcuts such as `EST` select US regional rules with daylight saving where applicable. In the world list use **N** or **P** to change pages, or Enter to go back.
 
 Setup checks both UTC and the selected regional rules. If data is missing or unreadable, Ubuntu and Debian with sudo can refresh package lists and reinstall `tzdata` after you approve. This requires internet and may prompt for your Linux password. Setup checks the rules again before saving. If the region is still unavailable, select another working zone or quit. On other distributions, restore your system's time-zone data through its package manager. Practice never installs packages.
 
-**Already prepared a station?** Open the new installer in the same Linux account. On Windows choose **3** for preparation again. Enter keeps your saved zone. Choose **D** for a different detected zone or select a number. Confirming a new zone backs up the original station file in the private installation directory. A station with a live receiver profile keeps its zone to preserve historical day boundaries. This does not change the computer's time-zone setting.
+**Already prepared a station?** Open the new installer in the same Linux account. On Windows choose **3** to open the dashboard without a receiver. Enter keeps your saved zone. Choose **D** for a different detected zone or select a number. Confirming a new zone backs up the original station file in the private installation directory. A station with a live receiver profile keeps its zone to preserve historical day boundaries. This does not change the computer's time-zone setting.
 
 ### Windows USB
 
@@ -118,6 +124,7 @@ Run `python3 ADS-B-Beta4-2.py wizard` from the extracted folder or `ADS-B-Beta4-
 | 1 | Connect the RTL-SDR directly. Choose APT on a fresh Debian or Ubuntu system to build the USB decoder |
 | 2 | Leave an existing local readsb in control of the stick |
 | 3 | Practice setup with fictional hardware |
+| 6 | Open the dashboard without a receiver |
 
 **USB access.** Run option 4 first. Supported IDs are `0bda:2832` and `0bda:2838`. The wizard will not take over an existing decoder. On native Debian or Ubuntu with sudo and udev, type `USB` only after checking the proposed change. A rule assigns the matching stick on that port to your Linux account and releases the DVB television driver on reconnect. Reconnect in the same port and repeat the check. To undo, stop the receiver and run `~/.local/share/adsb-platform-beta4/current/linux/adsb-beta4 usb off`, confirm with `REMOVE`, then reconnect. Do this before uninstalling or moving ports. WSL requires separate [Windows USB attachment](https://learn.microsoft.com/windows/wsl/connect-usb) and Linux permissions. Use native Linux for an unattended hardware test.
 
@@ -125,7 +132,17 @@ Run `python3 ADS-B-Beta4-2.py wizard` from the extracted folder or `ADS-B-Beta4-
 
 For USB, BUILD downloads the pinned readsb source and compiles a separate USB-capable decoder under your account. APT also uses sudo to install the build dependencies. Building the decoder leaves USB settings and existing services unchanged. Only the separately confirmed USB fix writes a udev rule. For existing readsb, the dashboard reads `/run/readsb/aircraft.json`. Raw recording needs a Beast stream on loopback port 30005. Existing [network feeders](../docs/feeding.md) can continue using their decoder.
 
-**Sharing** is optional in live USB mode. Press Enter to keep data local. Typing SHARE enables selected direct messages and their UTC reception times to the maintainer's relay over pinned HTTPS. The relay sees the incoming IP. Aircraft positions can suggest the reception area. Station coordinates and receiver IDs are omitted. Demo, timed and existing-receiver modes never start a sender.
+### Community sharing
+
+Choose **1 Yes** or **2 No**. Yes is preselected for new USB stations. Review your choice and press **1** to apply it. A previous opt-out or older sample-only installation defaults to No. A choice made without a radio is a preference for the next USB setup. Confirm it again before going live. Waiting, existing readsb, demo and timed tests never upload.
+
+With sharing on, the live USB decoder sends every valid direct ADS-B frame it receives (DF17 and DF18 control fields 0 or 1), including repeats, to the project maintainer at `adsbplatform.duckdns.org` over certificate-pinned HTTPS. Each 23-byte record contains the 14-byte aircraft message, the receiver computer's UTC timestamp at socket read in microseconds and the original signal byte (0–255). Messages read together can have the same timestamp. Signal indicates relative strength. It does not measure calibrated power.
+
+There are **no receiver coordinates, station identifiers, hardware clock values or antenna details** in a record. The aircraft messages may include aircraft positions. The relay sees your IP during the connection, and traffic and signal patterns can suggest your coverage area. This is separate from other feeder networks.
+
+At 1,000 valid messages per second, expect about **2 GB/day** of uploads plus network overhead. The sender batches for up to three seconds or 4,096 messages. The relay must support version 2. When the link is down or overloaded, the sender drops batches instead of building a disk backlog. Local recording continues. To stop uploads, reopen setup and choose No after stopping the receiver, or use the sharing command below.
+
+### Running the receiver
 
 **Automatic startup** is optional. START installs and starts a systemd user service for the selected receiver. It starts when the Linux user manager starts, which normally happens at login. For an unattended Linux receiver, BOOT also enables [systemd user lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html). This account-wide setting allows all services for this user to run at Linux boot and after logout. It stays enabled when you remove the app. If no other services need it, use `loginctl disable-linger` to reverse it. Windows boot alone does not start WSL. The synthetic test never enables startup or lingering. The supervisor retries failed workers up to three times per five minutes. A failed service retries after 15 seconds. Try a foreground run before enabling startup. From a Linux shell use the following commands as needed.
 

@@ -2,6 +2,13 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
+  if (document.documentElement.hasAttribute('data-waiting')) {
+    for (const id of ['fx-submit','export-csv','export-json','export-snapshot-json']) $(id).disabled=true;
+    $('fx-status').textContent='No flights recorded yet.';
+    $('export-status').textContent='No minutes recorded yet.';
+    $('snapshot-status').textContent='Waiting for receiver.';
+    return;
+  }
   const stationClock = new Intl.DateTimeFormat('en-US', {
     timeZone: AdsbStation.tz, hourCycle: 'h23',
     year: 'numeric', month: '2-digit', day: '2-digit',

@@ -10,6 +10,7 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,7 @@ import simulate
 import shared
 import stress
 import wizard
+import waiting_data
 
 VERSION='0.1.0-beta.4.2'
 BASE=Path.home()/'.local/share/adsb-platform-beta4'
@@ -98,14 +100,19 @@ def locked():
         yield
 
 def sharing(mode):
-    return mode=='rtl' and (BASE/'share-enabled').is_file()
+    if mode != 'rtl':
+        return False
+    try:
+        for name in ('configured', 'share-enabled', 'share-full-v2'):
+            flags = (BASE/name).lstat()
+            if not stat.S_ISREG(flags.st_mode) or flags.st_nlink != 1:
+                return False
+    except OSError:
+        return False
+    return True
 
 def choose():
-    print('Optional sharing with the project maintainer at adsbplatform.duckdns.org.')
-    print('When enabled, the sender uploads up to two direct frames per aircraft every 15 seconds')
-    print('and UTC reception times. The relay sees your IP. Aircraft positions can suggest your')
-    print('coverage area. No antenna settings or receiver ID are sent. Local features work either way.')
-    return input('Type SHARE to enable this or press Enter to keep data local: ').strip()=='SHARE'
+    return wizard.share_choice(wizard._ask, print, sharing('rtl') or not SITE.exists())
 
 def configure():
     print('Local station setup. Decimal degrees, north and east positive. Use a minus sign for west.')
@@ -124,10 +131,14 @@ def configure():
 def consent(on):
     if on:
         if not SITE.is_file(): raise ValueError('Set a location with setup first.')
-        (BASE/'share-enabled').touch()
+        # Old sample-only approvals cannot enable the new sender.
+        for marker in ('configured','share-enabled','share-full-v2'):
+            save(BASE/marker, {})
     else:
-        (BASE/'share-enabled').unlink(missing_ok=True)
-    print('Live sharing '+('enabled. Restart live mode to connect.' if on else 'off.'))
+        for marker in ('share-full-v2','share-enabled'):
+            (BASE/marker).unlink(missing_ok=True)
+    save(BASE/'sharing-choice.json', dict(yes=on))
+    print('Live sharing '+('enabled for the next USB session.' if on else 'off.'))
 
 def spotter_command(main, profile, files, simulated):
     # Each receiver mode has its own recordings, derived history and station.
@@ -235,6 +246,10 @@ def show_running():
             return False
         if info.get('mode') in ('stress','demo'):
             raise RuntimeError('A simulation is running. Choose Stop test on its dashboard before setup. ' + url)
+        if info.get('mode') == 'waiting':
+            print('Waiting for receiver. Choose Stop dashboard before connecting a radio. Open ' + url)
+            open_dashboard(url)
+            return True
         if info.get('mode') not in ('existing','rtl'):
             return False
         print('Receiver already running. No installation changes made. Open ' + url)
@@ -244,6 +259,40 @@ def show_running():
         return False
     finally:
         conn.close()
+
+
+def wait_for_receiver(port):
+    # The caller holds the session lock. Keep this viewer isolated from every
+    # receiver profile, including local recordings and the simulator registry.
+    station = build.validate(read(SITE))[0]
+    stop = threading.Event()
+    def status():
+        return dict(version=VERSION, mode='waiting', aircraft=0, sharing=False,
+                    recorded_messages=0, events=0, processes={}, checks={}, passed=False,
+                    reception=dict(state='waiting', message='Waiting for receiver', verified=False))
+    with tempfile.TemporaryDirectory(dir=BASE, prefix='waiting-') as folder:
+        tmp = Path(folder)
+        site = build.stage(station, tmp/'stage', simulated=False)
+        files = {k: tmp/k for k in ('source','telemetry','monitor','archive','events','spotter','shared')}
+        files['web'] = site/'web'
+        waiting_data.prepare(files, station)
+        web.enhance(files['web'], 'waiting')
+        with web.viewer(port, files=files, diagnostics=status, stop=stop, demo=False, waiting=True) as server:
+            server.timeout = .25
+            url = f'http://127.0.0.1:{server.server_port}/dashboard/'
+            signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+            old = {sig: signal.signal(sig, lambda *_: stop.set()) for sig in signals}
+            try:
+                save(RUNTIME, dict(mode='waiting', url=url, pid=os.getpid()))
+                print('Waiting for receiver. Open ' + url, flush=True)
+                print('Keep this window open. Choose Stop dashboard or press Ctrl+C before running setup again.', flush=True)
+                open_dashboard(url)
+                while not stop.is_set():
+                    server.handle_request()
+            finally:
+                RUNTIME.unlink(missing_ok=True)
+                for sig, handler in old.items():
+                    signal.signal(sig, handler)
 
 
 def launch(mode, port, duration=3600, count=500, batch=False):
@@ -395,7 +444,6 @@ def launch(mode, port, duration=3600, count=500, batch=False):
             spotter=spawn('spotter',spotter_command(main,profile,files,demo))
             expect(spotter,(files['spotter']/'status.json').exists,'Spotting and records',30)
             if sharing(mode):
-                (BASE/'configured').touch()
                 spawn('sender',PY+[HERE/'sender.py',BASE,beast])
             if timed:
                 trial=stress.Trial(count,duration,service,rehearsal,started,read)
@@ -554,7 +602,7 @@ def main():
         if endpoint.hostname!='127.0.0.1' or not endpoint.port: raise ValueError('Invalid session record')
         conn=http.client.HTTPConnection('127.0.0.1',endpoint.port,timeout=4)
         if args.action=='stop':
-            if session['mode'] not in ('demo','stress'): raise ValueError('Stop the live receiver in its terminal or user service.')
+            if session['mode'] not in ('demo','stress','waiting'): raise ValueError('Stop the live receiver in its terminal or user service.')
             conn.request('POST','/beta4/stop',headers={'Origin':'http://'+endpoint.netloc,'X-ADSB-Lab':'stop'})
         else: conn.request('GET','/beta4/status.json')
         r=conn.getresponse()

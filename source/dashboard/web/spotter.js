@@ -65,7 +65,7 @@
         if(id!==ticket)return;
         health=h;window.SkyHealth.update(h);
         if(!key) {
-          const stale=Date.now()-1000*h.ts>150000;
+          const stale=!h.waiting && Date.now()-1000*h.ts>150000;
           note(page,stale?'Receiver report delayed · '+clock.format(h.ts*1000):'',stale);return;
         }
       }
@@ -80,7 +80,8 @@
       let msg=[];
       if(page==='records' && !health)msg.push('Daily report pending');
       if(s.issue)msg.push(s.issue);
-      if(Date.now()-1000*s.ts>150000)msg.push('Index offline');
+      const stale=!s.waiting && Date.now()-1000*s.ts>150000;
+      if(stale)msg.push('Index offline');
       if(s.building)msg.push('Indexing older recordings');
       if(s.first && s.last) {
         msg.push('Since '+format.format(s.first));
@@ -88,7 +89,7 @@
       } else if(!s.issue)msg.push('Waiting for recorded aircraft');
       if(s.bad_days)msg.push(s.bad_days+' unreadable day indexes');
       if(s.skipped)msg.push(s.skipped.toLocaleString('en-US')+' unreadable segments');
-      note(page,msg.join('  ·  '),!!s.issue||!!s.bad_days||!!s.skipped||Date.now()-1000*s.ts>150000);
+      note(page,msg.join('  ·  '),!!s.issue||!!s.bad_days||!!s.skipped||stale);
     } catch(e) {
       if(id===ticket)note(page,'Report unavailable · Retrying automatically',true);
     } finally {

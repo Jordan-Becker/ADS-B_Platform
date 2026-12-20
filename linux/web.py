@@ -46,7 +46,7 @@ def page(files, path):
                 return p
     return None
 
-def handlers(files, diagnostics, stop, demo):
+def handlers(files, diagnostics, stop, demo, waiting=False):
     class Viewer(http.server.BaseHTTPRequestHandler):
         server_version='ADS-B'
         sys_version=''
@@ -65,7 +65,7 @@ def handlers(files, diagnostics, stop, demo):
             self.send_header('Content-Security-Policy',"default-src 'self'; connect-src 'self' blob:; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; img-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:")
             super().end_headers()
         def do_POST(self):
-            if (self.path!='/beta4/stop' or not demo or not self.valid()
+            if (self.path!='/beta4/stop' or not (demo or waiting) or not self.valid()
                     or self.headers.get('Origin')!='http://'+self.headers['Host']
                     or self.headers.get('X-ADSB-Lab')!='stop'):
                 return self.send_error(403)
@@ -121,8 +121,9 @@ def viewer(port, **kw):
             if candidate==port or not candidate: raise
 
 def enhance(web, mode):
-    addon=Path(__file__).with_name('stress.html' if mode=='stress' else 'panel.html').read_text(encoding='utf8')
-    labels={'stress':'Simulated traffic · readsb','demo':'Simulated traffic','existing':'Local readsb','rtl':'RTL-SDR receiver'}
+    panel={'waiting':'waiting.html','stress':'stress.html'}.get(mode,'panel.html')
+    addon=Path(__file__).with_name(panel).read_text(encoding='utf8')
+    labels={'waiting':'Local dashboard','stress':'Simulated traffic · readsb','demo':'Simulated traffic','existing':'Local readsb','rtl':'RTL-SDR receiver'}
     addon=addon.replace('%%MODE%%',labels[mode])
     if mode not in ('demo','stress'):
         addon=re.sub(r'<!-- demo -->.*?<!-- end -->','',addon,flags=re.S)
@@ -132,6 +133,8 @@ def enhance(web, mode):
         'Interactive tar1090 aircraft map','Local aircraft scope')
     if mode in ('demo','stress'):
         html=html.replace('Live airspace','Simulated airspace')
+    if mode=='waiting':
+        html=html.replace('<html ', '<html data-waiting ', 1).replace('Live airspace','Airspace')
     f.write_text(html,encoding='utf8')
     app=web/'app.js'
     code=app.read_text().replace(r'script\.js|tar1090',r'script\.js|Local aircraft scope|tar1090')

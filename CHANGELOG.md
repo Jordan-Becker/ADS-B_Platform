@@ -2,6 +2,10 @@
 
 ## Beta 4.2 · Test builds
 
+- Open the dashboard without a radio. Browse all 12 tabs with an empty map and a Waiting for receiver indicator.
+- Choose one of six US time zones or Other for UTC, Arizona, Indianapolis and world cities.
+- New Linux USB setups offer full direct ADS-B sharing with UTC timestamps and signal bytes. Choose No to stay local. Existing opt-outs and older sample permissions do not enable uploads. Requires a v2 relay.
+
 - Windows and Linux setup now detects the local time zone, offers numbered world regions and cities, and checks the selected clock. Ubuntu and Debian can repair missing rules with approval.
 - Added optional port-specific USB setup on Debian and Ubuntu with a removal command.
 - Added [guided setup for six networks](docs/feeding.md) and a stable local input when selected.

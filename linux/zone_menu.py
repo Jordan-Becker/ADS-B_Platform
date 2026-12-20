@@ -20,15 +20,16 @@ CITIES, EXTRA = _names()
 KEYS = {z.casefold(): z for z in CITIES + EXTRA}
 REGIONS = sorted({z.split('/')[0] for z in CITIES})
 QUICK = {
-    '0': 'UTC', '1': 'America/New_York', '2': 'America/Chicago', '3': 'America/Denver',
-    '4': 'America/Los_Angeles', '5': 'America/Indiana/Indianapolis', '6': 'America/Phoenix',
-    '7': 'America/Anchorage', '8': 'Pacific/Honolulu',
+    '1': 'America/New_York', '2': 'America/Chicago', '3': 'America/Denver',
+    '4': 'America/Los_Angeles', '5': 'America/Anchorage', '6': 'Pacific/Honolulu',
 }
+OTHER = {'1': 'UTC', '2': 'America/Phoenix', '3': 'America/Indiana/Indianapolis'}
 # Convenient US shortcuts, not fixed-offset rules. Confirm the actual city below.
 SHORT = {'et': '1', 'est': '1', 'edt': '1', 'eastern': '1',
          'ct': '2', 'cst': '2', 'cdt': '2', 'central': '2',
          'mt': '3', 'mst': '3', 'mdt': '3', 'mountain': '3',
-         'pt': '4', 'pst': '4', 'pdt': '4', 'pacific': '4'}
+         'pt': '4', 'pst': '4', 'pdt': '4', 'pacific': '4',
+         'akst': '5', 'akdt': '5', 'alaska': '5', 'hst': '6', 'hawaii': '6'}
 
 
 def known(raw):
@@ -102,18 +103,18 @@ def _browse(ask, say):
             return zone
 
 
-def _input(value, detected, ask, say):
-    if value in QUICK:
-        return QUICK[value]
-    if value == '9':
-        return _browse(ask, say)
+def _regional(number, detected):
+    if number == '1' and detected in (OTHER['3'], 'America/Kentucky/Louisville'):
+        return detected
+    return QUICK[number]
+
+
+def _typed(value, detected, say):
     key = value.casefold().replace(' ', '_')
     if key == 'd' and detected:
         return detected
     if key in SHORT:
-        name = QUICK[SHORT[key]]
-        if SHORT[key] == '1' and detected in (QUICK['5'], 'America/Kentucky/Louisville'):
-            name = detected
+        name = _regional(SHORT[key], detected)
         say('Using the US regional clock for ' + name + '. Check the time before confirming.')
         return name
     name = known(value)
@@ -122,8 +123,33 @@ def _input(value, detected, ask, say):
     matches = [z for z in CITIES if z.rsplit('/', 1)[-1].casefold() == key]
     if len(matches) == 1:
         return matches[0]
-    say('Unknown zone. Choose 9 to browse or type a city such as Indianapolis.')
+    say('Unknown time zone. Choose a listed number or type a city such as Indianapolis.')
     return None
+
+
+def _other(detected, ask, say):
+    while True:
+        say('Other time zones')
+        say('  1  UTC')
+        say('  2  Arizona (Phoenix)')
+        say('  3  Indiana (Indianapolis)')
+        say('  4  Browse world cities')
+        value = ask('Number, city, or zone name. Enter goes back.').strip()
+        if not value:
+            return None
+        if value in OTHER:
+            return OTHER[value]
+        zone = _browse(ask, say) if value == '4' else _typed(value, detected, say)
+        if zone:
+            return zone
+
+
+def _input(value, detected, ask, say):
+    if value in QUICK:
+        return _regional(value, detected)
+    if value.casefold() in ('7', 'other'):
+        return _other(detected, ask, say)
+    return _typed(value, detected, say)
 
 
 def _require(name, ask, say, practice):
@@ -155,13 +181,15 @@ def choose(ask, say, *, saved=None, locked=False, practice=False):
         say(f'{origin:<9} {detected}' + ('  (D to use this)' if saved and saved != detected else ''))
     elif not practice:
         say('No local zone detected. Choose the time zone at your antenna.')
-    say('  1  Eastern   (New York)       5  Indiana  (Indianapolis)')
-    say('  2  Central   (Chicago)        6  Arizona  (Phoenix)')
-    say('  3  Mountain  (Denver)         7  Alaska   (Anchorage)')
-    say('  4  Pacific   (Los Angeles)    8  Hawaii   (Honolulu)')
-    say('  9  Browse world cities        0  UTC')
     while True:
-        value = ask(f'Number, city, or zone name. Enter keeps [{default}].').strip()
+        say('  1  Eastern')
+        say('  2  Central')
+        say('  3  Mountain')
+        say('  4  Pacific')
+        say('  5  Alaska')
+        say('  6  Hawaii')
+        say('  7  Other')
+        value = ask(f'Choose 1-7 or press Enter to keep [{default}].').strip()
         zone = _input(value, detected, ask, say) if value else default
         if not zone or not _require(zone, ask, say, practice):
             continue

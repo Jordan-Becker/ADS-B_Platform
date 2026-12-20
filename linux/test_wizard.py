@@ -16,7 +16,7 @@ import wizard
 
 
 class TestWizard(unittest.TestCase):
-    coordinates = ['40', '-105', '5000', '20', '0']
+    coordinates = ['40', '-105', '5000', '20', '7', '1']
     station = dict(lat=40, lon=-105, elev_ft=5000, agl_ft=20, tz='UTC')
 
     def setUp(self):
@@ -42,7 +42,7 @@ class TestWizard(unittest.TestCase):
                        readsb_active=False, dump1090_json=False, dump1090_active=False)
         self.r = SimpleNamespace(BASE=base, SITE=base / 'station.json', UNIT=base / 'unit',
                                  locked=lock, save=save, consent=Mock(), build=build,
-                                 launch=Mock(), RUNTIME=base/'runtime', open_dashboard=Mock(),
+                                 launch=Mock(), wait_for_receiver=Mock(), RUNTIME=base/'runtime', open_dashboard=Mock(),
                                  read=lambda p: json.loads(p.read_text()),
                                  startup=Mock(), decoder=Mock(PACKAGES=('git', 'make')))
         self.r.decoder.probe.return_value = self.hw
@@ -71,7 +71,7 @@ class TestWizard(unittest.TestCase):
 
     def test_bound_radio_cannot_select_autostart(self):
         self.hw.update(rtl_bound=1, usb_advice='Check the driver.')
-        self.assertTrue(self.setup_inputs('1', '', *self.coordinates, 'BUILD', 'APPLY'))
+        self.assertTrue(self.setup_inputs('1', '', *self.coordinates, 'BUILD', '', 'APPLY'))
         self.r.startup.configure.assert_not_called()
 
     def test_feeder_menu_leaves_station_unchanged(self):
@@ -104,8 +104,9 @@ class TestWizard(unittest.TestCase):
     def test_no_hardware_save_only_validation(self):
         self.hw['rtl_count'] = self.hw['rtl_accessible'] = 0
         self.assertTrue(self.setup_inputs('1', '', 'nan', '-91', '40', '-181', '-105', 'inf',
-                                          '5000', '-1', '20', 'Bogus_Zone', '0', '', 'APPLY'))
+                                          '5000', '-1', '20', 'Bogus_Zone', '7', '1', '', '', 'APPLY'))
         self.assertEqual(self.r.read(self.r.SITE), self.station)
+        self.r.wait_for_receiver.assert_called_once_with(None)
         self.r.decoder.build_decoder.assert_not_called()
         self.r.consent.assert_not_called()
         self.r.startup.configure.assert_not_called()
@@ -174,7 +175,8 @@ class TestWizard(unittest.TestCase):
         self.assertTrue(self.setup_inputs('1', *self.coordinates, '1', '', '', '1', port=4567))
         self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, True)
         self.r.launch.assert_called_once()
-        self.r.consent.assert_called_once_with(False)
+        self.r.wait_for_receiver.assert_not_called()
+        self.r.consent.assert_called_once_with(True)
         self.r.startup.configure.assert_not_called()
 
     def test_windows_source_live_retry_and_reuse(self):
@@ -191,7 +193,7 @@ class TestWizard(unittest.TestCase):
 
     def test_missing_usb_never_starts(self):
         self.hw['rtl_count'] = self.hw['rtl_accessible'] = 0
-        self.assertTrue(self.setup_inputs('', *self.coordinates, '1', '1', source='1'))
+        self.assertTrue(self.setup_inputs('', *self.coordinates, '1', '', '1', source='1'))
         self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, True)
         self.r.consent.assert_not_called()
         self.r.launch.assert_not_called()
@@ -200,7 +202,7 @@ class TestWizard(unittest.TestCase):
     def test_prepare_ignores_ready_radio_and_preserves_sharing(self):
         enabled = self.r.BASE / 'share-enabled'
         enabled.touch()
-        self.assertTrue(self.setup_inputs(*self.coordinates, '1', '1', source='prepare'))
+        self.assertTrue(self.setup_inputs(*self.coordinates, '1', '1', '1', source='prepare'))
         self.assertTrue(enabled.exists())
         self.assertEqual(self.r.read(self.r.SITE), self.station)
         self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, True)
@@ -232,10 +234,33 @@ class TestWizard(unittest.TestCase):
         self.r.decoder.build_decoder.assert_not_called()
 
     def test_no_decoder_no_launch(self):
-        self.assertTrue(self.setup_inputs('1', *self.coordinates, '', '1'))
+        self.assertTrue(self.setup_inputs('1', *self.coordinates, '', '', '1'))
         self.r.launch.assert_not_called()
         self.r.decoder.build_decoder.assert_not_called()
         self.r.startup.configure.assert_not_called()
+
+    def test_waiting_default_cannot_enable_uploads(self):
+        self.assertTrue(self.setup_inputs('6', *self.coordinates, '', '', '1', port=0))
+        self.r.wait_for_receiver.assert_called_once_with(0)
+        self.r.consent.assert_not_called()
+        self.assertEqual(self.r.read(self.r.BASE/'sharing-choice.json'), dict(yes=True))
+        self.assertFalse((self.r.BASE/'share-full-v2').exists())
+        self.r.decoder.probe.assert_not_called()
+        self.r.launch.assert_not_called()
+
+    def test_waiting_opt_out_is_remembered(self):
+        self.assertTrue(self.setup_inputs('6', *self.coordinates, '', '2', '1'))
+        self.r.consent.assert_called_once_with(False)
+        (self.r.BASE/'sharing-choice.json').write_text(json.dumps(dict(yes=False)))
+        self.r.consent.reset_mock()
+        self.assertTrue(self.setup_inputs('1', '', 'BUILD', '', '2', '1'))
+        self.r.consent.assert_called_once_with(False)
+
+    def test_old_station_needs_new_approval(self):
+        self.r.SITE.write_text(json.dumps(self.station))
+        (self.r.BASE/'share-enabled').touch()
+        self.assertTrue(self.setup_inputs('1', '', 'BUILD', '', '2', '1'))
+        self.r.consent.assert_called_once_with(False)
 
     def test_cancel_default_never_simulates(self):
         self.assertFalse(self.setup_inputs(''))
@@ -265,10 +290,10 @@ class TestWizard(unittest.TestCase):
     def test_change_prepared_zone_with_backup_and_confirmation(self):
         self.r.SITE.write_text(json.dumps(self.station))
         old = self.r.SITE.read_bytes()
-        self.assertFalse(self.setup_inputs('5','','',source='prepare'))
+        self.assertFalse(self.setup_inputs('7','3','','1','',source='prepare'))
         self.assertEqual(self.r.SITE.read_bytes(),old)
         self.assertFalse(list(self.r.BASE.glob('before-time-zone-*')))
-        self.assertTrue(self.setup_inputs('5','','1',source='prepare'))
+        self.assertTrue(self.setup_inputs('7','3','','1','1',source='prepare'))
         new = dict(self.station,tz='America/Indiana/Indianapolis')
         self.assertEqual(self.r.read(self.r.SITE),new)
         self.assertEqual([p.read_bytes() for p in self.r.BASE.glob('before-time-zone-*')],[old])
@@ -278,7 +303,7 @@ class TestWizard(unittest.TestCase):
     def test_recorded_profile_keeps_zone(self):
         self.r.SITE.write_text(json.dumps(self.station))
         (self.r.BASE/'data/rtl').mkdir(parents=True)
-        self.assertTrue(self.setup_inputs('','1',source='prepare'))
+        self.assertTrue(self.setup_inputs('','1','1',source='prepare'))
         self.assertEqual(self.r.read(self.r.SITE),self.station)
         self.assertFalse(list(self.r.BASE.glob('before-time-zone-*')))
 
@@ -287,7 +312,7 @@ class TestWizard(unittest.TestCase):
         changed = dict(self.station, lat=41.0)
         self.r.decoder.build_decoder.side_effect = lambda *_: self.r.SITE.write_text(json.dumps(changed))
         with self.assertRaisesRegex(ValueError,'changed'):
-            self.setup_inputs('5','1','1',source='prepare')
+            self.setup_inputs('7','3','1','1','1',source='prepare')
         self.assertEqual(self.r.read(self.r.SITE),changed)
         self.assertFalse(list(self.r.BASE.glob('before-time-zone-*')))
 

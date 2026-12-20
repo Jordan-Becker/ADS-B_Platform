@@ -3,10 +3,12 @@
   const el = name => document.getElementById('sh-' + name);
   const page = document.getElementById('page-shared');
   if (!page) return;
+  const waiting = document.documentElement.hasAttribute('data-waiting');
   const text = (id, value) => {
     if (el(id).textContent !== value) el(id).textContent = value;
   };
   const states = {
+    waiting: ['Waiting for receiver', 'Open a radio recording to view its messages.'],
     checking: ['Checking feed…', 'Waiting for the latest samples.'],
     listening: ['Listening', 'Open a recording or try the sample.'],
     connected: ['Connected', 'Samples are grouped by aircraft address. Each aircraft leaves the list 90 seconds after its last report.'],
@@ -237,13 +239,14 @@
          'This view stays separate from local statistics, coverage, events, recordings and feeder uploads.' :
          'Community reports are unverified. They stay out of local statistics, coverage, events, recordings and feeder uploads.');
     text('state', paused ? 'Paused' : title);
-    el('state').className = !paused && (['listening','connected'].includes(data.state) || data.file) ? 'good' : 'warn';
+    el('state').className = data.state==='waiting' ? 'dim' :
+      !paused && (['listening','connected'].includes(data.state) || data.file) ? 'good' : 'warn';
     text('report',data.file ? datePair(data.minute) :
          data.generated ? 'Snapshot · '+datePair(data.generated*1e6) : '');
     text('note', paused ? 'The displayed messages are frozen. Resume to see the latest traffic.' :
          note + (data.rejected ? ' Messages with invalid parity skipped · '+format(data.rejected) : ''));
     el('live').hidden = !data.file;
-    el('hold').hidden = !!data.file;
+    el('hold').hidden = waiting || !!data.file;
     text('hold',paused ? 'Resume' : 'Pause');
     el('grid').hidden = !data.aircraft.length;
     if (data.aircraft.length && !el('help').dataset.touched) el('help').open = false;
@@ -261,6 +264,7 @@
   let requested = -Infinity;
   async function refresh(force=false) {
     if (!liveMode() || paused || loading || page.hidden || document.hidden) return;
+    if (waiting) return display({state:'waiting', aircraft:[]});
     if (!force && (pending || performance.now()-requested<7500)) return;
     requested=performance.now();
     pending?.abort();
@@ -278,7 +282,10 @@
       if (current === pending) pending = null;
     }
   }
-  el('demo').addEventListener('click',() => {
+  if (waiting) {
+    el('demo').hidden = true;
+    text('live','Close recording');
+  } else el('demo').addEventListener('click',() => {
     if (loading) return;
     // Synthetic SWRADIO1 minute with two identification messages repeated four times each.
     const sample='U1dSQURJTzEAAAGigHC2AAAB4kAAAAAAAABAjbzeRSBQVNTPjKA2bEYAUsFgAAAAAAAAQY2rwSMgUFTUxy0gdy/YAKOggAAAAAAAAEKNvN5FIFBU1M+MoDZsRgD0f6AAAAAAAABDjavBIyBQVNTHLSB3L9gBRV7AAAAAAAAARI283kUgUFTUz4ygNmxGAZY94AAAAAAAAEWNq8EjIFBU1MctIHcv2AHnHQAAAAAAAABGjbzeRSBQVNTPjKA2bEYCN/wgAAAAAAAAR42rwSMgUFTUxy0gdy/Y';
@@ -330,5 +337,5 @@
   el('old').addEventListener('click',() => { offset += pageSize; drawList(); });
   el('help').addEventListener('click',() => { el('help').dataset.touched = '1'; });
   window.StationShared = {refresh};
-  if(window.AdsbStation.simulated)el('demo').click();
+  if(!waiting && window.AdsbStation.simulated)el('demo').click();
 })();

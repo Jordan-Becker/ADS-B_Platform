@@ -19,6 +19,7 @@ class Plan:
     boot: bool = False
     foreground: bool = False
     original: dict | None = None
+    waiting: bool = False
 
 
 def _ask(prompt):
@@ -123,12 +124,12 @@ def _probe(r, usb, ask, say):
             return True
         else:
             say('No local data file yet. Check that readsb is running on this Linux system.')
-        say('You can save settings now and connect the receiver later.')
+        say('You can open the dashboard now and connect a receiver later.')
         options = {'R', 'M', ''}
         if repair:
             say('4   Review a USB access or driver fix')
             options.add('4')
-        answer = _choice(ask, say, 'R to check again, M for the menu, Enter to prepare for later.', options)
+        answer = _choice(ask, say, 'R to check again, M for the menu, Enter to open the dashboard without a receiver.', options)
         if answer == 'M':
             return None
         if not answer:
@@ -167,9 +168,22 @@ def _startup(ask, say, service):
     return options[_choice(ask, say, 'How should the receiver start? [1]', options)]
 
 
+def share_choice(ask, say, default):
+    say('Optional community sharing with the project maintainer at adsbplatform.duckdns.org')
+    say('During live USB reception, send every valid direct ADS-B message, its UTC time')
+    say('and signal level. At 1,000 messages/s this uses about 2 GB/day plus network overhead.')
+    say('No receiver location, ID or hardware clock is included. The relay sees your IP.')
+    say('Aircraft positions and signal levels can suggest your coverage area.')
+    say('1   Yes, share live messages')
+    say('2   No, keep my data local')
+    answer = _choice(ask, say, 'Share? [' + ('1 Yes' if default else '2 No') + ']',
+                     ('', '1', 'YES', 'Y', 'SHARE', '2', 'NO', 'N'))
+    return default if not answer else answer in ('1', 'YES', 'Y', 'SHARE')
+
+
 def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
     usb = mode == 'live'
-    say('1. Prepare a USB station for later' if prepare else '1. Check the receiver')
+    say('1. Open the dashboard without a receiver' if prepare else '1. Check the receiver')
     # Practice never touches a real profile, USB device, service or network.
     if rehearsal:
         ready, service, binary, saved = True, True, False, None
@@ -199,13 +213,20 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
         else:
             build = _decoder(r, ask, say, rehearsal)
             ready = ready and bool(build)
-    share = False if ready else None
-    if usb and ready:
-        say('Optional sharing sends up to two direct radio messages per aircraft and UTC reception times')
-        say('every 15 seconds to the maintainer at adsbplatform.duckdns.org during live USB reception.')
-        say('The relay sees your IP. Aircraft positions may suggest your coverage area.')
-        say('Antenna coordinates and receiver IDs are excluded.')
-        share = _choice(ask, say, 'Type SHARE to opt in or press Enter to keep data local.', ('', 'SHARE')) == 'SHARE'
+    share = None
+    if usb:
+        # A saved legacy station never silently moves from local or sampled
+        # operation to a full stream. A waiting session stores a suggestion only.
+        default = saved is None
+        if not rehearsal:
+            preference = r.BASE/'sharing-choice.json'
+            if preference.is_file() and not preference.is_symlink():
+                default = r.read(preference).get('yes') is True
+        if not ready:
+            say('Sharing is off while waiting. Review this preference again when connecting USB.')
+        share = share_choice(ask, say, default)
+    elif ready:
+        share = False
     startup = _startup(ask, say, service) if ready else 'LATER'
 
     say('4. Review your settings')
@@ -215,15 +236,19 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
     if usb:
         same = 'Use installed decoder' if binary else 'Skip for now'
         say('Decoder    ' + {'': same, 'BUILD': 'Compile readsb', 'APT': 'Install packages with sudo and compile readsb'}[build])
-    say('Sharing    ' + {True: 'Enable for live USB reception', False: 'Turn live sharing off',
-                        None: 'No change'}[share])
-    say('Startup    ' + {'NOW': 'Start now in this window', 'LATER': 'Save only',
-                         'START': 'Start now and on login', 'BOOT': 'Start now and enable account lingering at Linux boot'}[startup])
+    if usb:
+        say(('Future USB ' if not ready else 'Sharing    ') +
+            ('Yes, full ADS-B messages, UTC times and signal levels' if share else 'No, keep local'))
+    else:
+        say('Sharing    Off for local readsb')
+    if ready:
+        say('Startup    ' + {'NOW': 'Start now in this window', 'LATER': 'Save only',
+                             'START': 'Start now and on login', 'BOOT': 'Start now and enable account lingering at Linux boot'}[startup])
     if not ready:
-        say('Reception cannot start until the live source and decoder are ready.')
+        say('Dashboard  Waiting for receiver. No recording, sharing or simulated aircraft.')
     if not _choice(ask, say, 'Type 1 or APPLY to confirm, or press Enter to cancel.', ('1', 'APPLY', '')):
         return None
-    return Plan(mode, station, build, share, startup in ('START', 'BOOT'), startup == 'BOOT', startup == 'NOW', saved)
+    return Plan(mode, station, build, share, startup in ('START', 'BOOT'), startup == 'BOOT', startup == 'NOW', saved, not ready)
 
 
 def _exercise(r):
@@ -232,7 +257,7 @@ def _exercise(r):
     for mode, options in [('live', ['BUILD', '', 'START']), ('existing', ['BOOT']), ('existing', [''])]:
         answers = iter(['91', '40', '-105', '5000', '20', 'Invalid_Time_Zone', '', *options, 'APPLY'])
         plan = _plan(r, mode, lambda _: next(answers), lambda _: None, rehearsal=True)
-        expected = Plan(mode, station, 'BUILD' if mode == 'live' else '', False,
+        expected = Plan(mode, station, 'BUILD' if mode == 'live' else '', mode == 'live',
                         mode == 'live' or 'BOOT' in options, 'BOOT' in options, options == [''])
         if plan != expected or next(answers, None) is not None:
             raise RuntimeError('Station wizard practice check failed.')
@@ -246,7 +271,9 @@ def _menu():
     print('3   Practice only with sample hardware (no reception)')
     print('4   Check USB access or repair a driver conflict')
     print('5   Choose feeder networks and get setup instructions')
-    return _choice(_ask, print, 'Your choice [Enter exits]', ('1', '2', '3', '4', '5', ''))
+    print('6   Open the dashboard without a receiver')
+    choice = _choice(_ask, print, 'Your choice [Enter exits]', ('1', '2', '3', '4', '5', '6', ''))
+    return 'prepare' if choice == '6' else choice
 
 
 def _service_dashboard(r, mode, previous):
@@ -315,7 +342,13 @@ def run(receiver_module, *, practice=False, port=None, source=None):
         if _saved(r) != plan.original:
             raise ValueError('Station settings changed while building. Reopen setup.')
         _save_station(r, plan)
-        if plan.share is not None:
+        if plan.waiting and plan.share is not None:
+            # A pending Yes cannot start a sender. No also revokes old consent.
+            if not plan.share:
+                r.consent(False)
+            else:
+                r.save(r.BASE/'sharing-choice.json', dict(yes=True))
+        elif plan.share is not None:
             r.consent(plan.share)
     print('Station settings saved.')
     mode = 'rtl' if plan.mode == 'live' else 'existing'
@@ -334,9 +367,9 @@ def run(receiver_module, *, practice=False, port=None, source=None):
     elif plan.foreground:
         with r.locked():
             r.launch(mode, port)
-    elif source == 'prepare':
-        print('Preparation complete. Reception has not started.')
-        print('Connect your RTL-SDR and antenna, reopen this installer and choose the USB receiver.')
+    elif plan.waiting:
+        with r.locked():
+            r.wait_for_receiver(port)
     else:
         print('Reception was not started. Reopen setup when ready and select the same source.')
     return True

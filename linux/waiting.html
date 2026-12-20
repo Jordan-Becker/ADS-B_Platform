@@ -1,0 +1,35 @@
+<style>
+#waiting-panel{max-width:var(--shell);margin:var(--gap) auto 0;padding-inline:var(--edge)}
+#waiting-panel .wait-inner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--glass);border:1px solid var(--stroke);border-radius:var(--rad);padding:12px var(--ip);box-shadow:var(--shadow);font:14px/1.5 var(--sans)}
+#waiting-panel details{flex:1 1 190px;color:var(--muted)}
+#waiting-panel summary{cursor:pointer;color:var(--link);font-weight:600;width:fit-content}
+#waiting-panel p{margin:6px 0}
+#waiting-panel button{min-height:34px;padding:6px 14px}
+@media(max-width:520px){html[data-waiting] .topbar .topinner{flex-wrap:wrap}html[data-waiting] .topbar .feedbadge{white-space:normal}}
+</style>
+<aside id="waiting-panel" aria-label="Receiver setup">
+  <div class="wait-inner">
+    <details>
+      <summary>Connect a receiver</summary>
+      <p>Stop this dashboard, plug in an RTL-SDR and reopen setup. Choose USB or an existing local readsb receiver.</p>
+      <p>You can explore every tab here. Recording and sharing are off.</p>
+    </details>
+    <button class="subtlebtn" id="stop-waiting" type="button">Stop dashboard</button>
+  </div>
+</aside>
+<script>
+document.getElementById('stop-waiting').addEventListener('click', async function () {
+  this.disabled = true;
+  try {
+    const response = await fetch('/beta4/stop', {method:'POST',headers:{'X-ADSB-Lab':'stop'}});
+    if (response.status !== 204) throw Error();
+    document.open();
+    document.write('<!doctype html><meta charset="utf-8"><title>Dashboard stopped</title>' +
+      '<p style="font:16px system-ui;padding:2rem">Dashboard stopped. Reopen setup to connect your receiver.</p>');
+    document.close();
+  } catch {
+    this.disabled = false;
+    this.textContent = 'Try again or press Ctrl+C in setup';
+  }
+});
+</script>

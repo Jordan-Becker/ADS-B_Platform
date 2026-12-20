@@ -155,7 +155,7 @@ function Start-ReceiverSetup {
     Write-Host "Install ADS-B Platform for your Linux account in $distro."
     Write-Host '  1  Connect a USB RTL-SDR and antenna to this PC'
     Write-Host '  2  Use readsb already running in this Linux installation'
-    Write-Host '  3  Prepare a USB station before connecting the radio'
+    Write-Host '  3  Open the dashboard without a receiver'
     Write-Host '  4  More options, including feeder setup and USB checks'
     do { $mode = Read-SetupChoice 'Choose 1-4, or Q to quit' } until ($mode -in @('1','2','3','4','','q'))
     if (!$mode -or $mode -eq 'q') { return }
@@ -166,7 +166,7 @@ function Start-ReceiverSetup {
             break
         } catch {
             Write-Host $_.Exception.Message -ForegroundColor Yellow
-            $reply = Read-SetupChoice 'R to retry, P to prepare without attaching USB, or Enter to quit'
+            $reply = Read-SetupChoice 'R to retry, P to open the dashboard without a receiver, or Enter to quit'
             if ($reply -eq 'p') { $mode = '3'; break }
             if ($reply -ne 'r') { return }
         }

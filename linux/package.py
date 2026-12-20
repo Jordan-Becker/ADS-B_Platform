@@ -20,6 +20,8 @@ image/receiver/pins.sh
 linux/adsb-beta4
 linux/receiver.py
 linux/web.py
+linux/waiting.html
+linux/waiting_data.py
 linux/panel.html
 linux/map.html
 linux/decoder.py

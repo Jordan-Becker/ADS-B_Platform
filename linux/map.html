@@ -77,7 +77,7 @@ canvas:focus-visible{outline-color:#c7b7ff;outline-offset:-3px}
   const fmt=(v,u)=>finite(v)?Math.round(v).toLocaleString('en-US')+' '+u:'';
   const altitude=a=>a.alt_baro==='ground'?'Ground':fmt(a.alt_baro??a.alt_geom,'ft');
   const plane=new Path2D('M0 -11 Q1.5 -11 1.5 -7 L1.5 -3 10 2 10 4 1.4 1.4 1 7 4 9 4 10 0 9 -4 10 -4 9 -1 7 -1.4 1.4 -10 4 -10 2 -1.5 -3 -1.5 -7 Q-1.5 -11 0 -11Z');
-  let site=globalThis.AdsbStation, simulated=site?.simulated===true;
+  let site=globalThis.AdsbStation, simulated=site?.simulated===true, waiting=false;
   let flights=[], trails=new Map(), hits=[], selected='', menuKey='', heard=0, warning='';
   let radius=125, cameraX=0, cameraY=0, initial=true, scale=1, width=0, height=0;
   const themeKey='adsb-platform/bento-night';
@@ -263,9 +263,10 @@ canvas:focus-visible{outline-color:#c7b7ff;outline-offset:-3px}
       }
     }
     $('mode').textContent=simulated?'Simulated':'';
+    $('status').hidden=waiting;
     $('status').textContent=hits.length+' in view · '+heard+' heard';
     $('details').className=focus?.emergency?'alert':'';
-    $('details').textContent=focus?[focus.emergency,altitude(focus.a),fmt(focus.a.gs,'kt'),
+    $('details').textContent=waiting?'Drag to pan. Scroll or pinch to zoom.':focus?[focus.emergency,altitude(focus.a),fmt(focus.a.gs,'kt'),
       focus.nm.toFixed(1)+' NM',focus.bearing+'° true'].filter(Boolean).join(' · '):'Select a flight for details. Drag to pan.';
     const note=warning||(!heard?'Waiting for aircraft…':!flights.length?'Waiting for aircraft positions…':!hits.length?'No aircraft in view. Try Reset.':'');
     $('notice').hidden=!note;$('notice').textContent=note;
@@ -339,13 +340,19 @@ canvas:focus-visible{outline-color:#c7b7ff;outline-offset:-3px}
         simulated=simulated||rx?.simulated===true;
       }
       const data=await read('aircraft');
+      if(data.waiting===true){
+        waiting=true;
+        warning='Waiting for receiver';
+        accept({aircraft:[]});
+        return;
+      }
       if(!Array.isArray(data.aircraft)||!finite(data.now))throw Error();
       simulated=simulated||data.simulated===true;
       warning=!position(site)?'Receiver position unavailable.':Math.abs(Date.now()/1000-data.now)>15?'Waiting for a current receiver update…':'';
       accept(warning?{aircraft:[]}:data);
     }catch{
       warning='Waiting for the receiver feed…';accept({aircraft:[]});
-    }finally{setTimeout(refresh,1500)}
+    }finally{if(!waiting)setTimeout(refresh,1500)}
   }
   new ResizeObserver(paint).observe(canvas);
   refresh();

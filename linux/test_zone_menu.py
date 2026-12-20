@@ -34,6 +34,7 @@ class Selection(unittest.TestCase):
             self.assertEqual(self.select('', saved='UTC'), 'UTC')
             self.assertEqual(self.select('D', saved='UTC'), INDY)
             self.assertEqual(self.select('est'), INDY)
+            self.assertEqual(self.select('1'), INDY)
             self.assertEqual(self.select('4'), 'America/Los_Angeles')
             self.assertEqual(self.select('', practice=True), 'UTC')
             self.assertEqual(self.select(saved='UTC', locked=True), 'UTC')
@@ -46,8 +47,20 @@ class Selection(unittest.TestCase):
             self.assertIn('No local zone', ' '.join(self.lines))
 
     def test_quick_choices_and_names(self):
-        for num, key in menu.QUICK.items():
-            self.assertEqual(self.select(num), key)
+        choices = ['Eastern','Central','Mountain','Pacific','Alaska','Hawaii','Other']
+        expected = ['America/New_York','America/Chicago','America/Denver',
+                    'America/Los_Angeles','America/Anchorage','Pacific/Honolulu']
+        with patch.object(menu, 'detect', return_value=('Linux','UTC')):
+            for num, key in enumerate(expected,1):
+                self.assertEqual(self.select(str(num)), key)
+                self.assertEqual([line for line in self.lines if line.startswith('  ')],
+                                 [f'  {i}  {label}' for i,label in enumerate(choices,1)])
+                self.assertEqual(self.select(choices[num-1]),key)
+        for num, key in enumerate(['UTC','America/Phoenix',INDY],1):
+            self.assertEqual(self.select('7',str(num)),key)
+        self.assertEqual(self.select('7','australia/lord howe'), 'Australia/Lord_Howe')
+        self.assertEqual(self.select('7','Indianapolis'), INDY)
+        self.assertEqual(self.select('7','','6'), 'Pacific/Honolulu')
         for value in [INDY, 'indianapolis', 'america/indiana/indianapolis']:
             self.assertEqual(self.select(value), INDY)
         self.assertEqual(self.select('australia/lord howe'), 'Australia/Lord_Howe')
@@ -58,13 +71,13 @@ class Selection(unittest.TestCase):
         target = 'Asia/Kathmandu'
         ix = [s for s in menu.CITIES if s.startswith('Asia/')].index(target)
         pages = ['N'] * (ix//12)
-        self.assertEqual(self.select('9', '999', asia, 'N', 'P', *pages, str(ix+1)), target)
+        self.assertEqual(self.select('7', '4', '999', asia, 'N', 'P', *pages, str(ix+1)), target)
         self.assertIn('Kathmandu', ' '.join(self.lines))
-        self.assertEqual(self.select('9', asia, '', '', '0'), 'UTC')
+        self.assertEqual(self.select('7', '4', asia, '', '', '1'), 'UTC')
 
     def test_unknown_never_triggers_package_install(self):
         with patch.object(repair,'offer',side_effect=AssertionError):
-            self.assertEqual(self.select('999','Unknown/Time', 'America/../UTC', '0'), 'UTC')
+            self.assertEqual(self.select('999','Unknown/Time', 'America/../UTC', '7','1'), 'UTC')
 
     def test_selection_detects_missing_even_when_utc_works(self):
         # A damaged file wins over any Python tzdata installation. Simulate
@@ -84,10 +97,10 @@ class Selection(unittest.TestCase):
             with patch.dict(os.environ,{'ADSB_WINDOWS_TZ':INDY}), \
                     patch.object(repair,'_supported',return_value=True), \
                     patch.object(repair.subprocess,'run',side_effect=install) as apt:
-                self.assertEqual(self.select('', 'n', '0'), 'UTC')
-                self.assertEqual(self.select('5', '0', practice=True), 'UTC')
+                self.assertEqual(self.select('', 'n', '7','1'), 'UTC')
+                self.assertEqual(self.select('7', '3', '7', '1', practice=True), 'UTC')
                 with self.assertRaises(EOFError):
-                    self.select('5','Q')
+                    self.select('1','Q')
                 apt.assert_not_called()
                 self.assertEqual(self.select('', 'y'), INDY)
                 self.assertEqual(apt.call_count,2)

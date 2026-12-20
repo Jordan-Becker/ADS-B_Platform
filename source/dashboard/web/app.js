@@ -2,6 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const zone = AdsbStation.tz;
+  const waiting = document.documentElement.hasAttribute('data-waiting');
   const pages = { overview:'Receiver overview', trends:'Trends', cooling:'Cooling & receiver', replay:'Aircraft playback', spotting:'Aircraft spotting', shared:'Shared traffic', events:'Aircraft events', coverage:'Coverage', records:'Traffic records', system:'System & feeders', export:'Export data', links:'Links' };
   const data = {};
   const issues = new Set(), pending = new Set(), requestedAt = {};
@@ -521,7 +522,9 @@
       row.append(body);
       rows.push(row);
     }
-    if (!fresh) {
+    if (waiting) {
+      add('Pending', 'dim', 'Waiting for receiver', '');
+    } else if (!fresh) {
       add('Unknown', 'dim', 'Current checks unavailable', 'Waiting for a fresh reading from the dashboard collector.');
     } else {
       for (const item of alerts) {
@@ -539,6 +542,14 @@
 
   function flags(){
     stationChecks();
+    if(waiting){
+      $('feedbadge').className='feedbadge dim';
+      $('feedbadge').lastElementChild.textContent='Waiting for receiver';
+      $('last-update').hidden=true;
+      $('warning').hidden=!issues.size;
+      $('warning').textContent=issues.size?'Could not load dashboard data. Try Refresh.':'';
+      return;
+    }
     const ts=data.live?.ts, freshAge=number(ts)?now()-ts:Infinity,stale=freshAge>20||freshAge< -20;
     $('feedbadge').className='feedbadge '+(!number(ts)?'dim':stale||issues.has('live')?'warn':'good');
     $('feedbadge').lastElementChild.textContent=!number(ts)?'Awaiting data':stale||issues.has('live')?'Delayed':'Live';
@@ -637,6 +648,7 @@
   $('refresh').addEventListener('click',()=>refresh(true));
   window.addEventListener('hashchange',route);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
-  setInterval(()=>refresh(),2000);
+  if(waiting) document.querySelector('.mappanel h2').textContent='Local airspace';
+  else setInterval(()=>refresh(),2000);
   route();
 })();

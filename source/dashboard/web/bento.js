@@ -418,6 +418,8 @@
       node.replaceChildren(...updated.children);
     }
     revise(shared, 'Shared data & privacy',
+      document.documentElement.hasAttribute('data-waiting') ?
+      'Open a radio recording from another receiver. The file stays in your browser.' :
       'Open a recording, try the sample or use a feed on this computer. This view never requests data from another receiver. Sending reports is a separate, optional setting.',
       'Aircraft leave the list after 90 seconds without a report. Shared data stays out of local statistics, coverage, events, recordings and feeder uploads.',
       'Samples omit receiver IDs and station coordinates. Aircraft positions and traffic patterns can still suggest the reception area.');
