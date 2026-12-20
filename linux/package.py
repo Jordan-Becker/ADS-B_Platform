@@ -75,9 +75,13 @@ set "ADSB_TEST_DIR=%~dp0"
 set "WSLENV=ADSB_TEST_DIR/p:%WSLENV%"
 set "action="
 set "batch="
+set "prepare="
 set "target=%~2"
 if not defined target set "target=Ubuntu"
 if /i "%~1"=="list" goto list
+if /i "%~1"=="test" goto test
+call :validate
+if not "%errorlevel%"=="0" exit /b 2
 if /i "%~1"=="compare" goto compare
 if not "%~3"=="" goto usage
 if /i "%~1"=="deps" goto deps
@@ -92,7 +96,7 @@ goto wizard
 
 :run
 echo ADS-B Platform Beta 4 RC1 - %action% in "%target%"
-wsl.exe -d "%target%" --exec python3 -I -B -u -c "import sys,base64,hashlib; b=base64.b64decode(sys.stdin.buffer.read().split(b'@@BETA4@@')[-1]); hashlib.sha256(b).hexdigest()=='DIGEST' or sys.exit('Download incomplete.'); exec(compile(b,'beta4','exec'))" %action% %batch% < "%launcher%"
+wsl.exe -d %target% --exec python3 -I -B -u -c "import sys,base64,hashlib; b=base64.b64decode(sys.stdin.buffer.read().split(b'@@BETA4@@')[-1]); hashlib.sha256(b).hexdigest()=='DIGEST' or sys.exit('Download incomplete.'); exec(compile(b,'beta4','exec'))" %action% %batch% < "%launcher%"
 if not "%errorlevel%"=="0" (
   echo Run "%launcher%" list to check installed distributions. Linux needs Python 3.10 or newer.
   exit /b 1
@@ -100,14 +104,30 @@ if not "%errorlevel%"=="0" (
 exit /b 0
 
 :wizard
-wsl.exe -d "%target%" --exec python3 -I -B -c "import os,pathlib; p=str(pathlib.Path.home()/'.local/share/adsb-platform-beta4/current/linux/adsb-beta4'); os.execv(p,[p,'wizard'])"
+wsl.exe -d %target% --exec python3 -I -B -c "import os,pathlib; p=str(pathlib.Path.home()/'.local/share/adsb-platform-beta4/current/linux/adsb-beta4'); os.execv(p,[p,'wizard'])"
 exit /b %errorlevel%
 
+:validate
+rem WSL can read quotes in the distribution argument literally. Only pass simple names unquoted.
+set target 2>nul | "%SystemRoot%\System32\findstr.exe" /i /r /x "target=[a-z0-9][a-z0-9_.-]*" >nul
+if "%errorlevel%"=="0" exit /b 0
+echo Use a distribution name with letters, numbers, dots, underscores or hyphens.
+exit /b 2
+
+:test
+if not "%~2"=="" goto usage
+if not "%~3"=="" goto usage
+set "prepare=1"
+set "target=Ubuntu"
 :compare
 if not "%~4"=="" goto usage
 set "first=%target%"
 set "second=%~3"
 if not defined second set "second=Debian"
+set "target=%second%"
+call :validate
+if not "%errorlevel%"=="0" exit /b 2
+set "target=%first%"
 if /i "%first%"=="%second%" goto usage
 set "action=quick"
 set "batch=--batch"
@@ -115,6 +135,15 @@ echo Checking two WSL distributions. Each test runs for three minutes.
 call :precheck
 if not "%errorlevel%"=="0" exit /b 1
 set "target=%second%"
+if not defined prepare goto checksecond
+call :reachable
+if not "%errorlevel%"=="0" exit /b 1
+wsl.exe -d %target% --exec python3 -I -B -c "import sqlite3,zlib,zoneinfo; zoneinfo.ZoneInfo('UTC')" >nul 2>&1
+if "%errorlevel%"=="0" goto checksecond
+echo Debian needs test libraries. Checking the distribution before installing packages.
+call :installlibs
+if not "%errorlevel%"=="0" goto depfailed
+:checksecond
 call :precheck
 if not "%errorlevel%"=="0" exit /b 1
 set "target=%first%"
@@ -132,26 +161,50 @@ if not "%one%-%two%"=="PASS-PASS" exit /b 1
 echo PASS - both receiver tests finished. Review each JSON report for skipped service checks.
 exit /b 0
 
-:precheck
+:reachable
 echo Checking "%target%" ...
-wsl.exe -d "%target%" --exec python3 -I -B -c "import sys,os,sqlite3,zlib,zoneinfo; zoneinfo.ZoneInfo('UTC'); sys.version_info>=(3,10) and os.geteuid()!=0 or sys.exit('Use Python 3.10+ as a regular Linux user.'); os.path.isdir(os.getenv('ADSB_TEST_DIR','')) or sys.exit('Cannot open the report folder in WSL.')"
+wsl.exe -d %target% --exec id -u >nul
 if "%errorlevel%"=="0" exit /b 0
-echo Set up "%target%" as a regular user first. Run "%launcher%" list to see installed distributions.
+echo WSL could not start this distribution. Check the names below.
+wsl.exe --list --verbose
+exit /b 1
+
+:precheck
+call :reachable
+if not "%errorlevel%"=="0" exit /b 1
+call :pythoncheck
+if "%errorlevel%"=="0" exit /b 0
+echo Check the regular Linux account and Python installation in "%target%".
 echo If Debian or Ubuntu needs packages, run "%launcher%" deps "%target%"
 exit /b 1
 
+:pythoncheck
+wsl.exe -d %target% --exec python3 -I -B -c "import sys,os,sqlite3,zlib,zoneinfo; zoneinfo.ZoneInfo('UTC'); sys.version_info>=(3,10) and os.geteuid()!=0 or sys.exit('Use Python 3.10+ as a regular Linux user.'); os.path.isdir(os.getenv('ADSB_TEST_DIR','')) or sys.exit('Cannot open the report folder in WSL.')"
+exit /b %errorlevel%
+
 :deps
 if "%~2"=="" goto usage
-echo Install Python and test libraries in "%target%" with apt-get. No receiver drivers.
-wsl.exe -d "%target%" --exec sh -c ". /etc/os-release && case $ID in debian|ubuntu) exit 0;; *) exit 1;; esac"
+call :reachable
+if not "%errorlevel%"=="0" exit /b 1
+call :installlibs
+if not "%errorlevel%"=="0" goto depfailed
+exit /b 0
+
+:installlibs
+wsl.exe -d %target% --exec sh -c ". /etc/os-release && case $ID in debian|ubuntu) exit 0;; *) exit 1;; esac"
 if not "%errorlevel%"=="0" (
-  echo The deps command is for installed Debian and Ubuntu distributions only.
+  echo Package setup requires Debian or Ubuntu.
   exit /b 1
 )
-wsl.exe -d "%target%" -u root --exec apt-get update
+echo Installing Python and test libraries in "%target%" with apt-get. No receiver drivers.
+wsl.exe -d %target% -u root --exec apt-get update
 if not "%errorlevel%"=="0" exit /b 1
-wsl.exe -d "%target%" -u root --exec env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 tzdata zlib1g libzstd1
+wsl.exe -d %target% -u root --exec env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 tzdata zlib1g libzstd1
 exit /b %errorlevel%
+
+:depfailed
+echo Package setup failed. No tests started.
+exit /b 1
 
 :list
 wsl.exe --list --verbose
@@ -162,7 +215,8 @@ echo Install WSL 2 first.
 exit /b 1
 :usage
 echo Use quick, soak, demo, status, stop, doctor, wizard, install, remove or deps followed by a distribution name.
-echo Or use list, or compare with two installed distribution names. Default pair is Ubuntu and Debian.
+echo Use test to prepare Debian and compare Ubuntu with Debian.
+echo Use list, or compare with two installed distribution names. Default pair is Ubuntu and Debian.
 exit /b 2
 @@BETA4@@
 """

@@ -44,6 +44,14 @@ using System.IO;
 public static class WslStub {
     static string Route(string[] a) {
         if (String.Join(" ", a) == "--list --verbose") return "list";
+        // Check raw spelling, since Windows argument parsing would strip literal quotes.
+        if (a.Length < 2 || !Environment.CommandLine.Contains(" -d " + a[1] + " "))
+            return "invalid raw distribution argument";
+        string tail = String.Join(" ", a, 2, a.Length - 2);
+        if (tail == "--exec id -u") return "probe:" + a[1];
+        if (tail.StartsWith("--exec sh -c . /etc/os-release")) return "os:" + a[1];
+        if (tail == "-u root --exec apt-get update") return "update:" + a[1];
+        if (tail == "-u root --exec env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 tzdata zlib1g libzstd1") return "deps:" + a[1];
         if (a.Length < 8 || a[0] != "-d" || String.Join(" ", a, 2, 4) != "--exec python3 -I -B")
             return "unexpected command";
         string dir = Directory.GetCurrentDirectory() + @"\";
@@ -51,6 +59,7 @@ public static class WslStub {
             || Environment.GetEnvironmentVariable("WSLENV") != "ADSB_TEST_DIR/p:KEEP_ME")
             return "bad report environment";
         if (a.Length == 8 && a[6] == "-c") {
+            if (a[7].StartsWith("import sqlite3")) return "libs:" + a[1];
             if (a[7].Contains("sqlite3")) return "check:" + a[1];
             if (a[7].Contains("wizard")) return "wizard:" + a[1];
         }
@@ -69,7 +78,7 @@ public static class WslStub {
     public static int Main(string[] args) {
         string call = Route(args);
         File.AppendAllText("calls.txt", call + Environment.NewLine);
-        return call == Environment.GetEnvironmentVariable("FAIL_CALL") ? 7 : 0;
+        return Array.IndexOf((Environment.GetEnvironmentVariable("FAIL_CALL") ?? "").Split(','), call) >= 0 ? 7 : 0;
     }
 }
 '@
@@ -78,18 +87,33 @@ public static class WslStub {
     [IO.File]::WriteAllText("$work\stub.cs", $source)
     & $compiler /nologo /target:exe "/out:$work\wsl.exe" "$work\stub.cs"
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile WSL stub' }
-    $pair = 'check:Ubuntu,check:Debian,quick --batch:Ubuntu,quick --batch:Debian'
+    $pre = 'probe:Ubuntu,check:Ubuntu,probe:Debian'
+    $runs = 'quick --batch:Ubuntu,quick --batch:Debian'
+    $pair = "$pre,check:Debian,$runs"
+    $libs = "$pre,libs:Debian"
+    $install = 'os:Debian,update:Debian,deps:Debian'
     Test-Route '' 'demo:Ubuntu'
     Test-Route 'list' 'list'
     Test-Route 'quick Debian' 'quick:Debian'
     Test-Route 'wizard Ubuntu-24.04' 'install:Ubuntu-24.04,wizard:Ubuntu-24.04'
     Test-Route 'compare' $pair
-    Test-Route 'compare Ubuntu-24.04 "My Debian"' 'check:Ubuntu-24.04,check:My Debian,quick --batch:Ubuntu-24.04,quick --batch:My Debian'
-    Test-Route 'compare' 'check:Ubuntu' 1 'check:Ubuntu'
-    Test-Route 'compare' 'check:Ubuntu,check:Debian' 1 'check:Debian'
+    Test-Route 'compare "Ubuntu-24.04" Debian' 'probe:Ubuntu-24.04,check:Ubuntu-24.04,probe:Debian,check:Debian,quick --batch:Ubuntu-24.04,quick --batch:Debian'
+    Test-Route 'compare Ubuntu "My Debian"' '' 2
+    Test-Route 'quick "bad&name"' '' 2
+    Test-Route 'quick "-d"' '' 2
+    Test-Route 'compare' 'probe:Ubuntu,check:Ubuntu' 1 'check:Ubuntu'
+    Test-Route 'compare' "$pre,check:Debian" 1 'check:Debian'
     Test-Route 'compare' $pair 1 'quick --batch:Ubuntu'
     Test-Route 'compare' $pair 1 'quick --batch:Debian'
     Test-Route 'compare Debian debian' '' 2
+    Test-Route 'deps Debian' "probe:Debian,$install"
+    Test-Route 'test' "$pre,list" 1 'probe:Debian'
+    Test-Route 'test' "$libs,probe:Debian,check:Debian,$runs"
+    Test-Route 'test' "$libs,$install,probe:Debian,check:Debian,$runs" 0 'libs:Debian'
+    Test-Route 'test' "$libs,os:Debian" 1 'libs:Debian,os:Debian'
+    Test-Route 'test' "$libs,os:Debian,update:Debian" 1 'libs:Debian,update:Debian'
+    Test-Route 'test' "$libs,$install" 1 'libs:Debian,deps:Debian'
+    Test-Route 'test' "$libs,$install,probe:Debian,check:Debian" 1 'libs:Debian,check:Debian'
     Write-Host 'PASS - Windows CMD routing, stdin payload, report folder and failure handling.'
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force
