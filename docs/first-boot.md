@@ -6,7 +6,7 @@ This is a first hardware test. The image passed automated ARM64 checks with simu
 
 ## 1. Get the image
 
-Download [ADS-B-Platform-Pi3-test02.img.xz](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.2/ADS-B-Platform-Pi3-test02.img.xz) and [Raspberry Pi Imager](https://www.raspberrypi.com/software/). The file is about 521 MiB. Leave it compressed. The source archives on the release page are for developers.
+Download [ADS-B-Platform-Pi3-test02.img.xz](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.2/ADS-B-Platform-Pi3-test02.img.xz) and [Raspberry Pi Imager](https://www.raspberrypi.com/software/). The file is about 521 MiB. Leave it compressed. The source archives on the release page are for developers.
 
 <details>
 <summary>Check the download with SHA-256</summary>
@@ -19,7 +19,7 @@ certutil -hashfile "%USERPROFILE%\Downloads\ADS-B-Platform-Pi3-test02.img.xz" SH
 
 On Linux, run `sha256sum ADS-B-Platform-Pi3-test02.img.xz` from the download folder. On macOS, use `shasum -a 256 ADS-B-Platform-Pi3-test02.img.xz`.
 
-The result should match the [published checksum](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.2/ADS-B-Platform-Pi3-test02.img.xz.sha256).
+The result should match the [published checksum](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.2/ADS-B-Platform-Pi3-test02.img.xz.sha256).
 
 ```text
 b77dc86a8fc527a5597b8cd57da1b20b6f7e4057cb841d316aeaed68dd5bdf8a
@@ -38,7 +38,7 @@ If the value differs, stop and download the image again.
 
 ## 3. Get the one-time setup code
 
-**Windows option** — Reinsert the freshly written card in your PC before booting the Pi. Save [Prepare-Card.cmd](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.2/Prepare-Card.cmd) in Downloads and run this in Command Prompt.
+**Windows option** — Reinsert the freshly written card in your PC before booting the Pi. Save [Prepare-Card.cmd](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.2/Prepare-Card.cmd) in Downloads and run this in Command Prompt.
 
 ```bat
 "%USERPROFILE%\Downloads\Prepare-Card.cmd"
@@ -77,4 +77,4 @@ sudo /usr/local/sbin/adsb-check
 
 Look for **ADS-B Platform checks passed**. A pass checks the services and data feeds. Actual reception still needs an aircraft signal. After a normal restart, check that the dashboard returns and recorded flights are still available.
 
-[Get help](troubleshooting/README.md) · [Report your results](https://github.com/tashkb-pixel/ADS-B_Platform/issues/new?template=feedback.yml) · [Back to the project](../README.md)
+[Get help](troubleshooting/README.md) · [Report your results](https://github.com/Jordan-Becker/ADS-B_Platform/issues/new?template=feedback.yml) · [Back to the project](../README.md)

@@ -2,7 +2,7 @@
 
 The demo runs in a browser with two simulated aircraft and ten minutes of data. It needs Python 3.11 or newer. No receiver, account or extra Python packages are necessary.
 
-1. Download the [beta 2 source ZIP](https://github.com/tashkb-pixel/ADS-B_Platform/archive/refs/tags/v0.1.0-beta.2.zip) and extract it.
+1. Download the [beta 2 source ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/archive/refs/tags/v0.1.0-beta.2.zip) and extract it.
 2. Open a terminal in the folder containing `README.md` and `tools`.
 3. Run the command for your system and open the local address it prints. Leave the terminal open while you explore.
 

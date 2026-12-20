@@ -42,4 +42,4 @@ Switch to **Farthest aircraft** to see how range changed through the day. The sa
 
 [![Open metric menu showing receiver, signal, gain and Raspberry Pi readings over the farthest-aircraft chart](metrics.png)](metrics.png)
 
-[Back to ADS-B Platform](../../README.md) · [Try the demo](../demo.md) · [Give feedback](https://github.com/tashkb-pixel/ADS-B_Platform/issues/new?template=feedback.yml)
+[Back to ADS-B Platform](../../README.md) · [Try the demo](../demo.md) · [Give feedback](https://github.com/Jordan-Becker/ADS-B_Platform/issues/new?template=feedback.yml)

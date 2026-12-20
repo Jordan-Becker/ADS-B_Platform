@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-beta.4.1
+
+[Linux and WSL dashboard update](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.1). Adds 42 aircraft cards, a watchlist, recorded trails, altitude coverage, gain and feeder comparisons, local shared recordings, daily reports and reviewed speed and altitude records. Includes light and dark themes, an offline test and a [guide to bundled software](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.1/docs/component-licenses.md). The Pi image remains at Beta 2.
+
+## v0.1.0-beta.4
+
+[Linux and WSL 2 beta](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4). Added x86-64 and ARM64 packages with a local aircraft scope, station setup and a simulated receiver test.
+
 ## v0.1.0-beta.2
 
 First [experimental Raspberry Pi 3 B+ image](docs/first-boot.md). The image passed automated ARM64 checks and awaits its first physical hardware test.

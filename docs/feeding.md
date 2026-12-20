@@ -20,7 +20,7 @@ One antenna and one RTL-SDR can supply several aggregators while you use the das
 | TCP port | `30005` |
 | Combined address | `127.0.0.1:30005` |
 
-The [beta 2 decoder](https://github.com/tashkb-pixel/ADS-B_Platform/blob/v0.1.0-beta.2/image/receiver/readsb.service) listens locally. No port forwarding is needed. Keep station keys, location settings and private logs out of GitHub issues.
+The [beta 2 decoder](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.2/image/receiver/readsb.service) listens locally. No port forwarding is needed. Keep station keys, location settings and private logs out of GitHub issues.
 
 ## Check each feed
 
