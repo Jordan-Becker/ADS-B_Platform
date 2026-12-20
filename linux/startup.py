@@ -38,6 +38,23 @@ def available():
         return False
 
 
+def _linger_state():
+    return _run(['loginctl', 'show-user', str(os.getuid()), '--property=Linger', '--value'],
+                timeout=3)
+
+
+def boot_available():
+    """Only offer boot when loginctl can report this account's setting.
+
+    Never enable lingering during detection. The OS can still deny the change
+    after confirmation, so before_login also verifies the result.
+    """
+    try:
+        return _linger_state() in ('yes', 'no')
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def _unit(mode):
     if mode not in ('live', 'existing'):
         raise ValueError('Automatic startup requires live or existing receiver mode.')
@@ -185,12 +202,10 @@ def probe():
 
 def before_login():
     """Only after BOOT and APPLY. Linger affects every user service on the account."""
-    uid = str(os.getuid())
     try:
-        check = ['loginctl', 'show-user', uid, '--property=Linger', '--value']
-        if _run(check) != 'yes':
-            _run(['loginctl', '--no-ask-password', 'enable-linger', uid])
-            if _run(check) != 'yes':
+        if _linger_state() != 'yes':
+            _run(['loginctl', '--no-ask-password', 'enable-linger', str(os.getuid())])
+            if _linger_state() != 'yes':
                 raise RuntimeError('Could not confirm user lingering.')
     except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
         raise RuntimeError('Login startup is enabled. Your Linux session could not enable or verify '

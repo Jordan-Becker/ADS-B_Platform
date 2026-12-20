@@ -61,7 +61,7 @@ def save(p,value):
 def system():
     osinfo=decoder.os_release()
     # WSL can run a custom kernel. Never include the instance name in a report.
-    wsl='microsoft' in platform.release().lower() or bool(os.getenv('WSL_INTEROP') or os.getenv('WSL_DISTRO_NAME'))
+    wsl=decoder.is_wsl()
     return dict(version=VERSION,os=osinfo.get('ID','linux'),release=osinfo.get('VERSION_ID','unknown'),
                 wsl=wsl,architecture=platform.machine(),libc=' '.join(platform.libc_ver()).strip() or 'unknown',
                 python=platform.python_version(),systemd=Path('/run/systemd/system').is_dir(),

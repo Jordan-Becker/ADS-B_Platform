@@ -15,7 +15,7 @@ Extract the **whole ZIP**. Inside the extracted folder, open **Setup-Windows.cmd
 1. Double-click **Setup-Windows.cmd**. Choose your Ubuntu or Debian installation in WSL 2, or choose **N** for a separate Ubuntu 24.04 installation if offered.
 2. Pick **Connect a USB RTL-SDR**, **Use readsb** in the selected Linux installation, or **Open the dashboard without a receiver**.
 3. Follow the prompts. The wizard checks required packages and asks before making USB changes. Enter your antenna location. Check the suggested local time, or pick a [time zone by number](linux/README.md#station-time-zone). Approve a repair if Linux needs regional clock data.
-4. Choose **Start now in this window** when the receiver is ready. The wizard opens the local dashboard or prints its address. Keep the window open.
+4. At the receiver startup prompt, press Enter for **1 · Start now in this window** on WSL. Confirm the settings and keep the window open. The wizard opens the local dashboard or prints its address.
 
 For USB reception, plug in one supported RTL-SDR and a 1090 MHz antenna. The first setup needs internet and may ask for administrator approval and a Linux password. Windows USB attachment uses usbipd-win. Review the [USB sharing and network details](linux/README.md#windows-usb) before approving. Reopen setup after unplugging the stick or restarting WSL.
 
@@ -26,6 +26,8 @@ For USB reception, plug in one supported RTL-SDR and a 1090 MHz antenna. The fir
 ### Linux or Raspberry Pi
 
 On a 64-bit Ubuntu or Debian desktop, choose **Run in Terminal** for **Setup-Linux.sh**. For a headless installation, see [Linux setup](linux/README.md). A local readsb installation can keep feeding other services. See [six feeder guides](docs/feeding.md).
+
+At the receiver startup prompt, native Linux defaults to **4 · Start now and at Linux boot** when supported. This lets all services on your Linux account run before login and after logout. Review the [startup options](linux/README.md#running-the-receiver) and press **1** at the final confirmation to apply your choice. If boot startup is unavailable, Enter selects **1 · Start now in this window**.
 
 The [separate Pi 3 B+ test image](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50682743527/artifacts/17388129969) uses its own [first-boot setup](image/README.md). Use a spare card. This test artifact requires sign-in and expires in January 2027.
 

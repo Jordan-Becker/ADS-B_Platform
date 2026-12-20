@@ -2,6 +2,7 @@
 
 ## Beta 4.2 · Test builds
 
+- The receiver startup menu defaults to 4 (start at boot) on supported native Linux systems and 1 (run in this window) on WSL or when boot startup is unavailable. The wizard still asks for confirmation.
 - Open the dashboard without a radio. Browse all 12 tabs with an empty map and a Waiting for receiver indicator.
 - Choose one of six US time zones or Other for UTC, Arizona, Indianapolis and world cities.
 - New Linux USB setups offer full direct ADS-B sharing with UTC timestamps and signal bytes. Choose No to stay local. Existing opt-outs and older sample permissions do not enable uploads. Requires a v2 relay.

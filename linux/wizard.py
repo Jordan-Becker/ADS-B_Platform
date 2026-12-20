@@ -6,6 +6,7 @@ import re
 import time
 import tempfile
 
+import decoder
 import zone_menu
 
 
@@ -153,19 +154,28 @@ def _decoder(r, ask, say, rehearsal):
     return choices[_choice(ask, say, 'Choose a number or press Enter to skip the decoder for now.', choices)]
 
 
-def _startup(ask, say, service):
-    options = {'': 'NOW', '1': 'NOW', 'NOW': 'NOW', '2': 'LATER', 'LATER': 'LATER'}
-    say('1   Start now in this window (recommended). Close with Ctrl+C.')
+def _startup(ask, say, service, boot_available):
+    wsl = decoder.is_wsl()
+    default = '4' if service and boot_available and not wsl else '1'
+    options = {'1': 'NOW', 'NOW': 'NOW', '2': 'LATER', 'LATER': 'LATER'}
+    say('1   Start now in this window' + (' (recommended)' if default == '1' else ''))
     say('2   Save for later')
     if service:
-        options.update({'3': 'START', 'START': 'START', '4': 'BOOT', 'BOOT': 'BOOT'})
-        say('3   Start now and automatically at Linux login with a systemd user service')
-        say('4   Also start at Linux boot. This enables lingering for ALL services on this account.')
-        say('    They can run before login and after logout, even if you later remove this app.')
-        say('    On Windows, WSL must be running. Windows startup stays unchanged.')
+        options.update({'3': 'START', 'START': 'START'})
+        say('3   Start now and at Linux login')
+        if boot_available:
+            options.update({'4': 'BOOT', 'BOOT': 'BOOT'})
+            say('4   Start now and at Linux boot' + (' (recommended)' if default == '4' else ''))
+            say('    Option 4 allows ALL services on this account to run before login and')
+            say('    after logout. This setting stays on even if you remove the app.')
+        else:
+            say('Boot startup is unavailable. Linux could not check this account with loginctl.')
     else:
         say('Automatic startup is unavailable on this Linux session.')
-    return options[_choice(ask, say, 'How should the receiver start? [1]', options)]
+    if wsl:
+        say('WSL must stay running. Windows startup stays unchanged.')
+    options[''] = options[default]
+    return options[_choice(ask, say, f'How should the receiver start? [{default}]', options)]
 
 
 def share_choice(ask, say, default):
@@ -227,7 +237,10 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
         share = share_choice(ask, say, default)
     elif ready:
         share = False
-    startup = _startup(ask, say, service) if ready else 'LATER'
+    startup = 'LATER'
+    if ready:
+        boot_available = service and (rehearsal or r.startup.boot_available())
+        startup = _startup(ask, say, service, boot_available)
 
     say('4. Review your settings')
     say('Source     ' + ('USB RTL-SDR' if usb else 'Existing local readsb'))
@@ -243,7 +256,9 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
         say('Sharing    Off for local readsb')
     if ready:
         say('Startup    ' + {'NOW': 'Start now in this window', 'LATER': 'Save only',
-                             'START': 'Start now and on login', 'BOOT': 'Start now and enable account lingering at Linux boot'}[startup])
+                             'START': 'Start now and on login', 'BOOT': 'Start now and at Linux boot'}[startup])
+        if startup == 'BOOT':
+            say('           Enable lingering for all user services on this account.')
     if not ready:
         say('Dashboard  Waiting for receiver. No recording, sharing or simulated aircraft.')
     if not _choice(ask, say, 'Type 1 or APPLY to confirm, or press Enter to cancel.', ('1', 'APPLY', '')):
@@ -254,11 +269,11 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
 def _exercise(r):
     # Replay both branches including rejected latitude, time zone, and sharing default.
     station = dict(lat=40., lon=-105., elev_ft=5000., agl_ft=20., tz='UTC')
-    for mode, options in [('live', ['BUILD', '', 'START']), ('existing', ['BOOT']), ('existing', [''])]:
+    for mode, options in [('live', ['BUILD', '', 'START']), ('existing', ['BOOT']), ('existing', ['1'])]:
         answers = iter(['91', '40', '-105', '5000', '20', 'Invalid_Time_Zone', '', *options, 'APPLY'])
         plan = _plan(r, mode, lambda _: next(answers), lambda _: None, rehearsal=True)
         expected = Plan(mode, station, 'BUILD' if mode == 'live' else '', mode == 'live',
-                        mode == 'live' or 'BOOT' in options, 'BOOT' in options, options == [''])
+                        mode == 'live' or 'BOOT' in options, 'BOOT' in options, options == ['1'])
         if plan != expected or next(answers, None) is not None:
             raise RuntimeError('Station wizard practice check failed.')
     return True
@@ -365,6 +380,7 @@ def run(receiver_module, *, practice=False, port=None, source=None):
             r.startup.before_login()
         _service_dashboard(r, mode, previous)
     elif plan.foreground:
+        print('Keep this window open. Press Ctrl+C to stop the receiver.')
         with r.locked():
             r.launch(mode, port)
     elif plan.waiting:

@@ -76,7 +76,7 @@ def test_existing(folder, home):
         plan = base / 'feeder-plan.json'
         feeders(replies='1,2\nSAVE\n')
         assert json.loads(plan.read_text())['providers'] == ['flightaware', 'fr24']
-        # Launch from the setup wizard, using the default foreground choice.
+        # Choose foreground explicitly, including on a host that supports boot startup.
         proc = subprocess.Popen([*command, 'wizard', '--source', '2', '--port', '0'],
                                 env=env, stdin=subprocess.PIPE)
         proc.stdin.write(b'\n1\n1\n')

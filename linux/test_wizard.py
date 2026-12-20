@@ -46,6 +46,8 @@ class TestWizard(unittest.TestCase):
                                  read=lambda p: json.loads(p.read_text()),
                                  startup=Mock(), decoder=Mock(PACKAGES=('git', 'make')))
         self.r.decoder.probe.return_value = self.hw
+        self.r.startup.available.return_value = True
+        self.r.startup.boot_available.return_value = True
         self.url = 'http://127.0.0.1:8764/dashboard/'
         self.r.startup.configure.side_effect = self.start_service
 
@@ -156,7 +158,7 @@ class TestWizard(unittest.TestCase):
         self.r.decoder.build_decoder.assert_not_called()
         self.r.consent.assert_called_once_with(False)
 
-    def test_boot_requires_explicit_selection_and_apply(self):
+    def test_explicit_boot_requires_apply(self):
         self.hw['readsb_json'] = True
         self.assertFalse(self.setup_inputs('2', *self.coordinates, 'BOOT', ''))
         self.r.startup.before_login.assert_not_called()
@@ -164,6 +166,57 @@ class TestWizard(unittest.TestCase):
         self.r.startup.configure.assert_called_once_with(self.r, True, mode='existing')
         self.r.startup.before_login.assert_called_once_with()
         self.r.open_dashboard.assert_called_once_with(self.url)
+
+    def test_startup_menu_matches_enter_and_recommendation(self):
+        for wsl, service, boot, default in [
+                (False, True, True, '4'), (True, True, True, '1'),
+                (False, True, False, '1'), (False, False, False, '1'),
+                (True, False, False, '1')]:
+            with self.subTest(wsl=wsl, service=service, boot=boot), patch('decoder.is_wsl', return_value=wsl):
+                ask = Mock(return_value='')
+                menu = []
+                actual = wizard._startup(ask, menu.append, service, boot)
+                self.assertEqual(actual, 'BOOT' if default == '4' else 'NOW')
+                self.assertTrue(ask.call_args.args[0].endswith('[' + default + ']'))
+                self.assertEqual([s[0] for s in menu if '(recommended)' in s], [default])
+                self.assertEqual(any(s.startswith('4   ') for s in menu), boot)
+
+    @patch('decoder.is_wsl', return_value=False)
+    def test_native_usb_enter_offers_boot_before_apply(self, _):
+        answers = ('1', *self.coordinates, 'BUILD', '2', '')
+        self.assertFalse(self.setup_inputs(*answers, ''))
+        self.r.startup.configure.assert_not_called()
+        self.r.startup.before_login.assert_not_called()
+        self.r.decoder.build_decoder.assert_not_called()
+        self.assertTrue(self.setup_inputs(*answers, '1'))
+        self.r.startup.configure.assert_called_once_with(self.r, True, mode='live')
+        self.r.startup.before_login.assert_called_once_with()
+        self.r.consent.assert_called_once_with(False)
+        self.r.launch.assert_not_called()
+
+    @patch('decoder.is_wsl', return_value=False)
+    def test_existing_decoder_defaults_to_boot(self, _):
+        self.hw['readsb_json'] = True
+        self.assertTrue(self.setup_inputs('2', *self.coordinates, '', 'APPLY'))
+        self.r.startup.configure.assert_called_once_with(self.r, True, mode='existing')
+        self.r.startup.before_login.assert_called_once_with()
+        self.r.launch.assert_not_called()
+
+    @patch('decoder.is_wsl', return_value=True)
+    def test_wsl_enter_stays_foreground_even_with_systemd(self, _):
+        self.assertTrue(self.setup_inputs(*self.coordinates, 'BUILD', '2', '', '1', source='1'))
+        self.r.launch.assert_called_once_with('rtl', None)
+        self.r.startup.configure.assert_not_called()
+        self.r.startup.before_login.assert_not_called()
+
+    @patch('decoder.is_wsl', return_value=False)
+    def test_unavailable_boot_falls_back_to_foreground(self, _):
+        self.r.startup.boot_available.return_value = False
+        self.hw['readsb_json'] = True
+        self.assertTrue(self.setup_inputs('2', *self.coordinates, '', '1'))
+        self.r.launch.assert_called_once_with('existing', None)
+        self.r.startup.configure.assert_not_called()
+        self.r.startup.before_login.assert_not_called()
 
     def test_foreground_without_systemd_or_extra_command(self):
         self.r.startup.available.return_value = False
@@ -175,6 +228,7 @@ class TestWizard(unittest.TestCase):
         self.assertTrue(self.setup_inputs('1', *self.coordinates, '1', '', '', '1', port=4567))
         self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, True)
         self.r.launch.assert_called_once()
+        self.r.startup.boot_available.assert_not_called()
         self.r.wait_for_receiver.assert_not_called()
         self.r.consent.assert_called_once_with(True)
         self.r.startup.configure.assert_not_called()

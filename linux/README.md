@@ -8,7 +8,11 @@
 - **Linux** — Choose **Run in Terminal** for **Setup-Linux.sh**. On a headless system run `sh Setup-Linux.sh` from the extracted directory as a regular user. The wizard offers USB, local readsb, diagnostics, feeder planning and optional practice.
 - **Packaged downloads from Actions** — Double-click **ADS-B-Beta4-2.cmd** on Windows. On Linux use `python3 ADS-B-Beta4-2.py` from the extracted folder. Both open guided setup by default.
 
-Choose a local receiver, enter the antenna position, and confirm the proposed changes. Choose **1** at the decoder prompt for guided build dependencies on Ubuntu or Debian. This step needs internet and a Linux password. **1** at the startup prompt runs the receiver in this window. After confirmation, the browser should open automatically on a desktop. You can also use the printed local address. Stop with Ctrl+C. Reopen the same installer to reuse the station. With a running receiver, the installer can open its current dashboard without replacing the installation.
+Choose a local receiver and enter the antenna position. Choose **1** at the decoder prompt for guided build dependencies on Ubuntu or Debian. This step needs internet and a Linux password.
+
+At the [receiver startup prompt](#running-the-receiver), press **Enter** for the recommended option or type a different number. Native Linux defaults to **4** when boot startup is available. WSL defaults to **1**. Review the settings and press **1** to apply. Pressing Enter at this final confirmation cancels setup.
+
+The browser should open automatically on a desktop. You can also use the printed local address. Reopen the installer to reuse your station or open a running dashboard.
 
 **No receiver yet?** Choose **3** in the Windows source menu or **6** in the Linux menu. Enter your station settings. Press Enter to skip building the decoder, review the sharing preference and confirm with **1**. The dashboard opens with **Waiting for receiver**. You can explore all 12 tabs. This session has no aircraft, simulated data, recordings or uploads. It leaves previous flight history alone.
 
@@ -144,7 +148,22 @@ At 1,000 valid messages per second, expect about **2 GB/day** of uploads plus ne
 
 ### Running the receiver
 
-**Automatic startup** is optional. START installs and starts a systemd user service for the selected receiver. It starts when the Linux user manager starts, which normally happens at login. For an unattended Linux receiver, BOOT also enables [systemd user lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html). This account-wide setting allows all services for this user to run at Linux boot and after logout. It stays enabled when you remove the app. If no other services need it, use `loginctl disable-linger` to reverse it. Windows boot alone does not start WSL. The synthetic test never enables startup or lingering. The supervisor retries failed workers up to three times per five minutes. A failed service retries after 15 seconds. Try a foreground run before enabling startup. From a Linux shell use the following commands as needed.
+These choices appear once the receiver is ready. They are separate from the main menu.
+
+| Choice | When the receiver starts |
+| --- | --- |
+| **1 · Now** | Runs in this window. Keep it open and press Ctrl+C to stop. Default on WSL and wherever boot startup is unavailable. |
+| **2 · Later** | Saves the settings without starting a new session. |
+| **3 · Login** | Starts now and when your Linux user session starts. Requires a systemd user manager. |
+| **4 · Boot** | Starts now and at Linux boot, even before you log in. Default on native Linux when the systemd user manager is available and loginctl can read your account settings. |
+
+**Option 4 enables [lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html) for the entire Linux account.** All of its user services can run before login and after logout. The setting remains after removing this app. If no other service needs it, use `loginctl disable-linger` to reverse it.
+
+Look for **Boot startup enabled for this Linux user**. If Linux denies the change, startup at login remains enabled. You may need an administrator to enable lingering. For a reboot test, restart the board and check for fresh traffic before logging in, for example on the receiving end of a feed you enabled. A separate readsb service must also start at boot if you chose an existing receiver.
+
+WSL must be running for any of these modes. The wizard leaves Windows startup unchanged. Waiting and practice sessions never enable a service. The supervisor retries failed workers up to three times per five minutes. A failed service retries after 15 seconds.
+
+From a Linux shell use the following commands as needed.
 
 ```sh
 app="$HOME/.local/share/adsb-platform-beta4/current/linux/adsb-beta4"

@@ -111,16 +111,23 @@ def wsl_target():
     return [device.name, _value(device / 'idProduct'), bus, number, str(info.st_ino)]
 
 
+def is_wsl():
+    """Use the same WSL detection for setup, USB guidance and status reports."""
+    release = platform.release().lower()
+    return ('microsoft' in release or 'wsl' in release or
+            bool(os.getenv('WSL_INTEROP') or os.getenv('WSL_DISTRO_NAME') or
+                 os.getenv('ADSB_WIN_BROWSER')))
+
+
 def _usb_status(hw):
-    is_wsl = ('microsoft' in platform.release().lower() or
-              bool(os.getenv('WSL_INTEROP') or os.getenv('WSL_DISTRO_NAME')))
+    wsl = is_wsl()
     hw['usb_can_fix'] = hw['usb_ready'] = False
     if any(hw[k] for k in ('readsb_active', 'readsb_json', 'readsb_service',
                             'dump1090_active', 'dump1090_json')):
         return ('Another decoder or service was found. Leave it running. '
                 'Select existing mode if local readsb is producing aircraft.json.')
     if not hw['rtl_count']:
-        if is_wsl:
+        if wsl:
             return ('WSL 2 needs the Windows USB device attached through usbipd-win. '
                     'Reopen the Windows installer and choose the USB receiver.')
         if not hw['usb_visible']:
@@ -136,7 +143,7 @@ def _usb_status(hw):
             issues.append('The Linux account lacks read and write access or the USB node is missing.')
         if hw['rtl_dvb']:
             issues.append('The DVB television driver has claimed this receiver.')
-        if is_wsl:
+        if wsl:
             if not hw['rtl_bound'] and wsl_target() and os.access('/usr/bin/sudo', os.X_OK):
                 hw['usb_can_fix'] = hw['usb_temporary'] = True
                 issues.append('You can grant this account access until the stick disconnects.')

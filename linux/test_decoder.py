@@ -19,6 +19,17 @@ class TestDecoder(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
+    def test_wsl_kernel_and_environment_indicators(self):
+        with patch.dict(os.environ, {}, clear=True):
+            for release in ('6.6-microsoft-standard-WSL2', '5.10-Microsoft', '6.1-custom-wsl2'):
+                with patch('platform.release', return_value=release):
+                    self.assertTrue(decoder.is_wsl())
+            with patch('platform.release', return_value='6.12.1+rpt-rpi-v8'):
+                self.assertFalse(decoder.is_wsl())
+                for flag in ('WSL_INTEROP', 'WSL_DISTRO_NAME', 'ADSB_WIN_BROWSER'):
+                    with patch.dict(os.environ, {flag:'present'}):
+                        self.assertTrue(decoder.is_wsl())
+
     def test_probe(self):
         usb = self.root / 'usb'
         device = usb / '1-7'

@@ -33,6 +33,17 @@ class StartupTests(unittest.TestCase):
             return str(self.unit)
         return ''
 
+    def test_boot_availability_only_reads_the_account(self):
+        for state in ('no', 'yes', '', 'other'):
+            with patch('startup._run', return_value=state) as run:
+                self.assertEqual(startup.boot_available(), state in ('no', 'yes'))
+                self.assertEqual(run.call_count, 1)
+                self.assertEqual(run.call_args.args[0][:2], ['loginctl', 'show-user'])
+        for error in (FileNotFoundError(), PermissionError(), subprocess.TimeoutExpired('loginctl', 3),
+                      subprocess.CalledProcessError(1, 'loginctl')):
+            with patch('startup._run', side_effect=error):
+                self.assertFalse(startup.boot_available())
+
     def test_boot_preserves_existing_account_settings(self):
         with patch('startup._run', return_value='yes') as run, redirect_stdout(StringIO()):
             startup.before_login()
