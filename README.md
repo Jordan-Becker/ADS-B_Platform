@@ -2,7 +2,20 @@
 
 Track aircraft, replay a flight and inspect the 1090 MHz radio messages behind it. One receiver can [feed multiple ADS-B aggregators at the same time](docs/feeding.md) while you record flights locally.
 
-## Beta 4.1 for Linux and Windows
+## Install Beta 4.2 for Windows or Linux
+
+**[Download Beta 4.2 setup ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/archive/5e32b47bee86694666261a5e316aed38c8105100.zip)** · [Setup guide](https://github.com/Jordan-Becker/ADS-B_Platform/blob/5e32b47bee86694666261a5e316aed38c8105100/linux/README.md) · [Build checks](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50685794784)
+
+**Preview** · Physical RTL-SDR testing is still pending. For live aircraft, use one supported USB RTL-SDR and a 1090 MHz antenna or an existing local readsb receiver.
+
+1. Extract the whole ZIP and open the folder inside. On Windows, double-click **Setup-Windows.cmd** and choose a WSL 2 installation. On Linux, choose **Run in Terminal** for **Setup-Linux.sh**.
+2. Choose **USB RTL-SDR** or **local readsb**. Follow the prompts for Linux packages and device access. On Windows, review the [USB sharing settings](https://github.com/Jordan-Becker/ADS-B_Platform/blob/5e32b47bee86694666261a5e316aed38c8105100/linux/README.md#windows-usb) before approving usbipd-win.
+3. Enter your antenna details, choose **Start now in this window** and confirm the settings. For USB, look for **Direct ADS-B confirmed** under **Receiver checks**.
+
+**Waiting for a radio?** Choose **Prepare a USB station** on Windows. Setup can save the station and build the decoder for later. It won't generate aircraft.
+
+<details>
+<summary>Earlier Beta 4.1 downloads and optional simulated test</summary>
 
 [**Download Beta 4.1**](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.1) · [Setup and upgrades](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.1/linux/README.md) · [Dashboard source](https://github.com/Jordan-Becker/ADS-B_Platform/tree/v0.1.0-beta.4.1) · [Licenses](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.1/docs/component-licenses.md)
 
@@ -18,7 +31,9 @@ Run a three-minute test with 500 simulated aircraft. You can use a regular Linux
 
 Open the dashboard address printed in the terminal. After about a minute, look for the first recorded flights in Playback. Wait for **PASS** before stopping the test.
 
-### Explore the new dashboard
+</details>
+
+### Explore the dashboard
 
 - **Spotting** tracks a watchlist and 42 aircraft types. Try the collection with fictional test aircraft.
 - **Playback** shows the full recorded trail and highlights your selection in violet. **Shared** opens radio recordings from another receiver on your computer.
