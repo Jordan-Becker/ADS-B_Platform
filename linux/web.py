@@ -79,7 +79,7 @@ def handlers(files, diagnostics, stop, demo):
                     self.send_header('Content-Type','application/json')
                     self.send_header('Content-Length',str(len(body)))
                     if path.endswith('report.json'):
-                        name='ADS-B-Beta4-RC1-check.json' if files.get('test') else 'ADS-B-Beta4-check.json'
+                        name='ADS-B-Beta4-check.json'
                         self.send_header('Content-Disposition',f'attachment; filename="{name}"')
                     self.end_headers()
                     if self.command=='GET': self.wfile.write(body)

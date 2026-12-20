@@ -95,7 +95,7 @@ if /i not "%~1"=="wizard" exit /b 0
 goto wizard
 
 :run
-echo ADS-B Platform Beta 4 RC1 - %action% in "%target%"
+echo ADS-B Platform Beta 4 - %action% in "%target%"
 wsl.exe -d %target% --exec python3 -I -B -u -c "import sys,base64,hashlib; b=base64.b64decode(sys.stdin.buffer.read().split(b'@@BETA4@@')[-1]); hashlib.sha256(b).hexdigest()=='DIGEST' or sys.exit('Download incomplete.'); exec(compile(b,'beta4','exec'))" %action% %batch% < "%launcher%"
 if not "%errorlevel%"=="0" (
   echo Run "%launcher%" list to check installed distributions. Linux needs Python 3.10 or newer.
@@ -248,12 +248,12 @@ def package(folder, offline=None):
     stub = (ROOT / 'linux/install.py').read_bytes()
     py = stub.replace(b'PAYLOAD = None', b'PAYLOAD = ' + repr(base64.b64encode(archive)).encode())
     py = py.replace(b'DIGEST = None', b'DIGEST = ' + repr(hashlib.sha256(archive).hexdigest()).encode())
-    compile(py, 'ADS-B-Beta4-RC1.py', 'exec')
+    compile(py, 'ADS-B-Beta4.py', 'exec')
     launch = LAUNCH if offline else LAUNCH.replace('if "%~1"=="" set "action=soak"', 'if "%~1"=="" set "action=demo"')
     cmd = launch.replace('DIGEST', hashlib.sha256(py).hexdigest()).encode() + base64.encodebytes(py)
     sums = []
     for ext, data in [('py', py), ('cmd', cmd.replace(b'\n', b'\r\n'))]:
-        file = folder / ('ADS-B-Beta4-RC1.' + ext)
+        file = folder / ('ADS-B-Beta4.' + ext)
         file.write_bytes(data)
         sums.append(hashlib.sha256(data).hexdigest() + '  ' + file.name)
     (folder / 'SHA256SUMS').write_text('\n'.join(sums) + '\n')

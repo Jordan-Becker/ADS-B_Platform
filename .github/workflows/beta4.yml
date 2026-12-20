@@ -1,4 +1,4 @@
-name: Beta 4 RC1 · Linux and WSL
+name: Beta 4 · Linux and WSL
 
 on:
   push:
@@ -47,7 +47,7 @@ jobs:
           python3 -I -B linux/verify.py dist --native
 
   portable:
-    name: Offline RC1 / ${{ matrix.cpu }}
+    name: Offline Beta 4 / ${{ matrix.cpu }}
     strategy:
       fail-fast: false
       matrix:
@@ -83,7 +83,7 @@ jobs:
       - name: Upload tested candidate with decoder and corresponding source
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ADS-B-Beta4-RC1-${{ matrix.cpu }}
+          name: ADS-B-Beta4-${{ matrix.cpu }}
           path: dist/
           retention-days: 30
           if-no-files-found: error
@@ -106,31 +106,6 @@ jobs:
         run: python -I -B linux/package.py dist
       - name: Test routing with a local stand-in for wsl.exe
         run: ./linux/test_launcher.ps1 -Dist dist
-      - name: Get original RC1 payloads
-        if: github.event.before == 'f38ca74e058a4dbd0ff514bd6204d7a8b15622aa'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v0.1.0-beta.4-rc1 --repo "$env:GITHUB_REPOSITORY" --dir original -p ADS-B-Beta4-RC1.py -p ADS-B-Beta4-RC1-ARM64.zip
-      - name: Bind each new launcher to the verified Linux payload
-        if: github.event.before == 'f38ca74e058a4dbd0ff514bd6204d7a8b15622aa'
-        run: python -I -B linux/repack_wsl.py
-      - name: Repeat all CMD checks on both offline launchers
-        if: github.event.before == 'f38ca74e058a4dbd0ff514bd6204d7a8b15622aa'
-        run: |
-          foreach ($arch in @('', '-ARM64')) {
-            Copy-Item -LiteralPath "fixed/ADS-B-Beta4-RC1-WSL$arch.cmd" -Destination 'dist/ADS-B-Beta4-RC1.cmd' -Force
-            ./linux/test_launcher.ps1 -Dist dist -Offline
-          }
-      - name: Save verified RC1 launcher update
-        if: github.event.before == 'f38ca74e058a4dbd0ff514bd6204d7a8b15622aa'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: RC1-WSL-launchers
-          path: fixed/
-          retention-days: 14
-          if-no-files-found: error
-
   distributions:
     needs: portable
     permissions:
@@ -148,7 +123,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n ADS-B-Beta4-RC1-x86-64 -D dist
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n ADS-B-Beta4-x86-64 -D dist
           (cd dist && sha256sum -c SHA256SUMS)
       - name: Prepare a fresh system with only the runtime packages
         env:
@@ -170,88 +145,48 @@ jobs:
       - name: Run batch test as an unprivileged user with only loopback
         run: |
           docker run --rm --network=none --mount "type=bind,source=$PWD/dist,target=/dist,readonly" adsb-rc-check \
-            python3 -I -B -u /dist/ADS-B-Beta4-RC1.py quick --batch --duration 100
+            python3 -I -B -u /dist/ADS-B-Beta4.py quick --batch --duration 100
 
-  publish-rc1:
-    name: Publish the checked RC1 packages
+  publish-beta4:
+    name: Publish Beta 4 for Linux and WSL testing
     needs: [receiver, portable, windows, distributions]
     if: >-
       github.repository == 'tashkb-pixel/ADS-B_Platform' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/beta4-linux-test' &&
-      github.event.before == 'b17956ae0af836d7c17aecc2c63949a87ad51094'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: write
-    env:
-      TAG: v0.1.0-beta.4-rc1
-    steps:
-      - name: Download only verified outputs of this run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for arch in x86-64 ARM64; do
-            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n "ADS-B-Beta4-RC1-$arch" -D "$arch"
-            (cd "$arch" && sha256sum -c SHA256SUMS)
-          done
-          git init --quiet
-          git fetch --quiet --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git show "$GITHUB_SHA:docs/beta4-rc1.md" > notes.md
-          mkdir release
-          cp x86-64/ADS-B-Beta4-RC1.{cmd,py} release/
-          (cd ARM64 && zip -q -X ../release/ADS-B-Beta4-RC1-ARM64.zip ADS-B-Beta4-RC1.cmd ADS-B-Beta4-RC1.py SHA256SUMS)
-          cd release
-          unzip -tq ADS-B-Beta4-RC1-ARM64.zip
-          sha256sum ADS-B-Beta4-RC1.{cmd,py} ADS-B-Beta4-RC1-ARM64.zip > SHA256SUMS
-          sha256sum -c SHA256SUMS
-      - name: Create only the RC1 prerelease at the tested commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$TAG" release/ADS-B-Beta4-RC1.{cmd,py} release/ADS-B-Beta4-RC1-ARM64.zip release/SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "ADS-B Platform · Beta 4 RC1 for Linux and WSL 2" --notes-file notes.md
-
-  publish-wsl-fix:
-    name: Add checked Windows launchers to RC1
-    needs: windows
-    if: >-
-      github.repository == 'tashkb-pixel/ADS-B_Platform' &&
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/beta4-linux-test' &&
-      github.event.before == 'f38ca74e058a4dbd0ff514bd6204d7a8b15622aa'
+      github.event.before == '80d03f38dd980c930ddc2a3ea89aaafb55480248'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
       actions: read
       contents: write
     env:
-      TAG: v0.1.0-beta.4-rc1
+      TAG: v0.1.0-beta.4
     steps:
-      - name: Verify candidate, preserved release notes, and checksums
+      - name: Verify packages from this run and assemble release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n RC1-WSL-launchers -D fixed
-          (cd fixed && sha256sum -c SHA256SUMS-WSL)
-          echo '8534394535a73bb349913a03113e2745b49cde063ce53b7e872ccae88d3c38a7  fixed/ADS-B-Beta4-RC1-WSL.cmd' | sha256sum -c -
+          set -euo pipefail
+          for arch in x86-64 ARM64; do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n "ADS-B-Beta4-$arch" -D "$arch"
+            (cd "$arch" && sha256sum -c SHA256SUMS)
+          done
           git init --quiet
-          git fetch --quiet --depth=4 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git show "$GITHUB_SHA:docs/beta4-rc1.md" > notes.md
-          git show 571f9c4d317a1b3775807eb5b987fbee0bad0890:docs/beta4-rc1.md > old.md
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
-          python3 - <<'PY'
-          import json, pathlib
-          release = json.loads(pathlib.Path('release.json').read_text())
-          assert release['id']==489595086 and release['prerelease'] and not release['draft']
-          assert release['body'].strip()==pathlib.Path('old.md').read_text().strip()
-          assert {a['name'] for a in release['assets']}.isdisjoint(p.name for p in pathlib.Path('fixed').iterdir())
-          PY
-      - name: Add files and refresh instructions without replacing existing assets
+          git fetch --quiet --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/beta4.md" > notes.md
+          mkdir release
+          cp x86-64/ADS-B-Beta4.{cmd,py} release/
+          cp ARM64/ADS-B-Beta4.cmd release/ADS-B-Beta4-ARM64.cmd
+          (cd ARM64 && zip -q -X ../release/ADS-B-Beta4-ARM64.zip ADS-B-Beta4.cmd ADS-B-Beta4.py SHA256SUMS)
+          cd release
+          unzip -tq ADS-B-Beta4-ARM64.zip
+          sha256sum ADS-B-Beta4.{cmd,py} ADS-B-Beta4-ARM64.{cmd,zip} > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish only the tested Linux prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "$TAG" fixed/ADS-B-Beta4-RC1-WSL.cmd fixed/ADS-B-Beta4-RC1-WSL-ARM64.cmd fixed/SHA256SUMS-WSL --repo "$GITHUB_REPOSITORY"
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          gh release create "$TAG" release/ADS-B-Beta4.{cmd,py} release/ADS-B-Beta4-ARM64.{cmd,zip} release/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "ADS-B Platform · Beta 4 for Linux and WSL 2" --notes-file notes.md

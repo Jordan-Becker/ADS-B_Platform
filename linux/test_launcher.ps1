@@ -1,7 +1,7 @@
 # Exercise the generated CMD in Windows PowerShell without starting a Linux VM.
 param([Parameter(Mandatory = $true)][string]$Dist, [switch]$Offline)
 $ErrorActionPreference = 'Stop'
-$launcher = 'ADS-B-Beta4-RC1.cmd'
+$launcher = 'ADS-B-Beta4.cmd'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('ADS-B New User ' + [guid]::NewGuid())
 $log = Join-Path $work 'calls.txt'
 
@@ -67,7 +67,7 @@ public static class WslStub {
             return "unexpected bootstrap";
         using (var input = new MemoryStream()) {
             Console.OpenStandardInput().CopyTo(input);
-            byte[] expected = File.ReadAllBytes("ADS-B-Beta4-RC1.cmd");
+            byte[] expected = File.ReadAllBytes("ADS-B-Beta4.cmd");
             byte[] got = input.ToArray();
             if (got.Length != expected.Length) return "missing or truncated launcher on stdin";
             for (int i = 0; i < expected.Length; i++)

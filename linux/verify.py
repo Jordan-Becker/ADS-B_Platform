@@ -51,7 +51,7 @@ def get(url, path, status=200, method='GET', **headers):
         body = result.read()
         assert result.status == status, (method, path, result.status)
         if path == '/beta4/report.json':
-            name = 'ADS-B-Beta4-RC1-check.json' if 'test' in json.loads(body) else 'ADS-B-Beta4-check.json'
+            name = 'ADS-B-Beta4-check.json'
             assert name in result.getheader('Content-Disposition')
         return body
     finally:
@@ -59,8 +59,8 @@ def get(url, path, status=200, method='GET', **headers):
 
 
 def test_package(folder, base):
-    program = folder / 'ADS-B-Beta4-RC1.py'
-    windows = (folder / 'ADS-B-Beta4-RC1.cmd').read_bytes()
+    program = folder / 'ADS-B-Beta4.py'
+    windows = (folder / 'ADS-B-Beta4.cmd').read_bytes()
     command = windows.split(b' -c "')[1].split(b'"')[0].decode()
     assert b'\n' not in windows.replace(b'\r\n', b'')
     launcher = PY + ['-c', command]
@@ -94,7 +94,7 @@ def test_package(folder, base):
         except OSError:
             pass
         # Execute exactly the Python command and stdin stream embedded by the Windows launcher.
-        with (folder / 'ADS-B-Beta4-RC1.cmd').open('rb') as stream:
+        with (folder / 'ADS-B-Beta4.cmd').open('rb') as stream:
             process = subprocess.Popen(launcher + ['demo'], stdin=stream)
         try:
             url = session()
@@ -165,7 +165,7 @@ def test_package(folder, base):
 
 def test_native(folder, base):
     """Build pinned readsb for this CPU and decode simulated Beast traffic over loopback."""
-    subprocess.run([*PY, folder / 'ADS-B-Beta4-RC1.py', 'build-decoder'], check=True)
+    subprocess.run([*PY, folder / 'ADS-B-Beta4.py', 'build-decoder'], check=True)
     out, state = base / 'json', base / 'state'
     out.mkdir()
     state.mkdir()

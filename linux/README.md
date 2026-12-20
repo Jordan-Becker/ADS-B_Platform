@@ -1,19 +1,19 @@
-# Linux and WSL · Beta 4 RC1
+# Linux and WSL · Beta 4
 
 Use a regular account on 64-bit Linux with Python 3.10 or newer, SQLite, time zone data, zlib and Zstandard. Debian 12 or newer and Ubuntu 22.04 or newer are the primary x86-64 targets. Other glibc distributions are candidates for testing. The ARM64 offline decoder is built on Ubuntu 24.04. Older ARM systems may need a local decoder build. The included readsb test executable has no USB driver.
 
 ## Test on Windows
 
-Get the [RC1 build for your CPU](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.4-rc1). Save the command file in a writable Windows folder. The corrected Windows launcher uses the same Linux payload as RC1. Older Windows launchers may fail to find installed distributions when WSL treats quotes as part of the name. Use Command Prompt in that folder. Stop any previous Beta 4 session with **Stop test** on the dashboard. Keep the computer awake.
+Get the [Beta 4 build for your CPU](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.4). Save the command file in a writable Windows folder. On ARM64 Windows, use ADS-B-Beta4-ARM64.cmd wherever a command below names ADS-B-Beta4.cmd. Use Command Prompt in that folder. Stop any previous Beta 4 session with **Stop test** on the dashboard. Keep the computer awake.
 
 1. Run `wsl --list --verbose` to see installed distributions. Use WSL 2. List available downloads with `wsl --list --online`.
 2. To add Debian alongside Ubuntu, run `wsl --install -d Debian`. Finish setting up a regular Linux user, then enter `exit` to return to Command Prompt. If Debian is already installed, skip this step.
-3. With the corrected Windows launcher and distributions named Ubuntu and Debian, run `ADS-B-Beta4-RC1-WSL.cmd test`. It installs Python and supporting packages in Debian through APT only if the library check fails. To skip automatic setup or specify other installed names, use `compare Ubuntu Debian` or `compare Ubuntu-24.04 Debian` instead.
+3. With the Windows launcher and distributions named Ubuntu and Debian, run `ADS-B-Beta4.cmd test`. It installs Python and supporting packages in Debian through APT only if the library check fails. To skip automatic setup or specify other installed names, use `compare Ubuntu Debian` or `compare Ubuntu-24.04 Debian` instead.
 4. Look for **PASS** beside both distributions and review the two JSON files saved beside the launcher. Each includes the distribution, release, CPU, Python version, systemd details, test results and any skipped service check.
 
-The comparison checks both distributions before starting. It runs two three-minute trials in sequence and closes their dashboards automatically. Each Linux account has its own installation and local history. The launcher leaves the default distribution unchanged. If Python or runtime packages are missing on Debian or Ubuntu, `ADS-B-Beta4-RC1-WSL.cmd deps Debian` explicitly updates APT indexes and installs Python 3, tzdata, zlib and Zstandard as root in the named distribution. That step needs Internet access. Repeat the comparison afterward.
+The comparison checks both distributions before starting. It runs two three-minute trials in sequence and closes their dashboards automatically. Each Linux account has its own installation and local history. The launcher leaves the default distribution unchanged. If Python or runtime packages are missing on Debian or Ubuntu, `ADS-B-Beta4.cmd deps Debian` explicitly updates APT indexes and installs Python 3, tzdata, zlib and Zstandard as root in the named distribution. That step needs Internet access. Repeat the comparison afterward.
 
-For one interactive run, use `ADS-B-Beta4-RC1-WSL.cmd quick Debian`. Other installed distributions can be selected the same way. Use the name from `wsl --list --verbose`. The launcher accepts names starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. For a custom name with spaces, run the Python package from inside the distribution. Omitting the name selects Ubuntu. Without any arguments, the offline command runs a one-hour test in Ubuntu. WSL tests exercise Linux software. USB reception and actual startup on receiver hardware require separate checks.
+For one interactive run, use `ADS-B-Beta4.cmd quick Debian`. Other installed distributions can be selected the same way. Use the name from `wsl --list --verbose`. The launcher accepts names starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. For a custom name with spaces, run the Python package from inside the distribution. Omitting the name selects Ubuntu. Without any arguments, the offline command runs a one-hour test in Ubuntu. WSL tests exercise Linux software. USB reception and actual startup on receiver hardware require separate checks.
 
 [Microsoft WSL commands](https://learn.microsoft.com/windows/wsl/basic-commands)
 
@@ -22,7 +22,7 @@ For one interactive run, use `ADS-B-Beta4-RC1-WSL.cmd quick Debian`. Other insta
 Run this in the download or extracted folder as your normal account.
 
 ```sh
-python3 ADS-B-Beta4-RC1.py quick
+python3 ADS-B-Beta4.py quick
 ```
 
 Replace `quick` with `soak` for one hour. Add `--batch` to a timed Python command to close automatically. Exit code zero means the run passed. A stopped, failed or interrupted batch run returns a nonzero result. Without arguments, the Python installer starts the eight-aircraft demo.
@@ -48,11 +48,11 @@ The printed URL usually opens [the local dashboard](http://127.0.0.1:8764/dashbo
 * **Setup practice** checks both receiver configurations in memory, including invalid inputs. It makes no changes to a real station, never installs drivers and never shares data.
 * **Memory** is the summed resident memory of the supervisor and workers. Shared pages can appear more than once. The monitor samples about every five seconds and saves a minute-by-minute series. It flags sustained growth above 128 MiB over the warm baseline, data gaps, reported drops, storage errors, low throughput and unexpected worker exits. A passing run cannot rule out slower memory leaks.
 
-Use **Download test report** for a JSON summary of the machine type, versions, counts and test results. It excludes raw messages, coordinates, IPs and usernames. At completion or an early stop, the report is also saved as `~/.local/share/adsb-platform-beta4/last-test.json`. The Windows launcher writes a second copy beside itself, such as `ADS-B-Beta4-RC1-debian-13-check.json`, and numbers duplicates. A full run stops the simulated processes after flushing the archive. Leave the page open for review, then click **Stop test** to close the dashboard. An early stop cannot count as a pass.
+Use **Download test report** for a JSON summary of the machine type, versions, counts and test results. It excludes raw messages, coordinates, IPs and usernames. At completion or an early stop, the report is also saved as `~/.local/share/adsb-platform-beta4/last-test.json`. The Windows launcher writes a second copy beside itself, such as `ADS-B-Beta4-debian-13-check.json`, and numbers duplicates. A full run stops the simulated processes after flushing the archive. Leave the page open for review, then click **Stop test** to close the dashboard. An early stop cannot count as a pass.
 
 ## Real receiver setup
 
-Run `python3 ADS-B-Beta4-RC1.py wizard` on Linux or append `wizard` to the Windows launcher. Select one accessible RTL-SDR or a local readsb installation. Enter the antenna coordinates, elevations in feet and IANA time zone. Review each option before typing APPLY. The wizard retains the first live location to protect range history. Practice mode writes no station settings.
+Run `python3 ADS-B-Beta4.py wizard` on Linux or append `wizard` to the Windows launcher. Select one accessible RTL-SDR or a local readsb installation. Enter the antenna coordinates, elevations in feet and IANA time zone. Review each option before typing APPLY. The wizard retains the first live location to protect range history. Practice mode writes no station settings.
 
 For USB, BUILD downloads the pinned readsb source and compiles a separate USB-capable decoder under your account. APT also uses sudo to install the build dependencies. The program leaves USB permissions, kernel modules, existing decoders and system services alone. For existing readsb, the dashboard reads `/run/readsb/aircraft.json`. Raw recording needs a Beast stream on loopback port 30005. Existing [network feeders](https://github.com/tashkb-pixel/ADS-B_Platform/blob/main/docs/feeding.md) can continue using their decoder.
 
@@ -84,4 +84,4 @@ python3 -I -B linux/verify.py dist
 python3 -I -B linux/verify_stress.py dist
 ```
 
-The test package includes readsb as a separate executable with license notices, full corresponding source and a rebuild script under `current/linux/offline`. To customize the run, use `python3 dist/ADS-B-Beta4-RC1.py soak --duration 600 --count 250`. The arguments accept 90 to 86400 seconds and 8 to 500 aircraft. For longer runs the oldest recordings can roll off. The Linux integration tests execute the payload embedded in the Windows launcher. Windows CI exercises CMD routing with a stand-in for WSL. Real WSL and physical hardware require separate tests.
+The test package includes readsb as a separate executable with license notices, full corresponding source and a rebuild script under `current/linux/offline`. To customize the run, use `python3 dist/ADS-B-Beta4.py soak --duration 600 --count 250`. The arguments accept 90 to 86400 seconds and 8 to 500 aircraft. For longer runs the oldest recordings can roll off. The Linux integration tests execute the payload embedded in the Windows launcher. Windows CI exercises CMD routing with a stand-in for WSL. Real WSL and physical hardware require separate tests.

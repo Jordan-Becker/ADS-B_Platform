@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.0-beta.4 · Public Linux and WSL beta
+
+- Packages pair the tested receiver with the corrected Windows launcher for named WSL distributions.
+- The receiver, dashboard and downloaded reports identify this build as Beta 4.
+- [Downloads and field testing](docs/beta4.md) include x86-64 and ARM64. Use the separate Beta 2 image for a Pi 3 B+.
+
 ## v0.1.0-beta.4-rc1 · Linux and WSL
 
 - Choose a WSL distribution by name or compare two three-minute runs from one Windows command.

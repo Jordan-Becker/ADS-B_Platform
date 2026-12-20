@@ -15,7 +15,7 @@ from verify import PY, get, await_ready, halt
 
 
 def verify(folder, seconds, require_service):
-    launcher = folder / 'ADS-B-Beta4-RC1.cmd'
+    launcher = folder / 'ADS-B-Beta4.cmd'
     src = launcher.read_bytes()
     assert b'if "%~1"=="" set "action=soak"' in src
     command = src.split(b' -c "')[1].split(b'"')[0].decode()
@@ -27,7 +27,7 @@ def verify(folder, seconds, require_service):
     os.environ['ADSB_TEST_DIR'] = str(out)
     osinfo = platform.freedesktop_os_release()
     system = '-'.join(re.sub(r'[^a-zA-Z0-9.-]', '_', osinfo.get(k,'unknown'))[:32] for k in ('ID','VERSION_ID'))
-    original = out / f'ADS-B-Beta4-RC1-{system}-check.json'
+    original = out / f'ADS-B-Beta4-{system}-check.json'
     original.write_text('existing file')
     args = PY + ['-c', command, 'soak', '--duration', str(seconds)]
     with launcher.open('rb') as stream:
@@ -56,7 +56,7 @@ def verify(folder, seconds, require_service):
         assert json.loads(path.read_bytes()) == report
         assert original.read_text() == 'existing file'
         assert not any(x in raw for x in (b'127.0.0.1', b'TEST124', b'abc123', b'/home/', b'/tmp/', b'"lat"', b'"lon"'))
-        assert report['version'] == '0.1.0-beta.4-rc1'
+        assert report['version'] == '0.1.0-beta.4'
         t = report['test']
         assert t['wizard'] and t['restarts'] == 1 and t['recovery_s'] <= 18
         assert t['stage'] == 'complete' and t['elapsed_s'] >= seconds

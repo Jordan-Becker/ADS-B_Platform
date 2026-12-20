@@ -26,7 +26,7 @@ import startup
 import stress
 import wizard
 
-VERSION='0.1.0-beta.4-rc1'
+VERSION='0.1.0-beta.4'
 BASE=Path.home()/'.local/share/adsb-platform-beta4'
 RUNTIME=BASE/'runtime'
 SITE=BASE/'station.json'
@@ -167,7 +167,7 @@ def launch(mode, port, duration=3600, count=500, batch=False):
         if not binary.is_file():
             binary=BASE/'bin/readsb'
         if not binary.is_file():
-            raise ValueError('Use the offline RC1 package or build-decoder before a timed run.')
+            raise ValueError('Use the offline Beta 4 package or build-decoder before a timed run.')
         decoder.preflight(binary)
         if shutil.disk_usage(BASE).free < 768*MIB:
             raise ValueError('Allow at least 768 MiB of free disk space for the stress test.')
@@ -292,7 +292,7 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                 trial.update(snapshot(),files,children)
             url=f'http://127.0.0.1:{server.server_port}/dashboard/'
             save(RUNTIME,dict(url=url,mode=mode))
-            print('ADS-B Platform Beta 4 RC1 started. Mode = '+mode,flush=True)
+            print('ADS-B Platform Beta 4 started. Mode = '+mode,flush=True)
             print('Open '+url,flush=True)
             if timed:
                 print(f'{count} simulated aircraft through readsb. Duration {duration//60} min {duration%60} s.')

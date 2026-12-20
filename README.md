@@ -1,27 +1,44 @@
-# ADS-B Platform · Beta 4 RC1
+# ADS-B Platform · Beta 4 for Linux and WSL 2
 
-Watch nearby aircraft, replay a flight and inspect the 1090 MHz messages behind each track. You can test the Linux receiver on Windows with WSL 2, using simulated traffic and the real readsb decoder. No antenna or USB radio is required for the test.
+Try an ADS-B receiver on Linux or Windows with WSL 2. The three-minute test feeds 500 simulated aircraft through readsb. Watch the traffic, open Playback and check the recorded radio messages. You can try it without an antenna or USB radio. Test traffic stays on your computer and sharing is off.
 
-**Release candidate for Linux and WSL.** Testing is in progress. Physical USB reception and unattended startup after a real reboot still need verification. For the separate Raspberry Pi disk image, see [Raspberry Pi releases](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.2).
+[Public beta and downloads](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.4) · [Changes](CHANGELOG.md) · [Feeding multiple networks](https://github.com/tashkb-pixel/ADS-B_Platform/blob/main/docs/feeding.md) · [License](LICENSE)
 
-## Try it
+## Choose your download
 
-[Download Beta 4 RC1](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.4-rc1). On Windows, use the updated WSL command file for your CPU. For native Linux, use the Python file on Intel or AMD, or extract the ARM64 ZIP on ARM64.
-
-From the download or extracted folder, run one of these commands as a regular user. Stop any earlier Beta 4 session first.
-
-| Test | Command |
+| Computer | File |
 | --- | --- |
-| Windows Command Prompt, Ubuntu on WSL 2 | `ADS-B-Beta4-RC1-WSL.cmd quick Ubuntu` |
-| Windows Command Prompt, two installed distributions | `ADS-B-Beta4-RC1-WSL.cmd compare Ubuntu Debian` |
-| Native 64-bit Linux | `python3 ADS-B-Beta4-RC1.py quick` |
+| Windows with WSL 2, Intel or AMD | [ADS-B-Beta4.cmd](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4.cmd) |
+| Native Linux, Intel or AMD 64-bit | [ADS-B-Beta4.py](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4.py) |
+| Windows with WSL 2, ARM64 | [ADS-B-Beta4-ARM64.cmd](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4-ARM64.cmd) |
+| Linux, ARM64 | [ADS-B-Beta4-ARM64.zip](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4-ARM64.zip) · Extract before running |
 
-**Quick** takes three minutes. **Soak** takes one hour. Open the dashboard address printed in the terminal. Each test runs 500 simulated aircraft through the decoder and checks recording, playback, event detection and recovery after a planned collector restart. The receiver test stays local and sharing stays off.
+[Checksums](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/SHA256SUMS) · [Setup, live receivers and removal](https://github.com/tashkb-pixel/ADS-B_Platform/blob/v0.1.0-beta.4/linux/README.md) · [Separate Raspberry Pi 3 B+ image](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.2)
 
-**Compare** runs two quick tests in sequence and closes each test automatically. The launcher saves one JSON report per run beside the command file. A missing systemd user manager skips the service restart check. A failed or interrupted run cannot pass the comparison.
+## Run a quick test
 
-[WSL setup and Linux guide](linux/README.md) · [RC1 changes](CHANGELOG.md) · [Feeding multiple networks](https://github.com/tashkb-pixel/ADS-B_Platform/blob/main/docs/feeding.md) · [License](LICENSE)
+Stop any previous test. Use a regular Linux account with Python 3.10 or newer. Save the file to Downloads.
 
-## Feedback
+**Windows Command Prompt** with Ubuntu on WSL 2
 
-I’m actively working on this project. Some code and documentation were generated with AI assistance. Try the candidate and [open an issue](https://github.com/tashkb-pixel/ADS-B_Platform/issues) with your distribution, test mode and what happened. Review any report before sharing it. Keep station settings, credentials and private logs out of public issues.
+```cmd
+"%USERPROFILE%\Downloads\ADS-B-Beta4.cmd" quick Ubuntu
+```
+
+Use `Debian` in place of `Ubuntu` for Debian. Use the ARM64 filename on Windows on ARM. To check both installed distributions in sequence, replace `quick Ubuntu` with `compare Ubuntu Debian`.
+
+**Linux** from the download or extracted folder
+
+```sh
+python3 ADS-B-Beta4.py quick
+```
+
+Open the dashboard address printed in the terminal. Wait for **PASS**, save your report and choose **Stop test**. The collector restarts once on purpose. Use `soak` instead of `quick` for a one-hour run.
+
+## Where testing stands
+
+The release candidate passed 30-minute trials in Ubuntu 26.04 and Debian 13 on WSL 2 with 500 simulated aircraft and zero reported drops in both passing trials. Debian passed on retry after an earlier event-monitor warning. The cause of that warning remains open.
+
+**Hardware testing is still needed.** The bundled decoder supports simulated traffic. For live reception, the setup wizard can use an existing readsb installation or build a USB-capable decoder. USB reception and unattended startup after a real reboot still need testing on physical receivers.
+
+I’m actively developing this project. Some code and documentation were generated with AI assistance. [Tell me what worked or report a problem](https://github.com/tashkb-pixel/ADS-B_Platform/issues) with your distribution, CPU architecture, test mode and any error message. Remove private station details before posting.
