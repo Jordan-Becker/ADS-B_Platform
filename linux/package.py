@@ -98,6 +98,7 @@ source/system/services/adsb-platform.service
 
 LAUNCH = r"""@echo off
 setlocal EnableExtensions DisableDelayedExpansion
+if "%~1"=="" goto interactive
 where.exe wsl.exe >nul 2>nul || goto missing
 set "launcher=%~f0"
 set "ADSB_TEST_DIR=%~dp0"
@@ -114,7 +115,6 @@ if not "%errorlevel%"=="0" exit /b 2
 if /i "%~1"=="compare" goto compare
 if not "%~3"=="" goto usage
 if /i "%~1"=="deps" goto deps
-if "%~1"=="" set "action=soak"
 for %%G in (quick soak demo install stop status doctor remove) do if /i "%~1"=="%%G" set "action=%%G"
 if /i "%~1"=="wizard" set "action=install"
 if not defined action goto usage
@@ -247,6 +247,8 @@ echo Use quick, soak, demo, status, stop, doctor, wizard, install, remove or dep
 echo Use test to prepare Debian and compare Ubuntu with Debian.
 echo Use list, or compare with two installed distribution names. Default pair is Ubuntu and Debian.
 exit /b 2
+:interactive
+@@WINDOWS_SETUP@@
 @@BETA4@@
 """
 
@@ -271,6 +273,24 @@ def bundle(offline=None):
     return output.getvalue()
 
 
+def windows_setup():
+    # Use the same PowerShell functions for the public source ZIP and
+    # single-file package. The package reads its own data, never a sibling file.
+    base = (ROOT / 'Setup-Windows.cmd').read_text('ascii')
+    base = base.replace(r'%~dp0linux\install.py', '%~f0')
+    start = base.index('$src = ')
+    end = base.index('; & ([scriptblock]',start)
+    read = r"""$src = ([IO.File]::ReadAllText($env:ADSB_SETUP_FILE) -split '(?m)^@@PS@@\r?$',3)[1]"""
+    base = base[:start] + read + base[end:]
+    usb, setup = ((ROOT / 'linux' / name).read_text('ascii')
+                  for name in ('windows_usb.ps1','windows_setup.ps1'))
+    # Python runs with the user's own stdin so sudo and wizard prompts work.
+    entry = """    $entry = "import sys,os,base64,hashlib; p=os.getenv('ADSB_SETUP_FILE'); p and os.path.isfile(p) or sys.exit('Extract the installer onto a local Windows drive first.'); b=base64.b64decode(open(p,'rb').read().rsplit(b'@@BETA4@@',1)[-1]); hashlib.sha256(b).hexdigest()=='DIGEST' or sys.exit('Download incomplete.'); exec(compile(b,'beta4','exec'))" """
+    lines = [entry if line.startswith('    $entry = ') else line for line in setup.splitlines()]
+    assert lines.count(entry) == 1
+    return '\n'.join((base,'@@PS@@',usb,*lines,'@@PS@@'))
+
+
 def package(folder, offline=None):
     folder.mkdir(parents=True, exist_ok=True)
     archive = bundle(offline)
@@ -278,7 +298,7 @@ def package(folder, offline=None):
     py = stub.replace(b'PAYLOAD = None', b'PAYLOAD = ' + repr(base64.b64encode(archive)).encode())
     py = py.replace(b'DIGEST = None', b'DIGEST = ' + repr(hashlib.sha256(archive).hexdigest()).encode())
     compile(py, 'ADS-B-Beta4.py', 'exec')
-    launch = LAUNCH if offline else LAUNCH.replace('if "%~1"=="" set "action=soak"', 'if "%~1"=="" set "action=demo"')
+    launch = LAUNCH.replace('@@WINDOWS_SETUP@@', windows_setup())
     cmd = launch.replace('DIGEST', hashlib.sha256(py).hexdigest()).encode() + base64.encodebytes(py)
     sums = []
     for ext, data in [('py', py), ('cmd', cmd.replace(b'\n', b'\r\n'))]:

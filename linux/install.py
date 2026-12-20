@@ -58,7 +58,9 @@ def run(args):
         if args and args[0] in ('quick','soak','demo','live','existing'):
             receiver.check_runtime()
         base = receiver.BASE
-        action = args[0] if args else 'demo'
+        action = args[0] if args else 'wizard'
+        if action == 'wizard' and receiver.show_running():
+            return
         if action in ('status', 'stop', 'doctor', 'remove', 'sharing', 'autostart', '-h', '--help'):
             sys.argv = ['adsb-beta4', *args]
             receiver.main()

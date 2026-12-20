@@ -1,10 +1,30 @@
-# Linux and WSL · Beta 4.2 tests
+# Linux and WSL · Beta 4.2
+
+## Guided installation
+
+[Download the ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/archive/refs/heads/beta4-linux-test.zip) and extract it to a local drive. Keep the extracted files together. The installer stores the app, station settings and recordings in the selected Linux account. Starting setup does not start a simulator.
+
+- **Windows 11** — Double-click **Setup-Windows.cmd** from the extracted folder. Select a WSL 2 installation by number. If needed, accept the Ubuntu 24.04 installation, restart if Windows requests it and create a regular Linux username and password. Reopen the installer after a restart.
+- **Linux** — Choose **Run in Terminal** for **Setup-Linux.sh**. On a headless system run `sh Setup-Linux.sh` from the extracted directory as a regular user. The wizard offers USB, local readsb, diagnostics, feeder planning and optional practice.
+- **Packaged downloads from Actions** — Double-click **ADS-B-Beta4-2.cmd** on Windows. On Linux use `python3 ADS-B-Beta4-2.py` from the extracted folder. Both open guided setup by default.
+
+Choose a local receiver, enter the antenna position, and confirm the proposed changes. Choose **1** at the decoder prompt for guided build dependencies on Ubuntu or Debian. This step needs internet and a Linux password. **1** at the startup prompt runs the receiver in this window. After confirmation, the browser should open automatically on a desktop. You can also use the printed local address. Stop with Ctrl+C. Reopen the same installer to reuse the station. With a running receiver, the installer can open its current dashboard without replacing the installation.
+
+With no radio, choose **3** on the Windows source screen to prepare a USB station. The Linux source screen uses **1** for USB, then Enter to prepare if the device is absent. You may build the decoder now or skip it. Preparation starts no receiver, changes no sharing preference and generates no sample aircraft.
+
+### Windows USB
+
+Connect one RTL-SDR with USB ID 0bda:2832 or 0bda:2838. Choose **1** in Windows. Setup can install [usbipd-win](https://learn.microsoft.com/windows/wsl/connect-usb) 5 or later through Windows Package Manager. It asks before installing or binding a device. Installation adds a Windows service, driver and firewall rule for local subnets. Binding persists and can make the device available to other computers allowed by the firewall. Use a trusted network. The prompt shows how to revoke sharing. This is separate from optional aircraft data sharing.
+
+While attached, the stick is available to all WSL 2 distributions and unavailable to Windows apps. Choose the USB access fix if prompted. For one recognized, attached, unclaimed radio, Linux can grant your account temporary access with sudo. Detaching clears that temporary access. Reopen the installer to attach again after unplugging or restarting WSL. Automatic Linux startup does not reattach a Windows device.
+
+## Optional software tests
 
 Use a regular account on 64-bit Linux with Python 3.10 or newer, SQLite, time zone data, zlib and Zstandard. Debian 12 or newer and Ubuntu 22.04 or newer are the primary x86-64 targets. Other glibc distributions are candidates for testing. The ARM64 offline decoder is built on Ubuntu 24.04. Older ARM systems may need a local decoder build. The included readsb test executable has no USB driver.
 
 ## Test on Windows
 
-Sign in to GitHub. Open a successful [Linux and WSL test run](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50682962693), then extract the x86-64 or ARM64 artifact for your system. Open Command Prompt in the extracted folder. Stop any previous Beta 4 session with **Stop test** on the dashboard. Keep the computer awake.
+Sign in to GitHub. Open a successful [Linux and WSL test run](https://github.com/Jordan-Becker/ADS-B_Platform/actions/workflows/beta4.yml), then extract the x86-64 or ARM64 artifact for your system. Open Command Prompt in the extracted folder. Stop any previous Beta 4 session with **Stop test** on the dashboard. Keep the computer awake.
 
 **With both Ubuntu and Debian ready**, the following command runs both trials in sequence without using APT.
 
@@ -19,7 +39,7 @@ ADS-B-Beta4-2.cmd compare Ubuntu Debian
 
 The comparison checks both distributions before starting. It runs two three-minute trials in sequence and closes their dashboards automatically. Each Linux account has its own installation and local history. The launcher leaves the default distribution unchanged. If Python or runtime packages are missing on Debian or Ubuntu, `ADS-B-Beta4-2.cmd deps Debian` explicitly updates APT indexes and installs Python 3, tzdata, zlib and Zstandard as root in the named distribution. That step needs Internet access. Repeat the comparison afterward.
 
-For one interactive run, use `ADS-B-Beta4-2.cmd quick Debian`. Other installed distributions can be selected the same way. Use the name from `wsl --list --verbose`. The launcher accepts names starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. For a custom name with spaces, run the Python package from inside the distribution. Omitting the name selects Ubuntu. Without any arguments, the offline command runs a one-hour test in Ubuntu. WSL tests exercise Linux software. USB reception and actual startup on receiver hardware require separate checks.
+For one interactive run, use `ADS-B-Beta4-2.cmd quick Debian`. Other installed distributions can be selected the same way. Use the name from `wsl --list --verbose`. The launcher accepts names starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. For a custom name with spaces, run the Python package from inside the distribution. Omitting the name selects Ubuntu. With no arguments the launcher opens guided installation. Timed tests require an explicit command. WSL tests exercise Linux software. USB reception and actual startup on receiver hardware require separate checks.
 
 [Microsoft WSL commands](https://learn.microsoft.com/windows/wsl/basic-commands)
 
@@ -31,7 +51,7 @@ Run this in the download or extracted folder as your normal account.
 python3 ADS-B-Beta4-2.py quick
 ```
 
-Replace `quick` with `soak` for one hour. Add `--batch` to a timed Python command to close automatically. Exit code zero means the run passed. A stopped, failed or interrupted batch run returns a nonzero result. Without arguments, the Python installer starts the eight-aircraft demo.
+Replace `quick` with `soak` for one hour. Add `--batch` to a timed Python command to close automatically. Exit code zero means the run passed. A stopped, failed or interrupted batch run returns a nonzero result. Without arguments, the Python installer opens guided setup.
 
 | Action | What happens |
 | --- | --- |
@@ -71,7 +91,7 @@ Each receiver mode indexes its own local archive. The first run can take longer 
 
 ## Real receiver setup
 
-Run `python3 ADS-B-Beta4-2.py wizard` from the extracted folder or `ADS-B-Beta4-2.cmd wizard Ubuntu` in Windows Command Prompt. Return to the wizard for each task.
+Run `python3 ADS-B-Beta4-2.py wizard` from the extracted folder or `ADS-B-Beta4-2.cmd wizard Ubuntu` in Windows Command Prompt. USB checks and feeder planning return to the main menu.
 
 | Choice | What it does |
 | --- | --- |
@@ -83,7 +103,7 @@ Run `python3 ADS-B-Beta4-2.py wizard` from the extracted folder or `ADS-B-Beta4-
 
 **USB access.** Run option 4 first. Supported IDs are `0bda:2832` and `0bda:2838`. The wizard will not take over an existing decoder. On native Debian or Ubuntu with sudo and udev, type `USB` only after checking the proposed change. A rule assigns the matching stick on that port to your Linux account and releases the DVB television driver on reconnect. Reconnect in the same port and repeat the check. To undo, stop the receiver and run `~/.local/share/adsb-platform-beta4/current/linux/adsb-beta4 usb off`, confirm with `REMOVE`, then reconnect. Do this before uninstalling or moving ports. WSL requires separate [Windows USB attachment](https://learn.microsoft.com/windows/wsl/connect-usb) and Linux permissions. Use native Linux for an unattended hardware test.
 
-**Station setup.** Enter the antenna coordinates, elevations in feet and IANA time zone. Review each option before typing APPLY. The wizard retains the first live location to protect range history. Practice mode writes no station settings.
+**Station setup.** Enter the antenna coordinates, elevations in feet and IANA time zone. Review each option and choose 1 to confirm. The wizard retains the first live location to protect range history. Practice mode writes no station settings.
 
 For USB, BUILD downloads the pinned readsb source and compiles a separate USB-capable decoder under your account. APT also uses sudo to install the build dependencies. Building the decoder leaves USB settings and existing services unchanged. Only the separately confirmed USB fix writes a udev rule. For existing readsb, the dashboard reads `/run/readsb/aircraft.json`. Raw recording needs a Beast stream on loopback port 30005. Existing [network feeders](../docs/feeding.md) can continue using their decoder.
 

@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 import math
 import os
+import re
+import time
 
 
 @dataclass(frozen=True)
@@ -9,9 +11,10 @@ class Plan:
     mode: str
     station: dict
     build: str
-    share: bool
+    share: bool | None
     start: bool
     boot: bool = False
+    foreground: bool = False
 
 
 def _ask(prompt):
@@ -23,7 +26,7 @@ def _ask(prompt):
 
 def _choice(ask, say, prompt, choices):
     while True:
-        value = ask(prompt)
+        value = ask(prompt).upper()
         if value in choices:
             return value
         say('Choose one of the listed options or enter Q to cancel.')
@@ -64,88 +67,134 @@ def _saved(r):
     return settings
 
 
-def _plan(r, mode, ask, say, *, rehearsal=False):
+def _repair(r):
+    with r.locked():
+        r.usb_setup.run('status')
+        if r.decoder.probe().get('usb_can_fix'):
+            r.usb_setup.run('on')
+
+
+def _probe(r, usb, ask, say):
+    """Return readiness or None to pick a different source. Never substitute demo data."""
+    if not usb:
+        say('Use the local /run/readsb/aircraft.json file. Raw recording also needs Beast on 127.0.0.1 port 30005.')
+    while True:
+        hw = r.decoder.probe()
+        repair = False
+        if usb:
+            if any(hw[k] for k in ('readsb_json', 'readsb_active', 'readsb_service',
+                                   'dump1090_active', 'dump1090_json')):
+                say('Another decoder was detected. Leave it running. Choose 2 for local readsb.')
+                return None
+            say(f"USB check found {hw['rtl_count']} RTL-SDR device(s), {hw['rtl_accessible']} accessible.")
+            if hw['rtl_count'] == hw['rtl_accessible'] == 1 and not hw.get('rtl_bound'):
+                return True
+            if not hw['rtl_count']:
+                say('Connect one RTL-SDR. On Windows, attach it to WSL through the Windows setup menu.')
+            else:
+                say(hw.get('usb_advice') or 'Connect one accessible RTL-SDR.')
+            repair = hw.get('usb_can_fix')
+        elif hw['readsb_json']:
+            return True
+        else:
+            say('No local data file yet. Check that readsb is running on this Linux system.')
+        say('You can save settings now and connect the receiver later.')
+        options = {'R', 'M', ''}
+        if repair:
+            say('4   Review a USB access or driver fix')
+            options.add('4')
+        answer = _choice(ask, say, 'R to check again, M for the menu, Enter to prepare for later.', options)
+        if answer == 'M':
+            return None
+        if not answer:
+            return False
+        if answer == '4':
+            _repair(r)
+
+
+def _decoder(r, ask, say, rehearsal):
+    say('The USB decoder needs an internet connection to download and build readsb from GitHub.')
+    choices = {'2': 'BUILD', 'BUILD': 'BUILD', '': ''}
+    if rehearsal or r.decoder.apt_supported():
+        say('1   Install required packages and build the decoder (recommended for Ubuntu and Debian)')
+        say('    Uses sudo for apt-get update and package installation. You may need your Linux password.')
+        if not rehearsal:
+            say('    Packages include ' + ', '.join(r.decoder.PACKAGES) + '.')
+        choices.update({'1': 'APT', 'APT': 'APT'})
+    else:
+        say('This Linux system needs the compiler and development libraries installed separately.')
+    say('2   Build only (if the required packages are already installed)')
+    return choices[_choice(ask, say, 'Choose a number or press Enter to skip the decoder for now.', choices)]
+
+
+def _startup(ask, say, service):
+    options = {'': 'NOW', '1': 'NOW', 'NOW': 'NOW', '2': 'LATER', 'LATER': 'LATER'}
+    say('1   Start now in this window (recommended). Close with Ctrl+C.')
+    say('2   Save for later')
+    if service:
+        options.update({'3': 'START', 'START': 'START', '4': 'BOOT', 'BOOT': 'BOOT'})
+        say('3   Start now and automatically at Linux login with a systemd user service')
+        say('4   Also start at Linux boot. This enables lingering for ALL services on this account.')
+        say('    They can run before login and after logout, even if you later remove this app.')
+        say('    On Windows, WSL must be running. Windows startup stays unchanged.')
+    else:
+        say('Automatic startup is unavailable on this Linux session.')
+    return options[_choice(ask, say, 'How should the receiver start? [1]', options)]
+
+
+def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
+    usb = mode == 'live'
+    say('1. Prepare a USB station for later' if prepare else '1. Check the receiver')
     # Practice never touches a real profile, USB device, service or network.
     if rehearsal:
-        hw = dict(rtl_count=1, rtl_accessible=1, readsb_json=True)
-        service, binary, saved = True, False, None
+        ready, service, binary, saved = True, True, False, None
         say('Practice only. Sample hardware. Nothing will be installed, saved or sent.')
     else:
-        hw = r.decoder.probe()
-        service = r.startup.available()
+        saved = _saved(r)
+        ready = False if prepare else _probe(r, usb, ask, say)
+        if ready is None:
+            return 'menu'
+        service = ready and r.startup.available()
         exe = r.BASE / 'bin/readsb'
         binary = exe.is_file() and not exe.is_symlink() and os.access(exe, os.X_OK)
-        saved = _saved(r)
-        if not service:
-            say('The systemd user manager is unavailable. You can run the receiver in the terminal.')
         if r.UNIT.exists():
             say('An existing Beta 4 startup service stays in place unless you choose to update it.')
-    usb = mode == 'live'
-    if usb:
-        if not rehearsal and any(hw[k] for k in ('readsb_json', 'readsb_active', 'readsb_service',
-                                                  'dump1090_active', 'dump1090_json')):
-            raise ValueError('Another decoder was detected. Leave it running. For local readsb, choose 2.')
-        say(f"USB check found {hw['rtl_count']} RTL-SDR device(s), {hw['rtl_accessible']} accessible.")
-        ready = hw['rtl_count'] == hw['rtl_accessible'] == 1 and not hw.get('rtl_bound')
-        if hw.get('usb_advice') and not ready:
-            say(hw['usb_advice'])
-            if hw.get('usb_can_fix'):
-                say('Select 4 in the main menu to review a USB fix and reconnect the stick.')
-        if not ready:
-            say('You can prepare settings now. Live reception requires one accessible RTL-SDR.')
-    else:
-        ready = hw['readsb_json']
-        say('The dashboard reads /run/readsb/aircraft.json. Raw recording requires Beast on 127.0.0.1 port 30005.')
-        if not ready:
-            say('The local readsb file is missing. You can save settings now and start readsb separately.')
-
     if saved:
         say('2. Reusing your saved station to preserve range history.')
     station = saved or _station(r.build, ask, say)
-    say('3. Choose what to install.')
+    say('3. Receiver options')
     build = ''
-    share = False
     if usb:
         if binary:
-            say('Using the previously installed private decoder.')
+            say('Using the previously installed USB decoder.')
         else:
-            say('BUILD downloads pinned readsb source from GitHub and compiles it under your account.')
-            if rehearsal or r.decoder.apt_supported():
-                say('APT also runs sudo apt-get update and installs the required system build packages.')
-                if not rehearsal:
-                    say('Packages include ' + ', '.join(r.decoder.PACKAGES) + '.')
-                build = _choice(ask, say, 'Type BUILD or APT, or press Enter to skip building.', ('', 'BUILD', 'APT'))
-            else:
-                say('Install the compiler and readsb development libraries with your package manager first.')
-                build = _choice(ask, say, 'Type BUILD or press Enter to skip building.', ('', 'BUILD'))
+            build = _decoder(r, ask, say, rehearsal)
             ready = ready and bool(build)
-        say('Optional sharing sends up to two direct frames per aircraft and UTC reception times')
+    share = False if ready else None
+    if usb and ready:
+        say('Optional sharing sends up to two direct radio messages per aircraft and UTC reception times')
         say('every 15 seconds to the maintainer at adsbplatform.duckdns.org during live USB reception.')
         say('The relay sees your IP. Aircraft positions may suggest your coverage area.')
         say('Antenna coordinates and receiver IDs are excluded.')
         share = _choice(ask, say, 'Type SHARE to opt in or press Enter to keep data local.', ('', 'SHARE')) == 'SHARE'
-    start = boot = False
-    if ready and service:
-        say('START starts reception now and installs a systemd user service for login and failure recovery.')
-        say('BOOT also enables systemd lingering. All user services on this account can then run')
-        say('at Linux boot before login and after logout. This setting remains if you remove the program.')
-        say('Under WSL the Linux distribution must start first. Windows startup is unchanged.')
-        startup = _choice(ask, say, 'Type START, BOOT, or press Enter to leave startup unchanged.',
-                          ('', 'START', 'BOOT'))
-        start, boot = bool(startup), startup == 'BOOT'
+    startup = _startup(ask, say, service) if ready else 'LATER'
 
-    say('4. Review the proposed settings.')
+    say('4. Review your settings')
     say('Source     ' + ('USB RTL-SDR' if usb else 'Existing local readsb'))
     say(f"Position   {station['lat']}, {station['lon']}   Time zone   {station['tz']}")
     say(f"Elevation  {station['elev_ft']} ft above sea level   Height   {station['agl_ft']} ft above ground")
-    say('Build      ' + {'': 'Skip', 'BUILD': 'Compile readsb', 'APT': 'Install packages with sudo and compile readsb'}[build])
-    say('Sharing    ' + ('Enable for live USB reception' if share else 'Turn live sharing off'))
-    say('Startup    ' + ('Start now and enable account lingering at Linux boot' if boot else 'Start now and on login' if start else 'Unchanged'))
+    if usb:
+        same = 'Use installed decoder' if binary else 'Skip for now'
+        say('Decoder    ' + {'': same, 'BUILD': 'Compile readsb', 'APT': 'Install packages with sudo and compile readsb'}[build])
+    say('Sharing    ' + {True: 'Enable for live USB reception', False: 'Turn live sharing off',
+                        None: 'No change'}[share])
+    say('Startup    ' + {'NOW': 'Start now in this window', 'LATER': 'Save only',
+                         'START': 'Start now and on login', 'BOOT': 'Start now and enable account lingering at Linux boot'}[startup])
     if not ready:
-        say('This receiver still needs the missing hardware, decoder or local data before it can run.')
-    if ask('Type APPLY to confirm or press Enter to cancel.') != 'APPLY':
+        say('Reception cannot start until the live source and decoder are ready.')
+    if not _choice(ask, say, 'Type 1 or APPLY to confirm, or press Enter to cancel.', ('1', 'APPLY', '')):
         return None
-    return Plan(mode, station, build, share, start, boot)
+    return Plan(mode, station, build, share, startup in ('START', 'BOOT'), startup == 'BOOT', startup == 'NOW')
 
 
 def _exercise(r):
@@ -154,48 +203,79 @@ def _exercise(r):
     for mode, options in [('live', ['BUILD', '', 'START']), ('existing', ['BOOT']), ('existing', [''])]:
         answers = iter(['91', '40', '-105', '5000', '20', 'Invalid_Time_Zone', '', *options, 'APPLY'])
         plan = _plan(r, mode, lambda _: next(answers), lambda _: None, rehearsal=True)
-        expected = Plan(mode, station, 'BUILD' if mode == 'live' else '', False, mode == 'live' or 'BOOT' in options, 'BOOT' in options)
+        expected = Plan(mode, station, 'BUILD' if mode == 'live' else '', False,
+                        mode == 'live' or 'BOOT' in options, 'BOOT' in options, options == [''])
         if plan != expected or next(answers, None) is not None:
             raise RuntimeError('Station wizard practice check failed.')
     return True
 
 
-def run(receiver_module, *, practice=False):
-    """Run before entering the supervisor lock. Only confirmed live setup can make changes."""
+def _menu():
+    print()
+    print('1   Connect a USB RTL-SDR and antenna')
+    print('2   Use an existing local readsb receiver')
+    print('3   Practice only with sample hardware (no reception)')
+    print('4   Check USB access or repair a driver conflict')
+    print('5   Choose feeder networks and get setup instructions')
+    return _choice(_ask, print, 'Your choice [Enter exits]', ('1', '2', '3', '4', '5', ''))
+
+
+def _service_dashboard(r, mode, previous):
+    # A successful systemctl call confirms process launch, not dashboard or radio readiness.
+    print('Waiting for the receiver dashboard...', flush=True)
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        try:
+            if r.RUNTIME.stat().st_ino != previous:
+                current = r.read(r.RUNTIME)
+                url = current.get('url')
+                if (current.get('mode') == mode and isinstance(url, str)
+                        and re.fullmatch(r'http://127\.0\.0\.1:[0-9]{1,5}/dashboard/', url)):
+                    print('Open ' + url)
+                    r.open_dashboard(url)
+                    return
+        except FileNotFoundError:
+            pass
+        time.sleep(.25)
+    print('The service is enabled but the dashboard is not ready. Check the receiver connection.')
+
+
+def run(receiver_module, *, practice=False, port=None, source=None):
+    """Run outside the supervisor lock. Confirm changes before applying them."""
     r = receiver_module
     if practice:
         return _exercise(r)
+    if source not in (None, '1', '2', 'prepare'):
+        raise ValueError('Choose a USB receiver or local readsb.')
+    used_tools = False
     try:
         print('ADS-B Platform   |   Linux receiver setup')
-        print('Enter Q to cancel. The station location is kept on this computer.')
-        print('1. Pick a source.')
-        print('1   Connect a USB RTL-SDR')
-        print('2   Use a local readsb installation')
-        print('3   Practice USB setup with sample hardware and no changes')
-        print('4   Check USB access or repair a driver conflict')
-        print('5   Choose feeder networks and get setup instructions')
-        source = _choice(_ask, print, 'Your choice [Enter cancels]', ('1', '2', '3', '4', '5', ''))
-        if source == '4':
-            with r.locked():
-                r.usb_setup.run('status')
-                if r.decoder.probe().get('usb_can_fix'):
-                    return r.usb_setup.run('on')
-                return True
-        if source == '5':
-            with r.locked():
-                r.feeders.run(r.BASE)
-            return True
-        if not source:
-            raise EOFError
-        plan = _plan(r, 'existing' if source == '2' else 'live', _ask, print, rehearsal=source == '3')
-        if plan is None:
-            raise EOFError
+        print('Enter Q to exit. The station location stays on this computer.')
+        while True:
+            source = source or _menu()
+            if source == '4':
+                _repair(r)
+                used_tools = True
+            elif source == '5':
+                with r.locked():
+                    r.feeders.run(r.BASE)
+                used_tools = True
+            elif not source:
+                raise EOFError
+            else:
+                plan = _plan(r, 'existing' if source == '2' else 'live', _ask, print,
+                             rehearsal=source == '3', prepare=source == 'prepare')
+                if plan is None:
+                    raise EOFError
+                if plan != 'menu':
+                    break
+            source = None
         if source == '3':
             print('Practice complete. Nothing was installed, saved or sent.')
             return True
     except (EOFError, KeyboardInterrupt):
-        print('Setup cancelled. No changes made.')
-        return False
+        print('Setup closed. No new station settings applied.')
+        return used_tools
 
     with r.locked():
         saved = _saved(r)
@@ -205,17 +285,28 @@ def run(receiver_module, *, practice=False):
             r.decoder.build_decoder(r.BASE, plan.build == 'APT')
         if saved is None:
             r.save(r.SITE, plan.station)
-        r.consent(plan.share)
+        if plan.share is not None:
+            r.consent(plan.share)
     print('Station settings saved.')
-    print('Optional feeder guide: reopen the wizard and choose 5 before starting the receiver.')
+    mode = 'rtl' if plan.mode == 'live' else 'existing'
+    if plan.start or plan.foreground:
+        if mode == 'rtl':
+            print('On the dashboard, look for Direct ADS-B confirmed under Receiver checks.')
+        else:
+            print('Check the dashboard for fresh local readsb data.')
     if plan.start:
         # The new service needs the same exclusive lock as foreground reception.
+        previous = r.RUNTIME.stat().st_ino if r.RUNTIME.exists() else None
         r.startup.configure(r, True, mode=plan.mode)
         if plan.boot:
             r.startup.before_login()
+        _service_dashboard(r, mode, previous)
+    elif plan.foreground:
+        with r.locked():
+            r.launch(mode, port)
+    elif source == 'prepare':
+        print('Preparation complete. Reception has not started.')
+        print('Connect your RTL-SDR and antenna, reopen this installer and choose the USB receiver.')
     else:
-        if plan.mode == 'live' and not os.access(r.BASE / 'bin/readsb', os.X_OK):
-            print('Run the wizard again to build readsb before starting live reception.')
-        print('Once ready, use this command in a Linux terminal.')
-        print('~/.local/share/adsb-platform-beta4/current/linux/adsb-beta4 ' + plan.mode)
+        print('Reception was not started. Reopen setup when ready and select the same source.')
     return True

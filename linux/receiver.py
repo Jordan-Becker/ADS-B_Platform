@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import signal
 import socket
@@ -193,6 +194,58 @@ def expect(p, predicate, what, seconds=18):
         time.sleep(.15)
     raise RuntimeError(what+' did not become ready.')
 
+def open_dashboard(url):
+    # Never trust arbitrary URLs from a session file. Print the address even
+    # when a desktop or WSL interoperability is unavailable.
+    match = re.fullmatch(r'http://127\.0\.0\.1:([0-9]{1,5})/dashboard/', str(url))
+    if not match or not 1024 <= int(match[1]) <= 65535:
+        return False
+    opener = None
+    if os.getenv('WSL_INTEROP') or os.getenv('WSL_DISTRO_NAME'):
+        browser = os.getenv('ADSB_WIN_BROWSER', '/mnt/c/Windows/explorer.exe')
+        if re.fullmatch(r'/mnt/[a-z]/Windows/explorer\.exe',browser,re.I) and os.path.isfile(browser):
+            opener = browser
+    if not opener and (os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY')):
+        opener = shutil.which('xdg-open')
+    if not opener:
+        return False
+    try:
+        # Don't inherit the console or block the server while a browser loads.
+        proc = subprocess.Popen([opener, url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
+        threading.Thread(target=proc.wait,daemon=True).start()
+        return True
+    except OSError:
+        return False
+
+
+def show_running():
+    import http.client
+    session = read(RUNTIME)
+    url = session.get('url')
+    match = re.fullmatch(r'http://127\.0\.0\.1:([0-9]{1,5})/dashboard/',str(url))
+    if not match or not 1024 <= int(match[1]) <= 65535:
+        return False
+    conn = http.client.HTTPConnection('127.0.0.1', int(match[1]), timeout=3)
+    try:
+        conn.request('GET','/beta4/status.json')
+        response = conn.getresponse()
+        info = json.loads(response.read(131072))
+        if response.status != 200 or not isinstance(info,dict) or info.get('mode') != session.get('mode'):
+            return False
+        if info.get('mode') in ('stress','demo'):
+            raise RuntimeError('A simulation is running. Choose Stop test on its dashboard before setup. ' + url)
+        if info.get('mode') not in ('existing','rtl'):
+            return False
+        print('Receiver already running. No installation changes made. Open ' + url)
+        open_dashboard(url)
+        return True
+    except (OSError, http.client.HTTPException, ValueError):
+        return False
+    finally:
+        conn.close()
+
+
 def launch(mode, port, duration=3600, count=500, batch=False):
     check_runtime()
     timed=mode=='stress'
@@ -232,7 +285,7 @@ def launch(mode, port, duration=3600, count=500, batch=False):
         if not (BASE/'bin/readsb').is_file():
             raise ValueError('Build the native decoder first with build-decoder.')
     if mode=='existing' and not (EXISTING_SOURCE/'aircraft.json').is_file():
-        raise ValueError('No local /run/readsb/aircraft.json. Use demo or set up live mode.')
+        raise ValueError('No local /run/readsb/aircraft.json. Check your local decoder or choose USB setup.')
     started=time.time()
     system_info=system()
     stop=threading.Event()
@@ -358,6 +411,8 @@ def launch(mode, port, duration=3600, count=500, batch=False):
             save(RUNTIME,dict(url=url,mode=mode))
             print('ADS-B Platform Beta 4.2 started. Mode = '+mode,flush=True)
             print('Open '+url,flush=True)
+            if not demo and sys.stdin.isatty():
+                open_dashboard(url)
             if timed:
                 print(f'{count} simulated aircraft through readsb. Duration {duration//60} min {duration%60} s.')
                 print('Sharing off. This test stops its own collector once to check automatic recovery.')
@@ -443,15 +498,18 @@ def launch(mode, port, duration=3600, count=500, batch=False):
 def main():
     home()
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',nargs='?',default='demo',choices=['demo','live','existing','setup','status',
+    p.add_argument('action',nargs='?',default='wizard',choices=['demo','live','existing','setup','status',
         'stop','doctor','usb','feeders','quick','soak','wizard','build-decoder','sharing','autostart','remove','install'])
     p.add_argument('setting',nargs='?',choices=['on','off','status'])
     p.add_argument('--batch',action='store_true',help='Exit after the timed run and return its result')
     p.add_argument('--duration',type=int)
     p.add_argument('--count',type=int,default=500)
     p.add_argument('--port',type=int)
+    p.add_argument('--source',choices=('1','2','prepare'),help='Wizard entry for USB, local readsb or preparation')
     p.add_argument('--install-deps',action='store_true')
     args=p.parse_args()
+    if args.source and args.action != 'wizard':
+        p.error('--source requires the setup wizard.')
     if args.batch and args.action not in ('quick','soak'):
         p.error('--batch requires quick or soak.')
     if args.port is not None and not (1024<=args.port<=65535 or args.port==0):
@@ -472,7 +530,8 @@ def main():
                 feeders.run(BASE,args.setting)
         return
     if args.action=='wizard':
-        wizard.run(sys.modules[__name__])
+        if not show_running():
+            wizard.run(sys.modules[__name__],port=args.port,source=args.source)
         return
     if args.action in ('quick','soak'):
         seconds=args.duration if args.duration is not None else (180 if args.action=='quick' else 3600)

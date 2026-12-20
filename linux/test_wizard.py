@@ -42,33 +42,41 @@ class TestWizard(unittest.TestCase):
                        readsb_active=False, dump1090_json=False, dump1090_active=False)
         self.r = SimpleNamespace(BASE=base, SITE=base / 'station.json', UNIT=base / 'unit',
                                  locked=lock, save=save, consent=Mock(), build=build,
+                                 launch=Mock(), RUNTIME=base/'runtime', open_dashboard=Mock(),
                                  read=lambda p: json.loads(p.read_text()),
                                  startup=Mock(), decoder=Mock(PACKAGES=('git', 'make')))
         self.r.decoder.probe.return_value = self.hw
+        self.url = 'http://127.0.0.1:8764/dashboard/'
+        self.r.startup.configure.side_effect = self.start_service
 
-    def setup_inputs(self, *answers):
+    def start_service(self, r, enabled, mode):
+        self.assertFalse(self.locked)
+        self.assertTrue(enabled)
+        r.RUNTIME.write_text(json.dumps(dict(url=self.url, mode='rtl' if mode == 'live' else mode)))
+
+    def setup_inputs(self, *answers, **options):
         with patch('builtins.input', side_effect=answers), redirect_stdout(io.StringIO()):
-            return wizard.run(self.r)
+            return wizard.run(self.r, **options)
 
     def test_usb_menu_is_scoped_to_repairable_devices(self):
         self.r.usb_setup = Mock()
-        self.assertTrue(self.setup_inputs('4'))
+        self.assertTrue(self.setup_inputs('4', ''))
         self.r.usb_setup.run.assert_called_once_with('status')
         self.hw.update(usb_can_fix=True)
         self.r.usb_setup.run.reset_mock()
-        self.setup_inputs('4')
+        self.setup_inputs('4', '')
         self.assertEqual([c.args[0] for c in self.r.usb_setup.run.call_args_list], ['status', 'on'])
         self.assertFalse(self.r.SITE.exists())
         self.r.consent.assert_not_called()
 
     def test_bound_radio_cannot_select_autostart(self):
         self.hw.update(rtl_bound=1, usb_advice='Check the driver.')
-        self.assertTrue(self.setup_inputs('1', *self.coordinates, 'BUILD', '', 'APPLY'))
+        self.assertTrue(self.setup_inputs('1', '', *self.coordinates, 'BUILD', 'APPLY'))
         self.r.startup.configure.assert_not_called()
 
     def test_feeder_menu_leaves_station_unchanged(self):
         self.r.feeders = Mock()
-        self.assertTrue(self.setup_inputs('5'))
+        self.assertTrue(self.setup_inputs('5', ''))
         self.r.feeders.run.assert_called_once_with(self.r.BASE)
         self.assertFalse(self.r.SITE.exists())
         self.r.consent.assert_not_called()
@@ -95,11 +103,11 @@ class TestWizard(unittest.TestCase):
 
     def test_no_hardware_save_only_validation(self):
         self.hw['rtl_count'] = self.hw['rtl_accessible'] = 0
-        self.assertTrue(self.setup_inputs('1', 'nan', '-91', '40', '-181', '-105', 'inf',
-                                          '5000', '-1', '20', 'Bogus_Zone', '', '', '', 'APPLY'))
+        self.assertTrue(self.setup_inputs('1', '', 'nan', '-91', '40', '-181', '-105', 'inf',
+                                          '5000', '-1', '20', 'Bogus_Zone', '', '', 'APPLY'))
         self.assertEqual(self.r.read(self.r.SITE), self.station)
         self.r.decoder.build_decoder.assert_not_called()
-        self.r.consent.assert_called_once_with(False)
+        self.r.consent.assert_not_called()
         self.r.startup.configure.assert_not_called()
 
     def test_build_and_start_requires_final_confirmation(self):
@@ -108,6 +116,7 @@ class TestWizard(unittest.TestCase):
             self.assertTrue(enabled)
             self.assertEqual(mode, 'live')
             self.assertEqual(r.read(r.SITE), self.station)
+            self.start_service(r, enabled, mode)
 
         self.r.startup.configure.side_effect = enable
         self.assertTrue(self.setup_inputs('1', *self.coordinates, 'BUILD', 'SHARE', 'START', 'APPLY'))
@@ -126,16 +135,14 @@ class TestWizard(unittest.TestCase):
 
     def test_manual_dependencies_when_apt_is_unavailable(self):
         self.r.decoder.apt_supported.return_value = False
-        self.assertTrue(self.setup_inputs('1', *self.coordinates, 'APT', 'BUILD', '', '', 'APPLY'))
+        self.assertTrue(self.setup_inputs('1', *self.coordinates, 'APT', 'BUILD', '', '2', 'APPLY'))
         self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, False)
         self.r.startup.configure.assert_not_called()
 
     def test_existing_decoder_preserves_station_and_uses_no_usb(self):
         self.hw['readsb_json'] = True
         self.r.SITE.write_text(json.dumps(self.station))
-        with self.assertRaisesRegex(ValueError, 'Another decoder'):
-            self.setup_inputs('1')
-        self.assertTrue(self.setup_inputs('2', 'START', 'APPLY'))
+        self.assertTrue(self.setup_inputs('1', '2', 'START', 'APPLY'))
         self.r.decoder.build_decoder.assert_not_called()
         self.r.consent.assert_called_once_with(False)
         self.r.startup.configure.assert_called_once_with(self.r, True, mode='existing')
@@ -143,7 +150,7 @@ class TestWizard(unittest.TestCase):
     def test_existing_decoder_without_user_manager(self):
         self.hw['readsb_json'] = True
         self.r.startup.available.return_value = False
-        self.assertTrue(self.setup_inputs('2', *self.coordinates, 'APPLY'))
+        self.assertTrue(self.setup_inputs('2', *self.coordinates, '', 'APPLY'))
         self.r.startup.configure.assert_not_called()
         self.r.decoder.build_decoder.assert_not_called()
         self.r.consent.assert_called_once_with(False)
@@ -155,6 +162,105 @@ class TestWizard(unittest.TestCase):
         self.assertTrue(self.setup_inputs('2', *self.coordinates, 'BOOT', 'APPLY'))
         self.r.startup.configure.assert_called_once_with(self.r, True, mode='existing')
         self.r.startup.before_login.assert_called_once_with()
+        self.r.open_dashboard.assert_called_once_with(self.url)
+
+    def test_foreground_without_systemd_or_extra_command(self):
+        self.r.startup.available.return_value = False
+        def foreground(mode, port):
+            self.assertTrue(self.locked)
+            self.assertEqual((mode, port), ('rtl', 4567))
+            self.assertEqual(self.r.read(self.r.SITE), self.station)
+        self.r.launch.side_effect = foreground
+        self.assertTrue(self.setup_inputs('1', *self.coordinates, '1', '', '', '1', port=4567))
+        self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, True)
+        self.r.launch.assert_called_once()
+        self.r.consent.assert_called_once_with(False)
+        self.r.startup.configure.assert_not_called()
+
+    def test_windows_source_live_retry_and_reuse(self):
+        self.r.SITE.write_text(json.dumps(self.station))
+        exe = self.r.BASE / 'bin/readsb'
+        exe.parent.mkdir()
+        exe.touch(mode=0o700)
+        missing = dict(self.hw, rtl_count=0, rtl_accessible=0)
+        self.r.decoder.probe.side_effect = [missing, self.hw]
+        self.assertTrue(self.setup_inputs('r', '', '1', '1', source='1'))
+        self.r.decoder.build_decoder.assert_not_called()
+        self.r.launch.assert_called_once_with('rtl', None)
+        self.r.startup.configure.assert_not_called()
+
+    def test_missing_usb_never_starts(self):
+        self.hw['rtl_count'] = self.hw['rtl_accessible'] = 0
+        self.assertTrue(self.setup_inputs('', *self.coordinates, '1', '1', source='1'))
+        self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, True)
+        self.r.consent.assert_not_called()
+        self.r.launch.assert_not_called()
+        self.r.startup.configure.assert_not_called()
+
+    def test_prepare_ignores_ready_radio_and_preserves_sharing(self):
+        enabled = self.r.BASE / 'share-enabled'
+        enabled.touch()
+        self.assertTrue(self.setup_inputs(*self.coordinates, '1', '1', source='prepare'))
+        self.assertTrue(enabled.exists())
+        self.assertEqual(self.r.read(self.r.SITE), self.station)
+        self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, True)
+        self.r.decoder.probe.assert_not_called()
+        self.r.consent.assert_not_called()
+        self.r.launch.assert_not_called()
+        self.r.startup.available.assert_not_called()
+        self.r.startup.configure.assert_not_called()
+
+    def test_prepare_with_existing_decoder_cannot_enable_sharing_or_start(self):
+        self.r.SITE.write_text(json.dumps(self.station))
+        exe = self.r.BASE / 'bin/readsb'
+        exe.parent.mkdir()
+        exe.touch(mode=0o700)
+        self.assertTrue(self.setup_inputs('SHARE', 'START', 'APPLY', source='prepare'))
+        self.r.decoder.build_decoder.assert_not_called()
+        self.r.decoder.probe.assert_not_called()
+        self.r.consent.assert_not_called()
+        self.r.launch.assert_not_called()
+        self.r.startup.configure.assert_not_called()
+
+    def test_missing_local_readsb_can_retry_or_prepare(self):
+        self.assertTrue(self.setup_inputs('', *self.coordinates, '1', source='2'))
+        self.r.launch.assert_not_called()
+        self.r.startup.configure.assert_not_called()
+        self.r.decoder.probe.side_effect = [self.hw, dict(self.hw, readsb_json=True)]
+        self.assertTrue(self.setup_inputs('r', '1', '1', source='2'))
+        self.r.launch.assert_called_once_with('existing', None)
+        self.r.decoder.build_decoder.assert_not_called()
+
+    def test_no_decoder_no_launch(self):
+        self.assertTrue(self.setup_inputs('1', *self.coordinates, '', '1'))
+        self.r.launch.assert_not_called()
+        self.r.decoder.build_decoder.assert_not_called()
+        self.r.startup.configure.assert_not_called()
+
+    def test_cancel_default_never_simulates(self):
+        self.assertFalse(self.setup_inputs(''))
+        self.assertFalse(self.setup_inputs('1', *self.coordinates, '1', '', '', ''))
+        self.assertFalse(self.r.SITE.exists())
+        self.r.decoder.build_decoder.assert_not_called()
+        self.r.launch.assert_not_called()
+        self.r.consent.assert_not_called()
+
+    def test_wizard_fix_and_retry(self):
+        blocked = dict(self.hw, rtl_accessible=0, usb_can_fix=True)
+        self.r.usb_setup = Mock()
+        self.r.decoder.probe.side_effect = [blocked, blocked, self.hw]
+        self.assertTrue(self.setup_inputs('1', '4', *self.coordinates, '2', '', '1', '1'))
+        self.assertEqual([c.args[0] for c in self.r.usb_setup.run.call_args_list], ['status', 'on'])
+        self.r.launch.assert_called_once_with('rtl', None)
+
+    def test_service_ignores_old_or_wrong_sessions(self):
+        for url, mode, old in ((self.url, 'rtl', True), (self.url, 'demo', False),
+                               ('https://example.com', 'rtl', False)):
+            self.r.RUNTIME.write_text(json.dumps(dict(url=url, mode=mode)))
+            previous = self.r.RUNTIME.stat().st_ino if old else None
+            with patch('wizard.time.monotonic', side_effect=[0, 1, 35]), patch('wizard.time.sleep'), redirect_stdout(io.StringIO()):
+                wizard._service_dashboard(self.r, 'rtl', previous)
+            self.r.open_dashboard.assert_not_called()
 
     def test_corrupt_settings_never_overwritten(self):
         self.r.SITE.write_text('{}')

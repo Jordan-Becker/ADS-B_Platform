@@ -13,7 +13,10 @@ def emit(program, expected, stem):
     digest = hashlib.sha256(program).hexdigest()
     if digest != expected:
         raise ValueError('Unexpected RC1 Python package.')
-    head = LAUNCH.replace('DIGEST', digest).encode('ascii')
+    # Historical RC1 does not support the new Beta 4.2 setup switches.
+    legacy = LAUNCH.replace('if "%~1"=="" goto interactive', '').replace(
+        'if not defined action goto usage', 'if "%~1"=="" set "action=soak"\nif not defined action goto usage')
+    head = legacy.replace(':interactive\n@@WINDOWS_SETUP@@\n', '').replace('DIGEST', digest).encode('ascii')
     blob = (head + base64.encodebytes(program)).replace(b'\n', b'\r\n')
     if base64.b64decode(blob.rsplit(b'@@BETA4@@', 1)[1]) != program:
         raise ValueError('Launcher payload verification failed.')

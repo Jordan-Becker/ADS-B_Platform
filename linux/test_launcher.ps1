@@ -20,6 +20,7 @@ function Test-Route([string]$Options, [string]$Calls, [int]$Exit = 0, [string]$F
     $start.RedirectStandardOutput = $true
     $proc = [Diagnostics.Process]::Start($start)
     try {
+        if (!$Options -and $script:responses) { $proc.StandardInput.WriteLine($script:responses) }
         $proc.StandardInput.Close()
         $output = $proc.StandardOutput.ReadToEndAsync()
         if (-not $proc.WaitForExit(30000)) {
@@ -43,12 +44,30 @@ using System.IO;
 
 public static class WslStub {
     static string Route(string[] a) {
-        if (String.Join(" ", a) == "--list --verbose") return "list";
+        if (String.Join(" ", a) == "--list --verbose") {
+            Console.OutputEncoding = System.Text.Encoding.Unicode;
+            Console.WriteLine("  NAME      STATE   VERSION");
+            Console.WriteLine("* Ubuntu    Stopped   2");
+            Console.WriteLine("  Legacy    Stopped   1");
+            Console.WriteLine("  docker-desktop  Running  2");
+            Console.WriteLine("  Debian    Stopped   2");
+            return "list";
+        }
         // Check raw spelling, since Windows argument parsing would strip literal quotes.
         if (a.Length < 2 || !Environment.CommandLine.Contains(" -d " + a[1] + " "))
             return "invalid raw distribution argument";
         string tail = String.Join(" ", a, 2, a.Length - 2);
-        if (tail == "--exec id -u") return "probe:" + a[1];
+        if (tail == "--exec true") return "first:" + a[1];
+        if (tail == "--exec id -u") { Console.WriteLine("1000"); return "probe:" + a[1]; }
+        if (tail.Contains("ADSB_SETUP_FILE") && tail.Contains("wizard")) {
+            string setup = Environment.GetEnvironmentVariable("ADSB_SETUP_FILE");
+            if (!File.Exists(setup) || !Environment.GetEnvironmentVariable("WSLENV").Contains("ADSB_SETUP_FILE/p"))
+                return "wrong setup env";
+            if (setup.EndsWith("install.py") != tail.Contains("runpy")) return "wrong installer";
+            return String.Join(" ", a, 9, a.Length - 9) + ":" + a[1];
+        }
+        if (tail.Contains("zoneinfo") && tail.Contains("sys.exit(int(")) return "libraries:" + a[1];
+        if (tail.Contains("pathlib,platform,sys")) { Console.WriteLine("2838"); return "stick:" + a[1]; }
         if (tail.StartsWith("--exec sh -c . /etc/os-release")) return "os:" + a[1];
         if (tail == "-u root --exec apt-get update") return "update:" + a[1];
         if (tail == "-u root --exec env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 tzdata zlib1g libzstd1") return "deps:" + a[1];
@@ -92,7 +111,40 @@ public static class WslStub {
     $pair = "$pre,check:Debian,$runs"
     $libs = "$pre,libs:Debian"
     $install = 'os:Debian,update:Debian,deps:Debian'
-    if ($Offline) { Test-Route '' 'soak:Ubuntu' } else { Test-Route '' 'demo:Ubuntu' }
+    # Exercise both double-click routes. Redirect only the WSL executable
+    # in the test copy so no installed distributions or hardware are used.
+    $saved = $launcher
+    $folder = Join-Path $work 'linux'
+    [void][IO.Directory]::CreateDirectory($folder)
+    Copy-Item -LiteralPath "$PSScriptRoot/../Setup-Windows.cmd" -Destination $work
+    foreach ($file in @('install.py','windows_usb.ps1','windows_setup.ps1')) {
+        Copy-Item -LiteralPath "$PSScriptRoot/$file" -Destination $folder
+    }
+    foreach ($file in @("$work\$launcher","$folder\windows_setup.ps1")) {
+        $body = [IO.File]::ReadAllText($file)
+        $from = "Join-Path `$env:SystemRoot 'System32\wsl.exe'"
+        if (!$body.Contains($from)) { throw 'Cannot isolate Windows setup from real WSL.' }
+        $body = $body.Replace($from, "Join-Path `$env:ADSB_SETUP_ROOT 'wsl.exe'")
+        [IO.File]::WriteAllText($file, $body, [Text.Encoding]::ASCII)
+    }
+    foreach ($launcher in @($saved,'Setup-Windows.cmd')) {
+        $script:responses = 'q'
+        Test-Route '' 'list'
+        $script:responses = "2`r`n3"
+        $ready = 'list,first:Debian,probe:Debian,libraries:Debian'
+        Test-Route '' "$ready,wizard --source prepare:Debian"
+        $script:responses = "2`r`n2"
+        Test-Route '' "$ready,wizard --source 2:Debian"
+        $script:responses = "2`r`n1"
+        Test-Route '' "$ready,stick:Debian,wizard --source 1:Debian"
+        $script:responses = "2`r`n3`r`ny"
+        Test-Route '' "$ready,$install,libraries:Debian" 1 'libraries:Debian'
+        $script:responses = "2`r`n3`r`nn"
+        Test-Route '' "$ready,os:Debian" 1 'libraries:Debian'
+    }
+    $launcher = $saved
+    $script:responses = ''
+    & "$PSScriptRoot/test_windows_usb.ps1"
     Test-Route 'list' 'list'
     Test-Route 'quick Debian' 'quick:Debian'
     Test-Route 'wizard Ubuntu-24.04' 'install:Ubuntu-24.04,wizard:Ubuntu-24.04'

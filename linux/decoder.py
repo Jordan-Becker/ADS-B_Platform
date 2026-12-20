@@ -5,6 +5,7 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 
@@ -89,6 +90,27 @@ def _driver(path):
         return 'unknown'
 
 
+def wsl_target():
+    """Identify just one attached, unclaimed USB node. Never log device identifiers."""
+    if 'wsl2' not in platform.release().lower():
+        return None
+    devices = usb_devices()
+    if not devices or len(devices) != 1 or _driver(devices[0]):
+        return None
+    device = devices[0]
+    bus, number = (_value(device / key) for key in ('busnum', 'devnum'))
+    if not all(re.fullmatch('[1-9][0-9]{0,2}', n) for n in (bus, number)):
+        return None
+    try:
+        info = (NODES / bus.zfill(3) / number.zfill(3)).lstat()
+    except OSError:
+        return None
+    if (not stat.S_ISCHR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o600 != 0o600
+            or os.major(info.st_rdev) != 189 or _value(device / 'dev') != f'189:{os.minor(info.st_rdev)}'):
+        return None
+    return [device.name, _value(device / 'idProduct'), bus, number, str(info.st_ino)]
+
+
 def _usb_status(hw):
     is_wsl = ('microsoft' in platform.release().lower() or
               bool(os.getenv('WSL_INTEROP') or os.getenv('WSL_DISTRO_NAME')))
@@ -100,7 +122,7 @@ def _usb_status(hw):
     if not hw['rtl_count']:
         if is_wsl:
             return ('WSL 2 needs the Windows USB device attached through usbipd-win. '
-                    'See https://learn.microsoft.com/windows/wsl/connect-usb . Simulations need no USB.')
+                    'Reopen the Windows installer and choose the USB receiver.')
         if not hw['usb_visible']:
             return 'USB devices are unavailable in this Linux environment. Check USB passthrough.'
         return 'Connect one RTL-SDR with USB ID 0bda:2832 or 0bda:2838, then run doctor.'
@@ -115,7 +137,12 @@ def _usb_status(hw):
         if hw['rtl_dvb']:
             issues.append('The DVB television driver has claimed this receiver.')
         if is_wsl:
-            issues.append('Check WSL USB attachment and permissions with usbipd-win or use native Linux.')
+            if not hw['rtl_bound'] and wsl_target() and os.access('/usr/bin/sudo', os.X_OK):
+                hw['usb_can_fix'] = hw['usb_temporary'] = True
+                issues.append('You can grant this account access until the stick disconnects.')
+            else:
+                issues.append('Check the USB attachment in Windows. If a driver owns the stick, '
+                              'resolve the conflict before retrying or use native Linux.')
         elif os_release().get('ID') in ('debian', 'ubuntu'):
             hw['usb_can_fix'] = True
             issues.append('Use usb on to review a port-specific udev rule, then reconnect the stick.')

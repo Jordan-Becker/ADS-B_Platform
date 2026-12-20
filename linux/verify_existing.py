@@ -23,6 +23,7 @@ import receiver
 assert receiver.EXISTING_SOURCE == Path('/run/readsb')
 assert receiver.EXISTING_PORT == receiver.feeders.PORT == 30005
 receiver.EXISTING_SOURCE = Path(sys.argv[2])
+receiver.decoder.RUN = receiver.EXISTING_SOURCE.parent
 receiver.EXISTING_PORT = receiver.feeders.PORT = int(sys.argv[3])
 sys.argv = ['adsb-beta4', *sys.argv[4:]]
 receiver.main()
@@ -55,7 +56,7 @@ def test_existing(folder, home):
     base = home / '.local/share/adsb-platform-beta4'
     package = base / 'current'
     app = package / 'linux'
-    source = home / 'simulated readsb'
+    source = home / 'readsb'
     runtime = base / 'runtime'
     subprocess.run([*PY, folder / 'ADS-B-Beta4.py', 'install'], env=env, check=True, timeout=30)
     sys.path.insert(0, str(package / 'source/recording'))
@@ -75,11 +76,18 @@ def test_existing(folder, home):
         plan = base / 'feeder-plan.json'
         feeders(replies='1,2\nSAVE\n')
         assert json.loads(plan.read_text())['providers'] == ['flightaware', 'fr24']
-        proc = subprocess.Popen([*command, 'existing', '--port', '0'], env=env)
+        # Launch from the setup wizard, using the default foreground choice.
+        proc = subprocess.Popen([*command, 'wizard', '--source', '2', '--port', '0'],
+                                env=env, stdin=subprocess.PIPE)
+        proc.stdin.write(b'1\n1\n')
+        proc.stdin.close()
         try:
             await_ready(proc, runtime.exists, 50)
             url = json.loads(runtime.read_text())['url']
             assert b'Local readsb' in get(url, '/dashboard/')
+            repeated = subprocess.check_output([*PY, folder / 'ADS-B-Beta4.py'], input=b'',
+                                               timeout=12, env=env)
+            assert b'already running' in repeated and url.encode() in repeated
             assert b'TEST124' in get(url, '/tar1090/data/aircraft.json')
             get(url, '/beta4/stop', 403, 'POST', Origin=url.removesuffix('/dashboard/'),
                 **{'X-ADSB-Lab': 'stop'})

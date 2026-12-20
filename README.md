@@ -4,37 +4,28 @@ Track aircraft, replay flights and inspect their original 1090 MHz radio message
 
 **Beta 4.2 is in testing.** The test builds below need confirmation on a real receiver. [Beta 4.1](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.1) remains available as a separate prerelease.
 
-## Choose a test
+## Install Beta 4.2
 
-Sign in to GitHub and extract the matching ZIP. The first two rows use the same packages. The Windows launcher starts the Linux receiver inside WSL 2.
+**[Download the Windows and Linux setup ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/archive/refs/heads/beta4-linux-test.zip)** · [Setup help](linux/README.md) · [Build checks](https://github.com/Jordan-Becker/ADS-B_Platform/actions/workflows/beta4.yml)
 
-| System | Download | First step |
-| --- | --- | --- |
-| Windows with WSL 2 | [Intel or AMD](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50682962693/artifacts/17389395683) · [ARM64](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50682962693/artifacts/17388084674) | Choose x86-64 for Intel or AMD, ARM64 for Windows on ARM |
-| 64-bit Debian or Ubuntu | [Intel or AMD](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50682962693/artifacts/17389395683) · [ARM64](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50682962693/artifacts/17388084674) | Choose the package for your CPU |
-| Raspberry Pi 3 B+ | [Pi 3 B+ image](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50682743527/artifacts/17388129969) | Read [the card instructions](image/README.md) and use a spare microSD card |
+Extract the **whole ZIP**. Inside the extracted folder, open **Setup-Windows.cmd** on Windows or run **Setup-Linux.sh** in a terminal on Linux. The setup wizard uses a real receiver. You can prepare a station before buying a radio.
 
-These build links expire in January 2027. See [Linux and Windows checks](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50682962693) and [Pi build checks](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50682743527) for the exact revisions and logs.
+### Windows
 
-### Try it without a radio
+1. Double-click **Setup-Windows.cmd**. Choose your Ubuntu or Debian installation in WSL 2, or choose **N** for a separate Ubuntu 24.04 installation if offered.
+2. Pick **Connect a USB RTL-SDR**, **Use readsb** in the selected Linux installation, or **Prepare a USB station** for later.
+3. Follow the prompts. The wizard checks required packages and asks before making USB changes. Enter the location of your antenna and review the summary.
+4. Choose **Start now in this window** when the receiver is ready. The wizard opens the local dashboard or prints its address. Keep the window open.
 
-Save the extracted command file in Downloads. To run three minutes each on Ubuntu and Debian in Windows Command Prompt, use the following command.
+For USB reception, plug in one supported RTL-SDR and a 1090 MHz antenna. The first setup needs internet and may ask for administrator approval and a Linux password. Windows USB attachment uses usbipd-win. Review the [USB sharing and network details](linux/README.md#windows-usb) before approving. Reopen setup after unplugging the stick or restarting WSL.
 
-```cmd
-"%USERPROFILE%\Downloads\ADS-B-Beta4-2.cmd" compare Ubuntu Debian
-```
+**No stick yet?** Preparing a station saves your settings and can build the decoder. No aircraft appear until a real source is connected. For an optional simulation, see [software tests](linux/README.md#test-on-windows).
 
-With only Ubuntu installed, use `quick Ubuntu` instead of `compare Ubuntu Debian`. On native Linux, run `python3 ADS-B-Beta4-2.py quick` in the extracted folder. Open the printed dashboard address. Look for 500 simulated aircraft, recordings in Playback and a final **PASS**. Test traffic stays on your computer.
+### Linux or Raspberry Pi
 
-### Connect a real receiver
+On a 64-bit Ubuntu or Debian desktop, choose **Run in Terminal** for **Setup-Linux.sh**. For a headless installation, see [Linux setup](linux/README.md). A local readsb installation can keep feeding other services. See [six feeder guides](docs/feeding.md).
 
-On Debian or Ubuntu, connect one supported RTL-SDR and an antenna. Run the following command from the extracted folder.
-
-```sh
-python3 ADS-B-Beta4-2.py wizard
-```
-
-Choose **4** to check USB access, **5** to plan optional feeders, then **1** for direct USB or **2** for existing readsb. Each choice is a separate visit to the wizard. Stop an earlier session before installing an upgrade. See [Linux setup](linux/README.md) and [six feeder guides](docs/feeding.md).
+The [separate Pi 3 B+ test image](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50682743527/artifacts/17388129969) uses its own [first-boot setup](image/README.md). Use a spare card. This test artifact requires sign-in and expires in January 2027.
 
 The Pi first-boot page preselects community sharing. Select **Keep my data local** before saving to decline. Review [what gets shared](image/COMMUNITY.md). Linux USB sharing requires an explicit choice. Sharing with this project is separate from third-party feeder accounts.
 

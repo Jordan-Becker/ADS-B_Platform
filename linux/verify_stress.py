@@ -17,7 +17,7 @@ from verify import PY, get, await_ready, halt, check_dashboard
 def verify(folder, seconds, require_service):
     launcher = folder / 'ADS-B-Beta4.cmd'
     src = launcher.read_bytes()
-    assert b'if "%~1"=="" set "action=soak"' in src
+    assert b'if "%~1"=="" goto interactive' in src
     command = src.split(b' -c "')[1].split(b'"')[0].decode()
     wizard_command = src.split(b' -c "')[2].split(b'"')[0].decode()
     base = Path.home() / '.local/share/adsb-platform-beta4'
