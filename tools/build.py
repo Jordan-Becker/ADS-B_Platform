@@ -46,7 +46,7 @@ def validate(settings):
         _=loc.port
     return {k:settings[k] for k in (*bounds,'tz')},account,remote
 
-def stage(config,dest,earth=None):
+def stage(config,dest,earth=None,*,simulated=False):
     site,account,remote=validate(config)
     svg=region.render(site,earth)
     if dest.exists() or dest.is_symlink():raise ValueError('Choose a new output folder.')
@@ -55,7 +55,7 @@ def stage(config,dest,earth=None):
     replay=dest/'opt/adsb-platform-replay'
     web=main/'web'
     units=dest/'etc/systemd/system'
-    for p in (web,units,replay):p.mkdir(parents=True)
+    for p in (web,units,replay,main/"spotter"):p.mkdir(parents=True)
     def copy(p,folder):
         target=folder/p.name
         if target.exists() or p.is_symlink(): raise ValueError(f'Unexpected source or duplicate {p.name}')
@@ -66,12 +66,14 @@ def stage(config,dest,earth=None):
     for name in ('dashboard','receiver','events','playback'):
         for p in (SRC/name).glob('*.py'):copy(p,main)
         for p in (SRC/name/'web').glob('*'):
-            if p.suffix in {'.js','.css','.html'}:copy(p,web)
+            if p.suffix in {'.js','.css','.html','.svg','.png'}:copy(p,web)
+    for p in (SRC/'spotter').glob('*.py'):copy(p,main/'spotter')
     for p in (SRC/'recording').glob('*.py'):copy(p,replay)
     for p in (SRC/'system/services').glob('*.service'):copy(p,units)
     copy(SRC/'system/lighttpd.conf',main)
     write(main/'station_settings.py',f'SITE = {site!r}\nMLAT_NAME = {account!r}\n')
-    write(web/'station.js','globalThis.AdsbStation = Object.freeze('+json.dumps({**site,'remote':remote})+');\n')
+    client={**site,'remote':remote,'simulated':simulated,'mapCredit':'Natural Earth' if earth else 'Station coordinate grid'}
+    write(web/'station.js','globalThis.AdsbStation = Object.freeze('+json.dumps(client)+');\n')
     write(web/'replay-region.svg',svg)
     template=(SRC/'playback/offline-report.html').read_text(encoding='utf-8')
     credit='Map · Natural Earth' if earth else 'Station coordinate grid'
@@ -84,7 +86,7 @@ def stage(config,dest,earth=None):
         for dep in deps:code=code.replace("'"+dep+"'","'"+stamped(dep)+"'")
         write(web/target,code)
     html=(web/'index.html').read_text(encoding='utf-8').replace('%%TIME_ZONE%%',site['tz'])
-    html=re.sub(r'(?<=["\x27])([a-zA-Z0-9_.-]+\.(?:css|js))(?=["\x27])',lambda m:stamped(m[1]),html)
+    html=re.sub(r'(?<=["\x27])([a-zA-Z0-9_.-]+\.(?:css|js|svg|png))(?=["\x27])',lambda m:stamped(m[1]),html)
     write(web/'index.html',html)
     (web/'data').mkdir()
     write(web/'data/links.json','{}\n')

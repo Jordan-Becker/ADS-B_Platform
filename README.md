@@ -1,44 +1,48 @@
-# ADS-B Platform · Beta 4 for Linux and WSL 2
+# ADS-B Platform · Beta 4.1 for Linux and WSL 2
 
-Try an ADS-B receiver on Linux or Windows with WSL 2. The three-minute test feeds 500 simulated aircraft through readsb. Watch the traffic, open Playback and check the recorded radio messages. You can try it without an antenna or USB radio. Test traffic stays on your computer and sharing is off.
+Use 500 simulated aircraft to try the new dashboard on Linux or Windows with WSL 2. You can run the test without an antenna, a USB radio or an account. The test stays on your computer.
 
-[Public beta and downloads](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.4) · [Changes](CHANGELOG.md) · [Feeding multiple networks](https://github.com/tashkb-pixel/ADS-B_Platform/blob/main/docs/feeding.md) · [License](LICENSE)
+[Beta 4.1 release](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.1) · [Feeding multiple networks](https://github.com/Jordan-Becker/ADS-B_Platform/blob/main/docs/feeding.md) · [Changes](CHANGELOG.md) · [License](LICENSE)
 
-## Choose your download
+## Download
 
 | Computer | File |
 | --- | --- |
-| Windows with WSL 2, Intel or AMD | [ADS-B-Beta4.cmd](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4.cmd) |
-| Native Linux, Intel or AMD 64-bit | [ADS-B-Beta4.py](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4.py) |
-| Windows with WSL 2, ARM64 | [ADS-B-Beta4-ARM64.cmd](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4-ARM64.cmd) |
-| Linux, ARM64 | [ADS-B-Beta4-ARM64.zip](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4-ARM64.zip) · Extract before running |
+| Windows with WSL 2, Intel or AMD | [ADS-B-Beta4-1.cmd](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.1/ADS-B-Beta4-1.cmd) |
+| Linux, Intel or AMD 64-bit | [ADS-B-Beta4-1.py](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.1/ADS-B-Beta4-1.py) |
+| Windows with WSL 2, ARM64 | [ADS-B-Beta4-1-ARM64.cmd](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.1/ADS-B-Beta4-1-ARM64.cmd) |
+| Linux, ARM64 | [ADS-B-Beta4-1-ARM64.zip](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.1/ADS-B-Beta4-1-ARM64.zip) · Extract first |
 
-[Checksums](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/SHA256SUMS) · [Setup, live receivers and removal](https://github.com/tashkb-pixel/ADS-B_Platform/blob/v0.1.0-beta.4/linux/README.md) · [Separate Raspberry Pi 3 B+ image](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.2)
+[Checksums](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.1/SHA256SUMS) · [Setup and upgrades](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.1/linux/README.md) · [Licenses and source](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.1/docs/component-licenses.md)
 
-## Run a quick test
-
-Stop any previous test. Use a regular Linux account with Python 3.10 or newer. Save the file to Downloads.
+Stop an earlier test before starting this one. Existing Beta 4 users can keep their settings and recordings. Live receivers with automatic startup have an extra step in the setup guide.
 
 **Windows Command Prompt** with Ubuntu on WSL 2
 
 ```cmd
-"%USERPROFILE%\Downloads\ADS-B-Beta4.cmd" quick Ubuntu
+"%USERPROFILE%\Downloads\ADS-B-Beta4-1.cmd" quick Ubuntu
 ```
 
-Use `Debian` in place of `Ubuntu` for Debian. Use the ARM64 filename on Windows on ARM. To check both installed distributions in sequence, replace `quick Ubuntu` with `compare Ubuntu Debian`.
+Use `Debian` instead of `Ubuntu` for Debian. Use the ARM64 command file on Windows on ARM.
 
 **Linux** from the download or extracted folder
 
 ```sh
-python3 ADS-B-Beta4.py quick
+python3 ADS-B-Beta4-1.py quick
 ```
 
-Open the dashboard address printed in the terminal. Wait for **PASS**, save your report and choose **Stop test**. The collector restarts once on purpose. Use `soak` instead of `quick` for a one-hour run.
+Open the dashboard URL printed in the terminal. Allow about a minute for the first recordings. The collector restarts once on purpose. Wait for **PASS** after three minutes, then select **Stop test** when finished.
 
-## Where testing stands
+## What to try
 
-The release candidate passed 30-minute trials in Ubuntu 26.04 and Debian 13 on WSL 2 with 500 simulated aircraft and zero reported drops in both passing trials. Debian passed on retry after an earlier event-monitor warning. The cause of that warning remains open.
+- **Spotting** has 42 aircraft cards and a watchlist. Simulated aircraft use fictional metadata. Real aircraft need type information to unlock a card.
+- **Playback** uses violet aircraft and trails. Select an aircraft to inspect its recorded track. Gray icons show estimated positions.
+- **Coverage** shows reception by altitude and date. Compare observed tuner gains in **Trends** and check feeder reliability in **System**.
+- **Records** includes the busiest minute, hour and day, frequent aircraft and operator prefixes, a traffic calendar and daily reports. Inspect the evidence behind speed and altitude records or hide an outlier in your browser.
+- **Shared** opens another receiver's radio recording locally or reads a local feed. Samples stay separate from your station records. Test sessions never upload traffic.
 
-**Hardware testing is still needed.** The bundled decoder supports simulated traffic. For live reception, the setup wizard can use an existing readsb installation or build a USB-capable decoder. USB reception and unattended startup after a real reboot still need testing on physical receivers.
+Switch between light and dark with the button beside the station name. Watchlists and dismissed results are saved in that browser for the same dashboard address. Simulated and live selections are separate.
 
-I’m actively developing this project. Some code and documentation were generated with AI assistance. [Tell me what worked or report a problem](https://github.com/tashkb-pixel/ADS-B_Platform/issues) with your distribution, CPU architecture, test mode and any error message. Remove private station details before posting.
+I’m still developing this project. Some code and documentation were generated with AI assistance. Please [tell me what worked or report a problem](https://github.com/Jordan-Becker/ADS-B_Platform/issues). Include the test mode, operating system and hardware. Remove private details from reports and screenshots before posting.
+
+Physical USB reception and automatic startup after a real reboot still need testing. The [Pi 3 B+ image](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.2) remains a separate Beta 2 download.

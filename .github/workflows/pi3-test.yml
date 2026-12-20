@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    if: github.repository == 'tashkb-pixel/ADS-B_Platform'
+    if: github.repository == 'Jordan-Becker/ADS-B_Platform'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:

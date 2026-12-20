@@ -58,6 +58,37 @@ def get(url, path, status=200, method='GET', **headers):
         conn.close()
 
 
+def check_dashboard(url, report, count):
+    """Check the real, packaged reports, not only a running Python worker."""
+    assert report['version'] == '0.1.0-beta.4.1'
+    assert report['processes']['spotter'] and report['checks']['Spotting and records']
+    html = get(url, '/dashboard/')
+    for asset in ('airspace-jet.svg', 'airspace-jet.png', 'spotter.js', 'trails.js',
+                  'health.js', 'cards.js', 'heat.js', 'records.js'):
+        assert asset.encode() in html and get(url, '/dashboard/' + asset), asset
+    assert json.loads(get(url, '/tar1090/db/A.js'))['BC123']['t'] == 'B748'
+    def read(name):
+        return json.loads(get(url, '/dashboard/spotter-data/' + name + '.json'))
+    shared = json.loads(get(url, '/dashboard/shared-data/recent.json'))
+    assert shared['version'] == 1 and shared['state'] in ('listening', 'connected')
+    assert isinstance(shared['aircraft'], list) and bool(shared['aircraft']) == (shared['state'] == 'connected')
+    status = read('status')
+    assert status['segments'] > 0 and not status['issue']
+    cards = read('cards')['rows']
+    assert len(cards) == count
+    assert any(row[:3] == ['abc123', 'B748', 'SIM-001'] for row in cards)
+    assert read('heat')['rows']
+    assert {'gains', 'feeders', 'daily'} <= read('health').keys()
+    records = read('records')
+    assert records['days'] and records['peaks']['day']['count'] >= count
+    assert records['validation']['ready'] and records['validation']['segments'] > 0
+    assert 'closest' in records['records']
+    for path in ('spotter-data/observations.sqlite3', 'spotter-data/other.json',
+                 'shared-data/credentials.json', 'shared-data/../station.json'):
+        get(url, '/dashboard/' + path, 404)
+    get(url, '/tar1090/db/other.js', 404)
+
+
 def test_package(folder, base):
     program = folder / 'ADS-B-Beta4.py'
     windows = (folder / 'ADS-B-Beta4.cmd').read_bytes()
@@ -123,7 +154,8 @@ def test_package(folder, base):
             assert str(base).encode() not in doc and b'lat"' not in doc and b'lon"' not in doc
             assert report['aircraft'] == 8 and report['recorded_messages'] > 0
             assert not report['sharing'] and 'sender' not in report['processes']
-            assert len(report['checks']) == 8 and all(report['checks'].values())
+            assert all(report['checks'].values())
+            check_dashboard(url, report, 8)
             events = json.loads(get(url, '/dashboard/aircraft-events/index.json'))
             event = next(e for e in events['latest'] if e.get('flight') == 'TEST124')
             assert event['ended_ts'] > event['ts']
@@ -147,12 +179,14 @@ def test_package(folder, base):
 
     assert not runtime.exists() and not (base / 'share-enabled').exists()
     saved = list((storage / 'archive').glob('*/*.radio.gz'))
+    assert (storage / 'spotter/observations.sqlite3').is_file()
     assert saved
     process = subprocess.Popen([exe, 'demo', '--port', '0'])
     try:
         url = session()
         assert json.loads(call('status'))['aircraft'] == 8
         assert get(url, radio_day + radio_file)
+        assert len(json.loads(get(url, '/dashboard/spotter-data/cards.json'))['rows']) == 8
         assert not json.loads(call('status'))['checks']['Simulated event']
         subprocess.run(launcher + ['stop'], input=windows, check=True)
         assert process.wait(timeout=25) == 0
@@ -160,6 +194,7 @@ def test_package(folder, base):
         halt(process)
     call('remove')
     assert not exe.exists() and all(f.exists() for f in saved)
+    assert (storage / 'spotter/observations.sqlite3').is_file()
     print('PASS - startup, privacy, alerts, recording, playback, restart and removal.')
 
 

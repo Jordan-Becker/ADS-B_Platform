@@ -1,0 +1,21 @@
+# What comes with each download
+
+The [MIT license](../LICENSE) covers original ADS-B Platform code. The programs and datasets below have separate terms. A URL such as `/tar1090/` can point to different software on different installations.
+
+## Beta 4.1 for Linux and WSL
+
+The live view is [the local aircraft scope](../linux/map.html). Playback draws [the project's own symbols](../source/playback/web/plane-icons.js). Both run without the tar1090 application. The Linux packages do not distribute tar1090 or a real aircraft registry. Demo aircraft types and registrations are synthetic.
+
+The offline installer includes **readsb** as a separate executable for simulated traffic. This version is GPL-3.0-or-later. Under `~/.local/share/adsb-platform-beta4/current/linux/offline/` the installer keeps the executable, `LICENSE`, `COPYING`, `BUILD.txt` and `source.tar.gz`. The archive contains the matching source and `rebuild.sh`. Keep these together if you redistribute the package. The [build script](../linux/portable/build.sh) builds from that same archive.
+
+## Separate Raspberry Pi download
+
+The [Beta 2 Pi image](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.2) bundles [tar1090 3.14.1825](https://github.com/wiedehopf/tar1090/tree/5d59b1ba2c5e30eb23f1161940367b7767f10ad5), developed by Matthias Wirth from FlightAware's dump1090 work. It is licensed under the [GNU GPL version 2 or later](https://github.com/wiedehopf/tar1090/blob/5d59b1ba2c5e30eb23f1161940367b7767f10ad5/LICENSE). The receiver build adds a version label and local map settings, installs empty database and history placeholders and supplies a local background from public-domain Natural Earth data.
+
+Find the matching source, notices and deployment scripts in [Receiver-source-and-notices.tar.xz](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.2/Receiver-source-and-notices.tar.xz) beside the image and under `/usr/local/share/doc/adsb-platform-receiver/` on the card. See the [image source guide](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.2/docs/sources.md) for the OS packages and rebuild steps.
+
+When publishing a modified Pi image, keep the upstream copyright, license and warranty notices, include dated change notices in modified files, and distribute the modified tar1090 work under its GPL terms. Offer the matching source and build and installation scripts alongside each image. Check separate notices and source requirements for bundled browser libraries, flags and operating system components on each build.
+
+## Optional aircraft data
+
+[tar1090-db](https://github.com/wiedehopf/tar1090-db) is a separate dataset. The application license alone does not grant rights to redistribute other people's aircraft data. Use data you have permission to use. Leave real registries, downloaded shards and station data out of public installers and repositories.

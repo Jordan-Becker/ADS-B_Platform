@@ -81,6 +81,7 @@ def apply(root):
         stage = Path(work)/'new'
         main = build.stage(site, stage)
         links = json.loads((stage/'runtime-links.json').read_text())
+        links['spotter-data'] = '/run/adsb-spotter'
         for name, target in links.items():
             (main/'web'/name).symlink_to(target)
         deploy(stage/'opt/adsb-platform-replay', opt/'adsb-platform-replay')

@@ -2,7 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const zone = AdsbStation.tz;
-  const pages = { overview:'Receiver overview', trends:'Trends', cooling:'Cooling & receiver', replay:'Aircraft playback', events:'Aircraft events', coverage:'Coverage', system:'System & feeders', export:'Export data', links:'Links' };
+  const pages = { overview:'Receiver overview', trends:'Trends', cooling:'Cooling & receiver', replay:'Aircraft playback', spotting:'Aircraft spotting', shared:'Shared traffic', events:'Aircraft events', coverage:'Coverage', records:'Traffic records', system:'System & feeders', export:'Export data', links:'Links' };
   const data = {};
   const issues = new Set(), pending = new Set(), requestedAt = {};
   let active = 'overview', hours = 24, mapReady = false;
@@ -547,7 +547,7 @@
     if(issues.has('live')) warnings.push('Live readings are unavailable. Check the dashboard collector.');
     else if(number(ts)&&stale)warnings.push('The last live reading is '+date(ts)+'. Check the collector and device clocks.');
     if(data.live?.radio?.site_match===false)warnings.push('The decoder location differs from the station antenna location. New coverage records are paused.');
-    const relevant=active==='system'?['events']:(active==='trends'||active==='cooling')?['history']:(active==='links'||active==='export'||active==='replay'||active==='events')?[]:['coverage'];
+    const relevant=active==='system'?['events']:(active==='trends'||active==='cooling')?['history']:(active==='overview'||active==='coverage')?['coverage']:[];
     for(const name of relevant)if(issues.has(name))warnings.push('Could not load '+name+' data.');
     $('warning').textContent=warnings.join(' ');$('warning').hidden=!warnings.length;
   }
@@ -581,6 +581,7 @@
   function refresh(force=false){
     if(document.hidden)return;
     if(active==='events' && force)window.StationAircraftEvents.refresh();
+    if(active==='shared')window.StationShared.refresh(force);
     if(active==='replay' && force)window.StationReplay.reload();
     const fast=['overview','system','trends'].includes(active);
     load('live',fast?0:10000,force);
@@ -613,7 +614,13 @@
     $('page-title').textContent=pages[active];document.title=pages[active]+' · ADS-B Platform';
     render(true);
     if(active==='events')window.StationAircraftEvents.open();else window.StationAircraftEvents.close();
-    if(active==='replay')window.StationReplay.open(window.StationAircraftEvents.replayTarget());else window.StationReplay.close();
+    if(active==='replay') {
+      const target=window.StationAircraftEvents.replayTarget();
+      // Spotting and Records link to the exact frame in the requested second.
+      const frame=Number(new URLSearchParams(location.hash.split('?')[1]).get('frame'));
+      if(target && Number.isSafeInteger(frame) && Math.floor(frame/1000)===target.ms/1000)target.ms=frame;
+      window.StationReplay.open(target);
+    } else window.StationReplay.close();
     if(active==='overview')initMap();
     if(active==='links')openLinks();
     refresh();

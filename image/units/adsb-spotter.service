@@ -1,0 +1,28 @@
+[Unit]
+Description=Index local aircraft and station reports
+ConditionPathExists=/etc/adsb-platform/configured
+After=adsb-platform-replay.service adsb-platform.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+LoadCredential=station:/etc/adsb-platform/station.json
+ExecStart=/usr/bin/python3 -I -B /opt/adsb-platform/current/spotter/spotter.py --station %d/station --state /var/lib/adsb-spotter --public /run/adsb-spotter --archive /var/lib/adsb-platform-replay/archive --telemetry /run/adsb-platform
+StateDirectory=adsb-spotter
+StateDirectoryMode=0700
+RuntimeDirectory=adsb-spotter
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=20
+Nice=15
+IOSchedulingClass=idle
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

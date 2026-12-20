@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.0-beta.4.1 · Dashboard update
+
+- Added light and dark themes, compact help, matching map markers and an airplane tab icon.
+- Added aircraft discovery cards, watchlists, recorded trails, altitude coverage, gain comparisons, feeder history, daily reports and track checks for speed and altitude records.
+- Added local Shared recording and feed viewing. Incoming samples and test data stay separate from live statistics.
+- Included [component licenses and source locations](docs/component-licenses.md). [Download and test](docs/beta4-1.md).
+
 ## v0.1.0-beta.4 · Public Linux and WSL beta
 
 - Packages pair the tested receiver with the corrected Windows launcher for named WSL distributions.

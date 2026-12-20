@@ -48,7 +48,10 @@ class SetupTest(unittest.TestCase):
         self.assertFalse((self.config/'share-enabled').exists())
         self.assertEqual((self.config/'readsb.env').read_text(),'LAT=12.50000000\nLON=-1.50000000\n')
         web = self.root/'opt/adsb-platform/current/web'
-        self.assertEqual(sum(f.is_symlink() for f in web.rglob('*')),6)
+        self.assertEqual(sum(f.is_symlink() for f in web.rglob('*')),7)
+        self.assertEqual((web/'spotter-data').readlink(),Path('/run/adsb-spotter'))
+        self.assertTrue((web.parent/'spotter/spotter.py').is_file())
+        self.assertFalse((web/'observations.sqlite3').exists())
         self.assertTrue((self.root/'opt/adsb-platform-replay/recorder.py').exists())
         self.assertIn('12.5',(web/'station.js').read_text())
         self.assertNotIn('AB1234567890CDEF',(web/'station.js').read_text())

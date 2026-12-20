@@ -371,7 +371,8 @@ def build():
             if unit in tcp:
                 row["link"], link_time = "Connected", now
                 detail.append("ADS-B feed socket connected.")
-            report = airplanes_status.collect() if states[unit] != "Missing" or states[mlat_unit] != "Missing" else {}
+            online = os.environ.get("ADSB_PLATFORM_FEEDER_PROBES") != "local"
+            report = airplanes_status.collect() if online and (states[unit] != "Missing" or states[mlat_unit] != "Missing") else {}
             row["network_report"] = report
             if report.get("adsb") == "confirmed" and row["link"] == "Unknown":
                 row["link"], link_time = "Connected", report.get("ts")

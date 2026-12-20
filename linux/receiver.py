@@ -23,10 +23,12 @@ import build
 import decoder
 import web
 import startup
+import simulate
+import shared
 import stress
 import wizard
 
-VERSION='0.1.0-beta.4'
+VERSION='0.1.0-beta.4.1'
 BASE=Path.home()/'.local/share/adsb-platform-beta4'
 RUNTIME=BASE/'runtime'
 SITE=BASE/'station.json'
@@ -121,6 +123,24 @@ def consent(on):
         (BASE/'share-enabled').unlink(missing_ok=True)
     print('Live sharing '+('enabled. Restart live mode to connect.' if on else 'off.'))
 
+def spotter_command(main, profile, files, simulated):
+    # Each receiver mode has its own recordings, derived history and station.
+    args=PY+[main/'spotter/spotter.py','--state',profile/'spotter',
+             '--public',files['spotter'],'--telemetry',files['telemetry'],
+             '--archive',files['archive'],'--station',profile/'station.json']
+    if simulated:
+        args+=['--demo','--registry',files['samples']]
+    elif (BASE/'registry').is_dir():
+        args+=['--registry',BASE/'registry']
+    return args
+
+def analytics_ready(files,started,stamp):
+    # Don't accept a previous session's records as evidence of a working index.
+    state=read(files['spotter']/'status.json')
+    return (state.get('version')==1 and not state.get('issue') and
+            abs(stamp-state.get('ts',0))<45 and state.get('segments',0)>0 and
+            (state.get('last') or 0)>=started*1000-1000)
+
 def summary(mode,files,started,children,system_info):
     live=read(files['telemetry']/'live.json')
     radio=live.get('radio',{})
@@ -131,6 +151,7 @@ def summary(mode,files,started,children,system_info):
     fresh=bool(radio.get('fresh')) and abs(stamp-live.get('ts',0))<12
     checks={'Receiver':fresh,'Collector':bool(live.get('system')) and abs(stamp-live.get('ts',0))<12,
             'Event monitor':monitor.get('state')=='monitoring' and abs(stamp-monitor.get('updated',0))<25,
+            'Spotting and records':analytics_ready(files,started,stamp),
             'Playback':bool(archive.get('last')) and archive['last']>=started*1000-1000,
             'Radio archive':bool(archive.get('radioMessages')) and bool(archive.get('radioStatus',{}).get('connected'))}
     if mode=='demo':
@@ -220,19 +241,25 @@ def launch(mode, port, duration=3600, count=500, batch=False):
         return p
     with tempfile.TemporaryDirectory(dir=BASE,prefix='session-') as session:
         tmp=Path(session)
-        main=build.stage(station,tmp/'stage')
+        main=build.stage(station,tmp/'stage',simulated=demo)
         replay=tmp/'stage/opt/adsb-platform-replay'
         source=Path('/run/readsb') if mode=='existing' else tmp/'readsb'
         if mode!='existing': source.mkdir()
         files=dict(test=timed,source=source,telemetry=tmp/'telemetry',monitor=profile/'monitor',
-                   archive=profile/'archive',events=profile/'events/public',web=main/'web')
+                   archive=profile/'archive',events=profile/'events/public',web=main/'web',
+                   spotter=tmp/'spotter-data')
+        if demo:
+            files['samples']=simulate.write_registry(tmp/'sample-registry',8 if mode=='demo' else count)
+        files['shared']=shared.prepare(tmp,profile,mode)
         web.enhance(files['web'],mode)
         def snapshot(): return summary(mode,files,started,children,system_info)
         def report(): return trial.result if trial is not None and trial.result else snapshot()
         server=web.viewer(port,files=files,diagnostics=report,stop=stop,demo=demo)
         def stop_children():
-            # Flush both archives while the decoder still owns its output stream.
-            for group in [set(children)-{'decoder','simulator'}, {'decoder','simulator'}]:
+            # Flush the recorder while its input is live. Let Spotter index the
+            # final segment before freezing the timed dashboard for review.
+            for group in (set(children)-{'decoder','simulator','spotter'},
+                          {'decoder','simulator','spotter'}):
                 workers=[p for k,p in children.items() if k in group and p.poll() is None]
                 for p in workers: p.terminate()
                 for p in workers:
@@ -269,7 +296,7 @@ def launch(mode, port, duration=3600, count=500, batch=False):
             collector=spawn('collector',[sys.executable,'-E','-s','-B','-u',main/'collector.py'],
                 ADSB_PLATFORM_RUN=files['telemetry'],ADSB_PLATFORM_STATE=profile/'telemetry',
                 ADSB_PLATFORM_READSB=source,ADSB_PLATFORM_EXPECT_USB=int(mode=='rtl'),
-                ADSB_PLATFORM_FEEDER_PROBES=0)
+                ADSB_PLATFORM_FEEDER_PROBES=0 if demo else 'local')
             observer=spawn('events',[sys.executable,'-E','-s','-B','-u',main/'observer.py',
                   '--source',source/'aircraft.json','--receiver',source/'receiver.json',
                   '--coverage',files['telemetry']/'coverage.json','--state-dir',profile/'events',
@@ -284,6 +311,8 @@ def launch(mode, port, duration=3600, count=500, batch=False):
             index=files['archive']/'index.json'
             expect(recorder,lambda: index.exists() and (not timed or index.stat().st_mtime>=started),
                    'Recorder',45)
+            spotter=spawn('spotter',spotter_command(main,profile,files,demo))
+            expect(spotter,(files['spotter']/'status.json').exists,'Spotting and records',30)
             if sharing(mode):
                 (BASE/'configured').touch()
                 spawn('sender',PY+[HERE/'sender.py',BASE,beast])
@@ -292,7 +321,7 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                 trial.update(snapshot(),files,children)
             url=f'http://127.0.0.1:{server.server_port}/dashboard/'
             save(RUNTIME,dict(url=url,mode=mode))
-            print('ADS-B Platform Beta 4 started. Mode = '+mode,flush=True)
+            print('ADS-B Platform Beta 4.1 started. Mode = '+mode,flush=True)
             print('Open '+url,flush=True)
             if timed:
                 print(f'{count} simulated aircraft through readsb. Duration {duration//60} min {duration%60} s.')

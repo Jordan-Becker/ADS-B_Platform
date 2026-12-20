@@ -8,11 +8,17 @@ import shutil
 import stat
 from urllib.parse import urlsplit
 
-ASSET = re.compile(r"/dashboard/([a-zA-Z0-9_-]+\.(?:css|js|html|svg))")
+import shared
+
+ASSET = re.compile(r"/dashboard/([a-zA-Z0-9_-]+\.(?:css|js|html|svg)|airspace-(?:jet|hero)\.png)")
+# Named reports only. Never map the analytics database, live registry or relay state.
+SPOTTER = re.compile(r"/dashboard/spotter-data/((?:cards|records|heat|health|status)\.json)")
+SHARED = re.compile(r"/dashboard/shared-data/(recent\.json)")
+SAMPLES = re.compile(r"/tar1090/db/([ABD]\.js)")
 ARCHIVE = re.compile(r"/dashboard/replay-archive/(index\.json|\d{4}-\d{2}-\d{2}/(?:index\.json|\d{12,17}\.(?:(?:details\.)?json|radio)\.gz))")
 EVENTS = re.compile(r"/dashboard/aircraft-events/(index\.json|(?:pages|tracks)/\d+\.json)")
 TYPES = {'.gz':'application/gzip','.js':'text/javascript', '.json':'application/json',
-         '.html':'text/html; charset=utf-8', '.css':'text/css', '.svg':'image/svg+xml'}
+         '.html':'text/html; charset=utf-8', '.css':'text/css', '.svg':'image/svg+xml', '.png':'image/png'}
 
 def page(files, path):
     if path in ('/dashboard/', '/dashboard'):
@@ -29,12 +35,14 @@ def page(files, path):
         root=files['source']
         p=root/path.rsplit('/',1)[-1]
         return p if not p.is_symlink() else None
-    for pattern,key in ((ASSET,'web'), (ARCHIVE,'archive'), (EVENTS,'events')):
+    for pattern,key in ((ASSET,'web'), (ARCHIVE,'archive'), (EVENTS,'events'),
+                        (SPOTTER,'spotter'), (SHARED,'shared'), (SAMPLES,'samples')):
         match=pattern.fullmatch(path)
         if match:
-            root=files[key]
+            root=files.get(key)
+            if root is None or root.is_symlink(): return None
             p=root/match[1]
-            if p.resolve().is_relative_to(root.resolve()) and not p.is_symlink():
+            if not p.is_symlink() and p.resolve().is_relative_to(root.resolve()):
                 return p
     return None
 
@@ -84,10 +92,13 @@ def handlers(files, diagnostics, stop, demo):
                     self.end_headers()
                     if self.command=='GET': self.wfile.write(body)
                     return
+                if SHARED.fullmatch(path) and files.get('shared') is not None:
+                    if files['shared'].is_symlink(): return self.send_error(404)
+                    shared.refresh(files['shared'])
                 target=page(files,path)
                 if not target or not target.is_file(): return self.send_error(404)
-                with target.open('rb') as f:
-                    import os
+                # A writer can replace a snapshot between the path check and open.
+                with os.fdopen(os.open(target, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as f:
                     s=os.fstat(f.fileno())
                     if not stat.S_ISREG(s.st_mode): return self.send_error(404)
                     self.send_response(200)
@@ -117,12 +128,15 @@ def enhance(web, mode):
         addon=re.sub(r'<!-- demo -->.*?<!-- end -->','',addon,flags=re.S)
     f=web/'index.html'
     html=f.read_text(encoding='utf8').replace('<main id="content"',addon+'\n<main id="content"')
-    html=html.replace('1090 MHz ADS-B receiver','Linux beta 4 · '+labels[mode]).replace(
+    html=html.replace('1090 MHz ADS-B receiver','Linux beta 4.1 · '+labels[mode]).replace(
         'Interactive tar1090 aircraft map','Local aircraft scope')
     if mode in ('demo','stress'):
         html=html.replace('Live airspace','Simulated airspace')
     f.write_text(html,encoding='utf8')
     app=web/'app.js'
-    app.write_text(app.read_text().replace('Waiting for feeder reports.', 'Feeder checks are off in this build.').replace('script\\.js|tar1090','script\\.js|Local aircraft scope|tar1090'))
+    code=app.read_text().replace(r'script\.js|tar1090',r'script\.js|Local aircraft scope|tar1090')
+    if mode in ('demo','stress'):
+        code=code.replace('Waiting for feeder reports.', 'Feeder checks are off for simulated traffic.')
+    app.write_text(code)
     links=web/'links.js'
     links.write_text(links.read_text().replace("receiver('tar1090',", "receiver('Aircraft scope',"))

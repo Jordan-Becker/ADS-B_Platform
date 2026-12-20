@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Explicit public sources only. Never recurse over a machine's live station or build output.
 FILES = """
 LICENSE
+docs/component-licenses.md
 tools/build.py
 tools/region.py
 image/contribute.py
@@ -24,6 +25,7 @@ linux/map.html
 linux/decoder.py
 linux/simulate.py
 linux/sender.py
+linux/shared.py
 linux/startup.py
 linux/stress.py
 linux/stress.html
@@ -31,6 +33,23 @@ linux/wizard.py
 source/dashboard/collector.py
 source/dashboard/insights_backend.py
 source/dashboard/web/app.js
+source/dashboard/web/airspace-hero.png
+source/dashboard/web/airspace-jet.png
+source/dashboard/web/airspace-jet.svg
+source/dashboard/web/bento.css
+source/dashboard/web/bento.js
+source/dashboard/web/cards.css
+source/dashboard/web/cards.js
+source/dashboard/web/health.css
+source/dashboard/web/health.js
+source/dashboard/web/heat.css
+source/dashboard/web/heat.js
+source/dashboard/web/records.css
+source/dashboard/web/records.js
+source/dashboard/web/shared.css
+source/dashboard/web/shared.js
+source/dashboard/web/spotter.css
+source/dashboard/web/spotter.js
 source/dashboard/web/cooling.css
 source/dashboard/web/cooling.js
 source/dashboard/web/export.js
@@ -56,11 +75,17 @@ source/playback/web/plane-icons.js
 source/playback/web/radio-view.js
 source/playback/web/replay.css
 source/playback/web/replay.js
+source/playback/web/trails.css
+source/playback/web/trails.js
 source/receiver/airplanes_status.py
 source/receiver/feeders.py
 source/receiver/reception_stats.py
 source/recording/radio.py
 source/recording/recorder.py
+source/spotter/health.py
+source/spotter/indexer.py
+source/spotter/spotter.py
+source/spotter/validation.py
 source/system/lighttpd.conf
 source/system/services/adsb-platform-events.service
 source/system/services/adsb-platform-replay.service

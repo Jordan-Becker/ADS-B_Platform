@@ -1,4 +1,4 @@
-name: Beta 4 · Linux and WSL
+name: Beta 4.1 · Linux and WSL
 
 on:
   push:
@@ -34,8 +34,12 @@ jobs:
           done
           node tests/test_plane_icons.js
           node tests/test_metadata_families.js
+          node tests/test_dashboard.js
           python3 -B tools/build.py station.example.json "$RUNNER_TEMP/adsb-stage"
           find "$RUNNER_TEMP/adsb-stage" -type f -name '*.js' -print0 | xargs -0 -n 1 node --check
+      - name: Check all 12 pages and flight export in headless Chrome
+        if: matrix.cpu == 'x86-64'
+        run: python3 -B tests/browser.py --demo --chrome google-chrome
       - name: Build the native Linux and Windows WSL packages
         run: python3 -I -B linux/package.py dist
       - name: Test demo, recording, replay, privacy, restart and uninstall
@@ -148,20 +152,20 @@ jobs:
             python3 -I -B -u /dist/ADS-B-Beta4.py quick --batch --duration 100
 
   publish-beta4:
-    name: Publish Beta 4 for Linux and WSL testing
+    name: Publish Beta 4.1 for Linux and WSL testing
     needs: [receiver, portable, windows, distributions]
     if: >-
-      github.repository == 'tashkb-pixel/ADS-B_Platform' &&
+      github.repository_id == '1495603275' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/beta4-linux-test' &&
-      github.event.before == '80d03f38dd980c930ddc2a3ea89aaafb55480248'
+      github.event.before == '6716fb6a7b2971290a2a087e1bf6bd6752fee09f'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
       actions: read
       contents: write
     env:
-      TAG: v0.1.0-beta.4
+      TAG: v0.1.0-beta.4.1
     steps:
       - name: Verify packages from this run and assemble release assets
         env:
@@ -174,19 +178,23 @@ jobs:
           done
           git init --quiet
           git fetch --quiet --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git show "$GITHUB_SHA:docs/beta4.md" > notes.md
+          git show "$GITHUB_SHA:docs/beta4-1.md" > notes.md
           mkdir release
-          cp x86-64/ADS-B-Beta4.{cmd,py} release/
-          cp ARM64/ADS-B-Beta4.cmd release/ADS-B-Beta4-ARM64.cmd
-          (cd ARM64 && zip -q -X ../release/ADS-B-Beta4-ARM64.zip ADS-B-Beta4.cmd ADS-B-Beta4.py SHA256SUMS)
+          for ext in py cmd; do
+            cp "x86-64/ADS-B-Beta4.$ext" "release/ADS-B-Beta4-1.$ext"
+            cp "ARM64/ADS-B-Beta4.$ext" "ARM64/ADS-B-Beta4-1.$ext"
+          done
+          cp ARM64/ADS-B-Beta4.cmd release/ADS-B-Beta4-1-ARM64.cmd
+          (cd ARM64 && sha256sum ADS-B-Beta4-1.{cmd,py} > SHA256SUMS &&
+            zip -q -X ../release/ADS-B-Beta4-1-ARM64.zip ADS-B-Beta4-1.cmd ADS-B-Beta4-1.py SHA256SUMS)
           cd release
-          unzip -tq ADS-B-Beta4-ARM64.zip
-          sha256sum ADS-B-Beta4.{cmd,py} ADS-B-Beta4-ARM64.{cmd,zip} > SHA256SUMS
+          unzip -tq ADS-B-Beta4-1-ARM64.zip
+          sha256sum ADS-B-Beta4-1.{cmd,py} ADS-B-Beta4-1-ARM64.{cmd,zip} > SHA256SUMS
           sha256sum -c SHA256SUMS
       - name: Publish only the tested Linux prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$TAG" release/ADS-B-Beta4.{cmd,py} release/ADS-B-Beta4-ARM64.{cmd,zip} release/SHA256SUMS \
+          gh release create "$TAG" release/ADS-B-Beta4-1.{cmd,py} release/ADS-B-Beta4-1-ARM64.{cmd,zip} release/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "ADS-B Platform · Beta 4 for Linux and WSL 2" --notes-file notes.md
+            --title "ADS-B Platform · Beta 4.1 for Linux and WSL 2" --notes-file notes.md

@@ -4,12 +4,12 @@ Try an ADS-B receiver on Linux or Windows with WSL 2. The three-minute test feed
 
 | Computer | File |
 | --- | --- |
-| Windows with WSL 2, Intel or AMD | [ADS-B-Beta4.cmd](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4.cmd) |
-| Native Linux, Intel or AMD 64-bit | [ADS-B-Beta4.py](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4.py) |
-| Windows with WSL 2, ARM64 | [ADS-B-Beta4-ARM64.cmd](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4-ARM64.cmd) |
-| Linux, ARM64 | [ADS-B-Beta4-ARM64.zip](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4-ARM64.zip) · Extract before running |
+| Windows with WSL 2, Intel or AMD | [ADS-B-Beta4.cmd](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4.cmd) |
+| Native Linux, Intel or AMD 64-bit | [ADS-B-Beta4.py](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4.py) |
+| Windows with WSL 2, ARM64 | [ADS-B-Beta4-ARM64.cmd](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4-ARM64.cmd) |
+| Linux, ARM64 | [ADS-B-Beta4-ARM64.zip](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4/ADS-B-Beta4-ARM64.zip) · Extract before running |
 
-[Checksums](https://github.com/tashkb-pixel/ADS-B_Platform/releases/download/v0.1.0-beta.4/SHA256SUMS) · [Setup, live receivers and removal](https://github.com/tashkb-pixel/ADS-B_Platform/blob/v0.1.0-beta.4/linux/README.md) · [Separate Raspberry Pi 3 B+ image](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.2)
+[Checksums](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4/SHA256SUMS) · [Setup, live receivers and removal](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4/linux/README.md) · [Separate Raspberry Pi 3 B+ image](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.2)
 
 ## Run a quick test
 
@@ -37,4 +37,4 @@ The release candidate passed 30-minute trials in Ubuntu 26.04 and Debian 13 on W
 
 **Hardware testing is still needed.** The bundled decoder supports simulated traffic. For live reception, the setup wizard can use an existing readsb installation or build a USB-capable decoder. USB reception and unattended startup after a real reboot still need testing on physical receivers.
 
-I’m actively developing this project. Some code and documentation were generated with AI assistance. [Tell me what worked or report a problem](https://github.com/tashkb-pixel/ADS-B_Platform/issues) with your distribution, CPU architecture, test mode and any error message. Remove private station details before posting.
+I’m actively developing this project. Some code and documentation were generated with AI assistance. [Tell me what worked or report a problem](https://github.com/Jordan-Becker/ADS-B_Platform/issues) with your distribution, CPU architecture, test mode and any error message. Remove private station details before posting.

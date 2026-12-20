@@ -15,4 +15,4 @@ Try the nine dashboard pages, zoom and pan in Playback, and check that the expor
 
 Python and JavaScript checks cover recording, recovery, station settings, event handling, aircraft symbols and the local demo. Browser checks used simulated data at phone and desktop widths. Hardware, live feeder connections and a fresh Raspberry Pi installation still need testing. Keep existing stations on their current installations.
 
-[Report a problem](https://github.com/tashkb-pixel/ADS-B_Platform/issues) with your operating system, browser, Python version and steps to reproduce. Please omit station identifiers, position, logs with account details and real recordings.
+[Report a problem](https://github.com/Jordan-Becker/ADS-B_Platform/issues) with your operating system, browser, Python version and steps to reproduce. Please omit station identifiers, position, logs with account details and real recordings.

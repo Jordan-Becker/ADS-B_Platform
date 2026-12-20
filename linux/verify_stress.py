@@ -11,7 +11,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from verify import PY, get, await_ready, halt
+from verify import PY, get, await_ready, halt, check_dashboard
 
 
 def verify(folder, seconds, require_service):
@@ -56,7 +56,7 @@ def verify(folder, seconds, require_service):
         assert json.loads(path.read_bytes()) == report
         assert original.read_text() == 'existing file'
         assert not any(x in raw for x in (b'127.0.0.1', b'TEST124', b'abc123', b'/home/', b'/tmp/', b'"lat"', b'"lon"'))
-        assert report['version'] == '0.1.0-beta.4'
+        check_dashboard(url, report, 500)
         t = report['test']
         assert t['wizard'] and t['restarts'] == 1 and t['recovery_s'] <= 18
         assert t['stage'] == 'complete' and t['elapsed_s'] >= seconds

@@ -33,8 +33,8 @@ install -m 0644 image/welcome.html /var/www/html/index.html
 cat image/site.conf source/system/lighttpd.conf > /etc/lighttpd/conf-enabled/91-adsb-dashboard.conf
 /usr/sbin/lighttpd -tt -f /etc/lighttpd/lighttpd.conf
 systemctl enable adsb-contribute.service lighttpd.service readsb.service adsb-setup.service adsb-apply.path \
-    adsb-platform.service adsb-platform-events.service adsb-platform-replay.service
-for unit in adsb-contribute.service lighttpd.service readsb.service adsb-setup.service adsb-apply.path adsb-platform{,-events,-replay}.service; do
+    adsb-platform.service adsb-platform-events.service adsb-platform-replay.service adsb-spotter.service
+for unit in adsb-contribute.service lighttpd.service readsb.service adsb-setup.service adsb-apply.path adsb-spotter.service adsb-platform{,-events,-replay}.service; do
     systemctl is-enabled "$unit"
 done
 printf '%s\n' 'ADS-B Platform Pi 3 B+ test image. See First-boot.txt before starting.' >/boot/firmware/ADSB-PI3.TXT

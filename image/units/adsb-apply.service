@@ -9,4 +9,4 @@ RemainAfterExit=yes
 ExecStartPre=/bin/sleep 2
 ExecStart=/usr/bin/python3 -I -B /opt/adsb-platform/source/image/configure.py apply
 ExecStartPost=/usr/bin/systemctl --no-block stop adsb-setup.service
-ExecStartPost=/usr/bin/systemctl --no-block start readsb.service adsb-platform.service adsb-platform-events.service adsb-platform-replay.service
+ExecStartPost=/usr/bin/systemctl --no-block start readsb.service adsb-platform.service adsb-platform-events.service adsb-platform-replay.service adsb-spotter.service

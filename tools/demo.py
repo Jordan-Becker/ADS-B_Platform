@@ -4,6 +4,7 @@ import http.server
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -19,16 +20,30 @@ LANDING = ("/dashboard/?flight=TEST124&start=2026-12-10T02:30&end=2026-12-10T02:
 def prepare(folder):
     # All rendered pages live in a separate root. Never serve the checkout or stage.
     settings = dict(lat=40.0, lon=-105.0, elev_ft=5000, agl_ft=20, tz="UTC")
-    staged = build.stage(settings, folder / "stage")
+    staged = build.stage(settings, folder / "stage", simulated=True)
     public = folder / "public"
     web = public / "dashboard"
     shutil.copytree(staged / "web", web)
     sample_data.fixture(web, sample_data.telemetry, demo=True)
+    # Keep the index outside the served tree, just like a normal receiver.
+    config = folder / 'station.json'
+    config.write_text(json.dumps(settings),encoding='utf-8')
+    registry = public / 'tar1090/db-demo'
+    registry.mkdir(parents=True)
+    for name, table in [('A',{'BC123':{'t':'B738','r':'SIM-001'}}),
+                        ('B',{'CA987':{'t':'A320','r':'SIM-002'}}),
+                        ('icao_aircraft_types2',{})]:
+        (registry/(name+'.js')).write_text(json.dumps(table),encoding='ascii')
+    subprocess.run([sys.executable, '-I', '-B', str(staged/'spotter/spotter.py'),
+                    '--station', str(config), '--demo', '--once', '--registry', str(registry),
+                    '--telemetry', str(web/'data'), '--state', str(folder/'index'),
+                    '--public', str(web/'spotter-data'), '--archive', str(web/'replay-archive')],
+                   check=True)
     page = web / "index.html"
     html = page.read_text(encoding="utf-8").replace(
         "1090 MHz ADS-B receiver", "Beta demo · Synthetic data"
     ).replace("Live airspace", "Sample station")
-    notice = ('<p style="padding:.6em 1em;margin:0;background:#352d20;color:#ffda9e;text-align:center">'
+    notice = ('<p style="padding:.6em 1em;margin:0;background:var(--control);color:var(--accent);text-align:center">'
               'Simulated flight TEST124 · Press Play or try the prefilled flight ZIP on Export.</p>')
     page.write_text(html.replace("<main ", notice + "<main "), encoding="utf-8")
     # Some layouts hide the station subtitle. Label the refresh badge in the demo too.
@@ -36,13 +51,13 @@ def prepare(folder):
     app.write_text(app.read_text(encoding="utf-8").replace("'Delayed':'Live'", "'Paused':'Demo'"),
                    encoding="utf-8")
     tar = public / "tar1090"
-    tar.mkdir()
+    tar.mkdir(exist_ok=True)
     (tar / "index.html").write_text(
         '<!doctype html><meta charset="utf-8"><title>tar1090 demo</title>'
-        '<body style="background:#222220;color:#eee;font:16px/1.6 Arial;margin:10%">'
+        '<body style="background:#1b1d37;color:#f3f2ff;font:16px/1.6 Arial;margin:10%">'
         '<strong>Live map requires tar1090.</strong><p>The demo includes two simulated aircraft. '
         'Use Playback to follow them for ten minutes, or open Events to see the recorded samples.</p>'
-        '<a style="color:#ffca72" href="' + LANDING.replace("&", "&amp;") +
+        '<a style="color:#c4b8ff" href="' + LANDING.replace("&", "&amp;") +
         '" target="_top">Open the sample flight</a></body>', encoding="utf-8")
     (tar / "version.json").write_text('{"databaseVersion":"demo"}')
     return public

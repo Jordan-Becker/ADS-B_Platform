@@ -43,6 +43,53 @@ def traffic_route(n):
 TRAFFIC = ROUTES + tuple(traffic_route(n) for n in range(len(ROUTES) + 1, MAX_AIRCRAFT + 1))
 
 
+# These model assignments and registrations are invented. They describe only
+# the simulation, never the real aircraft that might use the same addresses.
+DEMO_TYPES = (
+    ("B748", "A5"), ("B738", "A3"), ("TB20", "A1"), ("A388", "A5"),
+    ("C30J", "A3"), ("B744", "A5"), ("PC24", "A2"), ("MD11", "A5"),
+)
+JETS = (
+    ("A320", "A3"), ("B738", "A3"), ("B77W", "A5"), ("E75L", "A3"),
+    ("A321", "A3"), ("B752", "A4"), ("B788", "A5"), ("C750", "A2"),
+    ("B763", "A5"), ("A359", "A5"), ("C17", "A5"), ("A346", "A5"),
+)
+
+
+def model(index, altitude, speed):
+    if index < len(DEMO_TYPES):
+        return DEMO_TYPES[index]
+    if altitude <= 15000 and abs(speed) < 200:
+        return ("SR22", "A1") if index % 2 else ("BE58", "A1")
+    if altitude <= 25000 and abs(speed) < 300:
+        return ("C30J", "A3") if index % 2 else ("PC12", "A1")
+    return JETS[index % len(JETS)]
+
+
+def example(index, route):
+    designator, category = model(index, route[2], route[3])
+    return dict(r=f"SIM-{index + 1:03d}", t=designator, category=category)
+
+
+EXAMPLES = {route[0]: example(i, route) for i, route in enumerate(TRAFFIC)}
+
+
+def write_registry(path, count=8):
+    """Create local tar1090-format shards only in a new simulator directory."""
+    if not len(ROUTES) <= count <= MAX_AIRCRAFT:
+        raise ValueError("Choose 8 to 500 simulated aircraft.")
+    shards = {}
+    for route in TRAFFIC[:count]:
+        code = route[0]
+        entry = EXAMPLES[code]
+        prefix, suffix = code[0].upper(), code[1:].upper()
+        shards.setdefault(prefix, {})[suffix] = dict(t=entry["t"], r=entry["r"])
+    path.mkdir(mode=0o700)
+    for prefix, shard in shards.items():
+        publish(path / (prefix + ".js"), shard)
+    return path
+
+
 def position(distance, bearing):
     """Coordinates on a small circle around the simulated antenna."""
     arc = distance / 3440.065
@@ -70,7 +117,7 @@ def aircraft(elapsed, tick, count=8, repeat_event=0):
         lat, lon, toward = position(radius, bearing)
         medical = flight == "TEST124" and 10 <= event_time < 20
         rows.append(dict(
-            hex=code, flight=flight, type="adsb_icao", category="A3", lat=lat, lon=lon,
+            hex=code, flight=flight, type="adsb_icao", lat=lat, lon=lon, **EXAMPLES[code],
             alt_baro=altitude, gs=abs(speed), track=round(toward - math.copysign(90, speed), 1) % 360,
             baro_rate=0, squawk="1200", emergency="lifeguard" if medical else "none",
             seen=0.0, seen_pos=0.0, messages=(tick + 1) * FRAMES_PER_AIRCRAFT,
@@ -98,8 +145,9 @@ def cpr(lat, lon, odd):
 
 
 def messages(row, odd):
-    # DF17 type 4 identification, category A3.
-    identity = 0x23
+    # Type 4 identification. Keep the emitter category in sync with the
+    # synthetic JSON when the test goes through an actual readsb decoder.
+    identity = 0x20 | int(row.get("category", "A3")[1])
     for char in row["flight"].ljust(8):
         identity = (identity << 6) | (ord(char) & 63)
     # Type 19 subtype 1, ground velocity with zero vertical rate.

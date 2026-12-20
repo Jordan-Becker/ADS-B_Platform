@@ -4,12 +4,12 @@ This branch builds an experimental 64-bit Raspberry Pi OS Lite Bookworm card for
 
 ## Try the test image
 
-1. Sign in to GitHub, open the successful [test workflow](https://github.com/tashkb-pixel/ADS-B_Platform/actions/workflows/pi3-test.yml), download the artifact and extract its ZIP. Artifacts expire after 14 days.
+1. Sign in to GitHub, open the successful [test workflow](https://github.com/Jordan-Becker/ADS-B_Platform/actions/workflows/pi3-test.yml), download the artifact and extract its ZIP. Artifacts expire after 14 days.
 2. Check the compressed image against the included SHA-256 and the build log. On Windows run `certutil -hashfile ADS-B-Platform-Pi3-v0.1.0-beta.3-test01.img.xz SHA256` from the extracted folder.
 3. Follow [First-boot.txt](card/First-boot.txt). Use Raspberry Pi Imager with the compressed file and keep your working card safely aside. Choose Ethernet for this first hardware test. Use your own OS login. No login or feeder credentials are provided.
 4. Confirm live traffic, replay, events and export. Reboot and check that setup stays closed, history survives, and the decoder starts without intervention. Record the board model, RTL-SDR model, power supply and pass/fail results. Keep locations, setup codes and private logs out of public issues.
 
-The card includes readsb, a local tar1090 map, the nine-page dashboard and a local recorder. It uses standard OS clock and cooling settings. Third-party feeder services, MLAT accounts, the aircraft registry and the optional board-specific fan scripts are excluded. See [receiver notes](receiver/README.md) for decoder settings and upstream sources. Runtime files under /etc/adsb-platform and /var/lib are private. Flash a spare card again to reset a test station.
+The card includes readsb, a local tar1090 map, the dashboard with local aircraft reports and a local recorder. It uses standard OS clock and cooling settings. Third-party feeder services, MLAT accounts, the aircraft registry and the optional board-specific fan scripts are excluded. See [receiver notes](receiver/README.md) for decoder settings and upstream sources. Runtime files under /etc/adsb-platform and /var/lib are private. Flash a spare card again to reset a test station.
 
 ## Build on a disposable ARM64 Linux host
 

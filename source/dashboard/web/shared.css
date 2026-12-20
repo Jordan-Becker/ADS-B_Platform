@@ -1,0 +1,42 @@
+#page-shared .panelhead, #page-shared .sh-tools { flex-wrap:wrap }
+#page-shared .sh-tools { display:flex; align-items:center; gap:8px }
+#page-shared .sh-pad { padding:11px 15px; font-variant-numeric:tabular-nums }
+#page-shared p + p { margin-top:4px }
+#page-shared .sh-help { color:var(--muted); font-size:13px; margin-top:15px }
+#page-shared .sh-help summary { cursor:pointer; color:var(--link); text-decoration:underline; width:fit-content; max-width:100% }
+#page-shared .sh-help p { margin-top:7px; max-width:96ch }
+#page-shared #sh-notice { margin-top:6px; color:var(--muted) }
+#sh-report { margin-left:5px; font-size:13px }
+#sh-grid { display:grid; grid-template-columns:minmax(330px,2fr) minmax(550px,3fr); gap:14px; margin-top:14px; align-items:start }
+#sh-zone { padding:6px 8px; font-size:13px }
+#sh-filter { width:100%; margin-top:4px; padding:8px; border:1px solid var(--control-line); border-radius:2px; font:14px var(--sans); color:var(--text); background:var(--panel) }
+#page-shared .sh-scroll { overflow:auto; max-height:36rem; scrollbar-color:var(--control-line) var(--panel) }
+#page-shared table { border-collapse:separate; border-spacing:0; width:100%; text-align:left; font-size:13px; font-variant-numeric:tabular-nums }
+#page-shared th, #page-shared td { border-block-end:1px solid var(--line); padding:7px 10px; white-space:nowrap }
+#page-shared thead th { position:sticky; top:0; background:var(--panel-deep); color:var(--muted); font:600 12px var(--sans) }
+#page-shared tbody tr:nth-child(even) { background:var(--stripe) }
+#sh-list th + th, #sh-list td + td { text-align:right }
+#sh-list button { padding:3px 2px; background:none; color:var(--link); border:0; text-decoration:underline; text-underline-offset:2px; font-weight:bold }
+#sh-list td small { display:block; padding-inline:2px; color:var(--muted); font-size:12px }
+#page-shared #sh-list tr.sh-selected { background:var(--selected); box-shadow:inset 3px 0 var(--accent) }
+#sh-frames td { font:12.5px var(--mono) }
+#sh-frames.sh-no-signal tr > :nth-child(3) { display:none }
+#sh-span { margin-left:6px }
+#sh-dates { font-size:12px }
+@media(max-width:980px) {
+  #sh-grid { grid-template-columns:minmax(0,1fr) }
+  #page-shared #sh-list { max-height:15rem }
+}
+@media(max-width:570px) {
+  #page-shared .sh-pad { padding:10px 12px }
+  #page-shared th, #page-shared td { padding:6px }
+  #sh-filter { font-size:16px }
+  #sh-report, #sh-span { display:block; margin:3px 0 0 }
+  #sh-frames, #sh-frames thead, #sh-frames tbody { display:block }
+  #sh-frames tr { display:grid; grid-template-columns:1fr 44px 60px }
+  #sh-frames.sh-no-signal tr { grid-template-columns:1fr 44px }
+  #sh-frames thead { position:sticky; top:0 }
+  #page-shared #sh-frames thead th:last-child { position:absolute; clip-path:inset(50%) }
+  #page-shared #sh-frames td { border:0; font-size:12px }
+  #page-shared #sh-frames td:last-child { grid-column:1/-1; padding-block:0 7px; border-bottom:1px solid var(--line); color:var(--muted) }
+}

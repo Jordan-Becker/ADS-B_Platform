@@ -1,21 +1,41 @@
 <style>
-#lab4{font:15px/1.5 Arial,sans-serif;background:#25241f;border-bottom:1px solid #514c40;color:#ebe9e4;padding:8px 2.5%}
-#lab4 .row4{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;max-width:1440px;margin:auto}
-#lab4 a,#lab4 summary{cursor:pointer;color:#f5bc72;text-decoration:underline;text-underline-offset:3px}
-#lab4 summary{display:inline-block}#lab4 strong{color:#f5bc72}#lab4 button{padding:3px 10px;font-size:14px}
-#lab4 .checks{display:flex;flex-wrap:wrap;gap:6px 18px}#lab4 .ready{color:#c2d496}#lab4 p{margin:5px 0}
-#lab4 details{max-width:1440px;margin:0 auto}#lab4 summary{font-size:14px}
-#lab4 #progress4{flex:1 1 150px}
+#lab4{width:min(100%,var(--shell));margin:var(--gap) auto 0;padding-inline:var(--edge);font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums}
+#lab4 .inner4{padding:12px var(--ip);border:1px solid var(--stroke);border-radius:var(--rad);background:var(--glass);box-shadow:var(--shadow);overflow-wrap:anywhere}
+#lab4 .row4,#lab4 .checks4{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+#lab4 strong{font-size:15px;letter-spacing:-.015em;color:var(--heading)}
+#lab4 .grow4{flex:1 1 220px;font-weight:600}
+#lab4 .ready4{color:var(--green)}
+#lab4 .error4{color:var(--bad)}
+#lab4 .dim4,#lab4 details{color:var(--muted);font-size:13px}
+#lab4 a,#lab4 summary{font:600 13px/1.5 var(--sans);color:var(--link);cursor:pointer;text-decoration:none}
+#lab4 a:hover,#lab4 summary:hover{text-decoration:underline;text-underline-offset:3px}
+#lab4 .subtlebtn{min-height:34px;padding:6px 14px}
+#lab4 details{margin-top:5px}
+#lab4 summary{width:fit-content;padding-block:3px}
+#lab4 .checks4{padding-top:9px;margin-top:6px;border-top:1px solid var(--line);font-weight:600;color:var(--text)}
+#lab4 p{margin:6px 0 0}
+@media(max-width:740px){
+  #lab4 .row4{gap:5px 12px}
+  #lab4 .grow4{flex-basis:100%;font-size:13px}
+  #lab4 .subtlebtn{margin-left:auto}
+  #lab4 summary{min-height:30px}
+}
 </style>
 <aside id="lab4" aria-label="Linux receiver checks">
-<div class="row4"><strong>Beta 4 · %%MODE%%</strong>
-<span id="progress4" role="status">Starting Linux services…</span>
-<a href="/beta4/report.json" download="ADS-B-Beta4-check.json">Download test report</a>
-<!-- demo --><button id="stop4" type="button">Stop test</button><!-- end --></div>
-<details><summary>Receiver checks</summary>
-<div class="checks" id="checks4"></div>
-<!-- demo --><p>Eight simulated aircraft · TEST124 reports a brief medical indication after 10 seconds. Open Events to review it. Playback and radio messages appear after the minute rolls over. All times use UTC.</p><!-- end -->
-<p>The report includes software versions, architecture, counts and test results. It excludes aircraft messages, usernames, addresses and station coordinates.</p></details>
+  <div class="inner4">
+    <div class="row4">
+      <strong>Beta 4.1 · %%MODE%%</strong>
+      <span id="progress4" class="grow4" role="status">Starting Linux services…</span>
+      <a href="/beta4/report.json" download="ADS-B-Beta4-check.json">Download test report</a>
+      <!-- demo --><button class="subtlebtn" id="stop4" type="button">Stop test</button><!-- end -->
+    </div>
+    <details>
+      <summary>Receiver checks</summary>
+      <div class="checks checks4" id="checks4"></div>
+      <!-- demo --><p>Eight simulated aircraft. Open Events after 10 seconds for TEST124’s medical indication. Playback and radio messages appear after the minute rolls over. Times are UTC.</p><!-- end -->
+      <p>The report includes software versions, architecture, counts and test results. It excludes aircraft messages, usernames, addresses and station coordinates.</p>
+    </details>
+  </div>
 </aside>
 <script>
 (()=>{
@@ -27,17 +47,21 @@ async function poll(){
  const r=await fetch('/beta4/status.json',{cache:'no-store'});if(!r.ok)throw Error();
  const d=await r.json();if(ended)return;
  const checks=Object.entries(d.checks),n=checks.filter(([,v])=>v).length;
- progress.classList.toggle('ready',n===checks.length);
+ progress.className='grow4'+(n===checks.length?' ready ready4':'');
  progress.textContent=(n===checks.length?'All checks passed':n+' of '+checks.length+' checks passed')+' · Sharing '+(d.sharing?'on':'off');
  get('checks4').replaceChildren(...checks.map(([k,v])=>{
- const el=document.createElement('span');el.textContent=k+(v?' ✓':' · waiting');if(v)el.className='ready';return el;}));
- }catch{if(!ended)progress.textContent='Receiver offline'}
+ const el=document.createElement('span');el.textContent=k+(v?' ✓':' · waiting');if(v)el.className='ready ready4';return el;}));
+ }catch{if(!ended){progress.className='grow4 error4';progress.textContent='Receiver offline · Retrying…'}}
  if(!ended)setTimeout(poll,2500);
 }
 if(stop)stop.onclick=async()=>{
  stop.disabled=true;
  try{let r=await fetch('/beta4/stop',{method:'POST',headers:{'X-ADSB-Lab':'stop'}});if(!r.ok)throw Error();
- ended=true;document.body.replaceChildren(Object.assign(document.createElement('p'),{textContent:'Test stopped. Close this tab or run the same command to start again.'}));}
+ ended=true;
+ const notice=document.createElement('p');
+ notice.style.cssText='margin:24px;font:16px/1.5 var(--sans)';
+ notice.textContent='Test stopped. Close this tab or run the same command to start again.';
+ document.body.replaceChildren(notice);}
  catch{stop.disabled=false;progress.textContent='Use Ctrl+C in the terminal to stop.'}
 };
 poll();
