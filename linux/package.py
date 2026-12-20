@@ -109,7 +109,7 @@ exit /b %errorlevel%
 
 :validate
 rem WSL can read quotes in the distribution argument literally. Only pass simple names unquoted.
-set target 2>nul | "%SystemRoot%\System32\findstr.exe" /i /r /x "target=[a-z0-9][a-z0-9_.-]*" >nul
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "if ($env:target -cmatch '\A[A-Za-z0-9][A-Za-z0-9_.-]*\z') { exit 0 } else { exit 2 }"
 if "%errorlevel%"=="0" exit /b 0
 echo Use a distribution name with letters, numbers, dots, underscores or hyphens.
 exit /b 2
