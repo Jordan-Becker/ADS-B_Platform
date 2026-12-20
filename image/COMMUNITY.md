@@ -1,4 +1,4 @@
-# Shared traffic in Beta 3
+# Shared traffic in the Beta 4.2 Pi image
 
 This test image connects to `adsbplatform.duckdns.org:48479` over HTTPS if you save the sharing option. The card includes the relay’s public certificate. The current public Beta 2 has no community sender.
 

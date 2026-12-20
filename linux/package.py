@@ -23,6 +23,10 @@ linux/web.py
 linux/panel.html
 linux/map.html
 linux/decoder.py
+linux/usb_setup.py
+linux/reception.py
+linux/feeders.py
+docs/feeding.md
 linux/simulate.py
 linux/sender.py
 linux/shared.py
@@ -120,7 +124,7 @@ if /i not "%~1"=="wizard" exit /b 0
 goto wizard
 
 :run
-echo ADS-B Platform Beta 4 - %action% in "%target%"
+echo ADS-B Platform Beta 4.2 - %action% in "%target%"
 wsl.exe -d %target% --exec python3 -I -B -u -c "import sys,base64,hashlib; b=base64.b64decode(sys.stdin.buffer.read().split(b'@@BETA4@@')[-1]); hashlib.sha256(b).hexdigest()=='DIGEST' or sys.exit('Download incomplete.'); exec(compile(b,'beta4','exec'))" %action% %batch% < "%launcher%"
 if not "%errorlevel%"=="0" (
   echo Run "%launcher%" list to check installed distributions. Linux needs Python 3.10 or newer.

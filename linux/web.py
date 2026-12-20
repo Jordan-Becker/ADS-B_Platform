@@ -128,7 +128,7 @@ def enhance(web, mode):
         addon=re.sub(r'<!-- demo -->.*?<!-- end -->','',addon,flags=re.S)
     f=web/'index.html'
     html=f.read_text(encoding='utf8').replace('<main id="content"',addon+'\n<main id="content"')
-    html=html.replace('1090 MHz ADS-B receiver','Linux beta 4.1 · '+labels[mode]).replace(
+    html=html.replace('1090 MHz ADS-B receiver','Linux beta 4.2 · '+labels[mode]).replace(
         'Interactive tar1090 aircraft map','Local aircraft scope')
     if mode in ('demo','stress'):
         html=html.replace('Live airspace','Simulated airspace')

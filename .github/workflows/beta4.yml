@@ -1,8 +1,19 @@
-name: Beta 4.1 · Linux and WSL
+name: Beta 4.2 · Linux and WSL test
 
 on:
   push:
     branches: [beta4-linux-test]
+    paths:
+      - '.github/workflows/beta4.yml'
+      - '.github/ubuntu-deps.sh'
+      - 'linux/**'
+      - 'source/**'
+      - 'tests/**'
+      - 'tools/**'
+      - 'image/receiver/pins.sh'
+      - 'docs/feeding.md'
+      - 'docs/component-licenses.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 permissions:
@@ -44,13 +55,15 @@ jobs:
         run: python3 -I -B linux/package.py dist
       - name: Test demo, recording, replay, privacy, restart and uninstall
         run: python3 -I -B linux/verify.py dist
+      - name: Test the existing receiver path and simultaneous local feeders
+        run: python3 -I -B linux/verify_existing.py dist
       - name: Compile readsb and feed it eight aircraft over loopback
         run: |
           bash .github/ubuntu-deps.sh ca-certificates git gcc make libc6-dev libusb-1.0-0-dev librtlsdr-dev libncurses-dev zlib1g-dev libzstd-dev pkg-config
           python3 -I -B linux/verify.py dist --native
 
   portable:
-    name: Offline Beta 4 / ${{ matrix.cpu }}
+    name: Offline Beta 4.2 / ${{ matrix.cpu }}
     strategy:
       fail-fast: false
       matrix:
@@ -82,10 +95,16 @@ jobs:
           else
             python3 -I -B linux/verify_stress.py dist
           fi
+      - name: Name the checked packages for field testing
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          for f in cmd py; do mv "ADS-B-Beta4.$f" "ADS-B-Beta4-2.$f"; done
+          sha256sum ADS-B-Beta4-2.{cmd,py} > SHA256SUMS
       - name: Upload tested candidate with decoder and corresponding source
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ADS-B-Beta4-${{ matrix.cpu }}
+          name: ADS-B-Beta4-2-${{ matrix.cpu }}
           path: dist/
           retention-days: 30
           if-no-files-found: error
@@ -125,7 +144,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n ADS-B-Beta4-x86-64 -D dist
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n ADS-B-Beta4-2-x86-64 -D dist
           (cd dist && sha256sum -c SHA256SUMS)
       - name: Prepare a fresh system with only the runtime packages
         env:
@@ -147,52 +166,4 @@ jobs:
       - name: Run batch test as an unprivileged user with only loopback
         run: |
           docker run --rm --network=none --mount "type=bind,source=$PWD/dist,target=/dist,readonly" adsb-rc-check \
-            python3 -I -B -u /dist/ADS-B-Beta4.py quick --batch --duration 100
-
-  publish-beta4:
-    name: Publish Beta 4.1 for Linux and WSL testing
-    needs: [receiver, portable, windows, distributions]
-    if: >-
-      github.repository_id == '1495603275' &&
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/beta4-linux-test' &&
-      github.event.before == '8fa2b7ef1b8d18f4fc0f13277a5ec9c9e58476cd'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 6
-    permissions:
-      actions: read
-      contents: write
-    env:
-      TAG: v0.1.0-beta.4.1
-    steps:
-      - name: Verify packages from this run and assemble release assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          for arch in x86-64 ARM64; do
-            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n "ADS-B-Beta4-$arch" -D "$arch"
-            (cd "$arch" && sha256sum -c SHA256SUMS)
-          done
-          git init --quiet
-          git fetch --quiet --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git show "$GITHUB_SHA:docs/beta4-1.md" > notes.md
-          mkdir release
-          for ext in py cmd; do
-            cp "x86-64/ADS-B-Beta4.$ext" "release/ADS-B-Beta4-1.$ext"
-            cp "ARM64/ADS-B-Beta4.$ext" "ARM64/ADS-B-Beta4-1.$ext"
-          done
-          cp ARM64/ADS-B-Beta4.cmd release/ADS-B-Beta4-1-ARM64.cmd
-          (cd ARM64 && sha256sum ADS-B-Beta4-1.{cmd,py} > SHA256SUMS &&
-            zip -q -X ../release/ADS-B-Beta4-1-ARM64.zip ADS-B-Beta4-1.cmd ADS-B-Beta4-1.py SHA256SUMS)
-          cd release
-          unzip -tq ADS-B-Beta4-1-ARM64.zip
-          sha256sum ADS-B-Beta4-1.{cmd,py} ADS-B-Beta4-1-ARM64.{cmd,zip} > SHA256SUMS
-          sha256sum -c SHA256SUMS
-      - name: Publish only the tested Linux prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$TAG" release/ADS-B-Beta4-1.{cmd,py} release/ADS-B-Beta4-1-ARM64.{cmd,zip} release/SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "ADS-B Platform · Beta 4.1 for Linux and WSL 2" --notes-file notes.md
+            python3 -I -B -u /dist/ADS-B-Beta4-2.py quick --batch --duration 100

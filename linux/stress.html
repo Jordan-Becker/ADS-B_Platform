@@ -35,7 +35,7 @@
 <aside id="lab4" aria-label="Beta 4 receiver test">
   <div class="inner4">
     <div class="row4">
-      <strong>Beta 4.1 · Simulated test</strong>
+      <strong>Beta 4.2 · Simulated test</strong>
       <span id="progress4" class="grow4" role="status">Starting readsb…</span>
       <a href="/beta4/report.json" download="ADS-B-Beta4-check.json">Download test report</a>
       <button class="subtlebtn" id="stop4" type="button">Stop test</button>
@@ -103,7 +103,7 @@
     el('recovery').textContent='Collector restarts · '+number(t.restarts)+'. One restart is intentional about 40 seconds into the test.';
     el('service').className=service.status==='failed'?'error4':'';
     el('service').textContent='User service restart · '+(service.status||'waiting')+(service.reason?' · '+service.reason:'');
-    el('wizard').textContent='Setup wizard practice · '+(t.wizard?'passed':finished?'incomplete':'waiting');
+    el('wizard').textContent='Setup practice · '+(t.wizard&&t.feeder_setup&&t.usb_practice?'passed':finished?'incomplete':'waiting')+' · USB reception untested';
   }
   async function poll(){
     if(ended)return;

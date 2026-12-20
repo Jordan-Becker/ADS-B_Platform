@@ -21,6 +21,9 @@ ROOT=HERE.parent
 sys.path[:0]=[str(HERE),str(ROOT/'tools')]
 import build
 import decoder
+import usb_setup
+import reception
+import feeders
 import web
 import startup
 import simulate
@@ -28,8 +31,10 @@ import shared
 import stress
 import wizard
 
-VERSION='0.1.0-beta.4.1'
+VERSION='0.1.0-beta.4.2'
 BASE=Path.home()/'.local/share/adsb-platform-beta4'
+EXISTING_SOURCE=Path('/run/readsb')
+EXISTING_PORT=30005
 RUNTIME=BASE/'runtime'
 SITE=BASE/'station.json'
 UNIT=Path.home()/'.config/systemd/user/adsb-platform-beta4.service'
@@ -165,6 +170,16 @@ def summary(mode,files,started,children,system_info):
         recorded_messages=archive.get('radioMessages',0),events=events.get('total',0),
         checks=checks,passed=all(checks.values()) and all(p.poll() is None for p in children.values()))
 
+def output_port(base):
+    if feeders.enabled(base):
+        feeders.require_port()
+        return feeders.PORT
+    port=free_port()
+    while port==feeders.PORT:
+        port=free_port()
+    return port
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(('127.0.0.1',0))
@@ -210,11 +225,11 @@ def launch(mode, port, duration=3600, count=500, batch=False):
         info=decoder.probe()
         if any(info[k] for k in ['readsb_active','readsb_json','readsb_service','dump1090_active','dump1090_json']):
             raise ValueError('Existing decoder detected. Leave it running and use existing mode.')
-        if info['rtl_count']!=1 or info['rtl_accessible']!=1:
-            raise ValueError('Expected one accessible RTL-SDR. Run doctor to check USB permissions.')
+        if info['rtl_count']!=1 or info['rtl_accessible']!=1 or info.get('rtl_bound'):
+            raise ValueError(info.get('usb_advice') or 'Expected one available RTL-SDR. Run usb status.')
         if not (BASE/'bin/readsb').is_file():
             raise ValueError('Build the native decoder first with build-decoder.')
-    if mode=='existing' and not Path('/run/readsb/aircraft.json').is_file():
+    if mode=='existing' and not (EXISTING_SOURCE/'aircraft.json').is_file():
         raise ValueError('No local /run/readsb/aircraft.json. Use demo or set up live mode.')
     started=time.time()
     system_info=system()
@@ -243,7 +258,7 @@ def launch(mode, port, duration=3600, count=500, batch=False):
         tmp=Path(session)
         main=build.stage(station,tmp/'stage',simulated=demo)
         replay=tmp/'stage/opt/adsb-platform-replay'
-        source=Path('/run/readsb') if mode=='existing' else tmp/'readsb'
+        source=EXISTING_SOURCE if mode=='existing' else tmp/'readsb'
         if mode!='existing': source.mkdir()
         files=dict(test=timed,source=source,telemetry=tmp/'telemetry',monitor=profile/'monitor',
                    archive=profile/'archive',events=profile/'events/public',web=main/'web',
@@ -252,7 +267,16 @@ def launch(mode, port, duration=3600, count=500, batch=False):
             files['samples']=simulate.write_registry(tmp/'sample-registry',8 if mode=='demo' else count)
         files['shared']=shared.prepare(tmp,profile,mode)
         web.enhance(files['web'],mode)
-        def snapshot(): return summary(mode,files,started,children,system_info)
+        monitor=reception.Monitor(source,profile,mode)
+        def snapshot():
+            doc=summary(mode,files,started,children,system_info)
+            if not demo:
+                doc['reception']=monitor.status()
+                doc['local_beast']=mode=='existing' or beast==feeders.PORT
+                if mode=='rtl':
+                    doc['checks']['Direct reception']=doc['reception']['verified']
+                    doc['passed'] &= doc['reception']['verified']
+            return doc
         def report(): return trial.result if trial is not None and trial.result else snapshot()
         server=web.viewer(port,files=files,diagnostics=report,stop=stop,demo=demo)
         def stop_children():
@@ -268,7 +292,7 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                         p.kill()
                         p.wait()
         try:
-            beast=30005
+            beast=EXISTING_PORT
             if timed:
                 command,feed,beast=stress.command(binary,station,source,tmp)
                 proc=spawn('decoder',command)
@@ -287,7 +311,9 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                 expect(s,(source/'beast.port').exists,'Simulator')
                 beast=int((source/'beast.port').read_text())
             elif mode=='rtl':
-                beast=free_port()
+                beast=output_port(BASE)
+                if beast==feeders.PORT:
+                    print('Local feeder input enabled on 127.0.0.1:30005.')
                 state=profile/'decoder'
                 state.mkdir(exist_ok=True)
                 command=decoder.live_command(BASE/'bin/readsb',station,source,state,beast)
@@ -318,10 +344,16 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                 spawn('sender',PY+[HERE/'sender.py',BASE,beast])
             if timed:
                 trial=stress.Trial(count,duration,service,rehearsal,started,read)
+                trial.info['usb_practice']=stress.usb_practice()
+                trial.info['physical_usb']='untested'
+                trial.info['feeder_setup']=feeders.exercise()
+                trial.info['two_clients']=stress.two_clients(beast)
+                print('Two local Beast readers received matching simulated frames.' if trial.info['two_clients']
+                      else 'Two-reader output check failed.')
                 trial.update(snapshot(),files,children)
             url=f'http://127.0.0.1:{server.server_port}/dashboard/'
             save(RUNTIME,dict(url=url,mode=mode))
-            print('ADS-B Platform Beta 4.1 started. Mode = '+mode,flush=True)
+            print('ADS-B Platform Beta 4.2 started. Mode = '+mode,flush=True)
             print('Open '+url,flush=True)
             if timed:
                 print(f'{count} simulated aircraft through readsb. Duration {duration//60} min {duration%60} s.')
@@ -332,6 +364,7 @@ def launch(mode, port, duration=3600, count=500, batch=False):
             passed=False
             server.timeout=.25
             due=next_note=0
+            previous_signal=None
             def save_trial(partial=False):
                 doc=report()
                 if partial:
@@ -352,6 +385,8 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                         del children[label]
                         continue
                     # Bound retries. systemd can retry the whole live stack if this limit is hit.
+                    if label=='decoder' and mode=='rtl':
+                        monitor.interrupt()
                     attempts=[t for t in failures.get(label,[]) if time.monotonic()-t<300]
                     if len(attempts)>=3: raise RuntimeError(label+' stopped repeatedly.')
                     failures[label]=attempts+[time.monotonic()]
@@ -384,10 +419,17 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                             return doc['passed']
                         print('Download the report, then select Stop test to close this window.')
                     continue
+                if not demo:
+                    monitor.update()
+                    state=monitor.status()
+                    if state['state']!=previous_signal:
+                        print(state['message'],flush=True)
+                        previous_signal=state['state']
                 if demo and not passed and report()['passed']:
                     print('PASS - Beta 4 receiver checks passed.',flush=True)
                     passed=True
         finally:
+            monitor.close()
             server.server_close()
             RUNTIME.unlink(missing_ok=True)
             stop_children()
@@ -399,7 +441,7 @@ def main():
     home()
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('action',nargs='?',default='demo',choices=['demo','live','existing','setup','status',
-        'stop','doctor','quick','soak','wizard','build-decoder','sharing','autostart','remove','install'])
+        'stop','doctor','usb','feeders','quick','soak','wizard','build-decoder','sharing','autostart','remove','install'])
     p.add_argument('setting',nargs='?',choices=['on','off','status'])
     p.add_argument('--batch',action='store_true',help='Exit after the timed run and return its result')
     p.add_argument('--duration',type=int)
@@ -411,6 +453,21 @@ def main():
         p.error('--batch requires quick or soak.')
     if args.port is not None and not (1024<=args.port<=65535 or args.port==0):
         p.error('Use port 0 or 1024 to 65535.')
+    if args.action=='usb':
+        if args.setting in ('on','off'):
+            with locked():
+                if not usb_setup.run(args.setting):
+                    sys.exit(1)
+        else:
+            usb_setup.run('status')
+        return
+    if args.action=='feeders':
+        if args.setting=='status':
+            feeders.run(BASE,'status')
+        else:
+            with locked():
+                feeders.run(BASE,args.setting)
+        return
     if args.action=='wizard':
         wizard.run(sys.modules[__name__])
         return

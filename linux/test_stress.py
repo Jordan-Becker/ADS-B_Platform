@@ -14,6 +14,24 @@ import stress
 
 
 class TrialTest(unittest.TestCase):
+    def test_usb_rehearsal_never_scans_a_device(self):
+        with patch('decoder.usb_devices', side_effect=AssertionError):
+            self.assertTrue(stress.usb_practice())
+
+    def test_feeder_output_requires_explicit_plan(self):
+        import receiver
+        with TemporaryDirectory() as folder, patch('receiver.free_port', side_effect=[30005,41234]), \
+                patch('feeders.require_port') as check:
+            base = Path(folder)
+            self.assertEqual(receiver.output_port(base), 41234)
+            check.assert_not_called()
+            (base / 'feeder-plan.json').write_text('{"version":1,"providers":["fr24"]}')
+            self.assertEqual(receiver.output_port(base), 30005)
+            check.assert_called_once_with()
+            check.side_effect=ValueError('occupied')
+            with self.assertRaisesRegex(ValueError,'occupied'):
+                receiver.output_port(base)
+
     def exercise(self, fault=None):
         moment = 0
         status = {}

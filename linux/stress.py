@@ -6,6 +6,9 @@ import os
 from pathlib import Path
 import re
 import socket
+import selectors
+import sys
+from contextlib import ExitStack
 import statistics
 import time
 
@@ -24,6 +27,56 @@ def command(binary, station, source, state):
         index = args.index(option)
         del args[index:index+2]
     return args, incoming, outgoing
+
+
+def usb_practice():
+    """Run the same selection logic with fixtures. Never enumerate a physical device."""
+    hw = dict(readsb_json=False,readsb_service=False,readsb_active=False,
+              dump1090_active=False,dump1090_json=False,usb_visible=True,
+              rtl_count=1,rtl_accessible=1,rtl_bound=0,rtl_dvb=0)
+    cases = (({},True), (dict(rtl_count=0, rtl_accessible=0),False),
+             (dict(rtl_count=2),False), (dict(rtl_accessible=0),False),
+             (dict(rtl_bound=1, rtl_dvb=1),False), (dict(readsb_active=True),False))
+    for changes, expected in cases:
+        case = {**hw, **changes}
+        decoder._usb_status(case)
+        if case['usb_ready'] is not expected:
+            return False
+    return True
+
+
+def two_clients(port, timeout=6):
+    """Check that two local consumers can read the same live Beast output."""
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1] / 'source/recording'))
+    try:
+        from radio import BeastFrames
+    finally:
+        sys.path.pop(0)
+    seen = [set(), set()]
+    parsers = [BeastFrames(), BeastFrames()]
+    deadline = time.monotonic() + timeout
+    try:
+        with ExitStack() as stack:
+            reads = stack.enter_context(selectors.DefaultSelector())
+            for i in range(2):
+                sock = stack.enter_context(socket.create_connection(('127.0.0.1', port), timeout=timeout))
+                sock.setblocking(False)
+                reads.register(sock, selectors.EVENT_READ, i)
+            while time.monotonic() < deadline:
+                for key, _ in reads.select(max(0, deadline - time.monotonic())):
+                    i = key.data
+                    data = key.fileobj.recv(16384)
+                    if not data:
+                        return False
+                    for frame in parsers[i].feed(data):
+                        seen[i].add(bytes(frame))
+                    if len(seen[0] & seen[1]) >= 4:
+                        return True
+                    if len(seen[i]) > 15000:
+                        return False
+    except OSError:
+        pass
+    return False
 
 
 def memory(children):
@@ -221,6 +274,10 @@ class Trial:
         checks['Simulated event'] = self.event
         checks['Local only'] = not doc['sharing'] and 'sender' not in children
         checks['Setup practice'] = t['wizard']
+        if 'feeder_setup' in t:
+            checks['USB setup practice'] = t['usb_practice']
+            checks['Feeder setup practice'] = t['feeder_setup']
+            checks['Two local Beast readers'] = t['two_clients']
         checks['Collector recovery'] = self.recovered
         if t['service']['status'] != 'skipped':
             checks['User service restart'] = t['service']['status'] == 'passed'
@@ -253,7 +310,7 @@ def export_windows(doc):
     try:
         for n in range(1000):
             suffix = f'-{n}' if n else ''
-            path = Path(directory) / ('ADS-B-Beta4-' + system + '-check' + suffix + '.json')
+            path = Path(directory) / ('ADS-B-Beta4-2-' + system + '-check' + suffix + '.json')
             try:
                 with path.open('x', encoding='utf-8') as f:
                     print(json.dumps(doc, indent=2), file=f)

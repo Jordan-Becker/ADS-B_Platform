@@ -68,39 +68,87 @@ def _value(path):
         return ''
 
 
-def _usb():
-    """Check the two generic Realtek IDs supported in Beta 3 without opening the radio."""
-    count = accessible = 0
+def usb_devices():
+    """Enumerate USB descriptors only. Never open the radio, EEPROM or serial number."""
     try:
-        devices = list(USB.iterdir())
+        return [path for path in USB.iterdir()
+                if _value(path / 'idVendor').lower() == '0bda'
+                and _value(path / 'idProduct').lower() in ('2832', '2838')]
     except OSError:
-        return False, 0, 0
-    for path in devices:
-        if (_value(path / 'idVendor').lower() != '0bda'
-                or _value(path / 'idProduct').lower() not in ('2832', '2838')):
-            continue
-        count += 1
-        bus, dev = (_value(path / key) for key in ('busnum', 'devnum'))
-        if not (bus.isdecimal() and dev.isdecimal()):
-            continue
-        node = NODES / bus.zfill(3) / dev.zfill(3)
-        if os.access(node, os.R_OK | os.W_OK):
-            accessible += 1
-    return True, count, accessible
+        return None
+
+
+def _driver(path):
+    # librtlsdr claims interface zero. The parent device always has a generic USB driver.
+    interface = path / (path.name + ':1.0')
+    try:
+        return (interface / 'driver').readlink().name
+    except FileNotFoundError:
+        return ''
+    except OSError:
+        return 'unknown'
+
+
+def _usb_status(hw):
+    is_wsl = ('microsoft' in platform.release().lower() or
+              bool(os.getenv('WSL_INTEROP') or os.getenv('WSL_DISTRO_NAME')))
+    hw['usb_can_fix'] = hw['usb_ready'] = False
+    if any(hw[k] for k in ('readsb_active', 'readsb_json', 'readsb_service',
+                            'dump1090_active', 'dump1090_json')):
+        return ('Another decoder or service was found. Leave it running. '
+                'Select existing mode if local readsb is producing aircraft.json.')
+    if not hw['rtl_count']:
+        if is_wsl:
+            return ('WSL 2 needs the Windows USB device attached through usbipd-win. '
+                    'See https://learn.microsoft.com/windows/wsl/connect-usb . Simulations need no USB.')
+        if not hw['usb_visible']:
+            return 'USB devices are unavailable in this Linux environment. Check USB passthrough.'
+        return 'Connect one RTL-SDR with USB ID 0bda:2832 or 0bda:2838, then run doctor.'
+    if hw['rtl_count'] > 1:
+        return 'More than one supported stick was detected. Leave only the intended receiver connected.'
+    if hw['rtl_bound'] > hw['rtl_dvb']:
+        return 'Another application or driver has claimed the radio. Check which program owns it first.'
+    if not hw['rtl_accessible'] or hw['rtl_dvb']:
+        issues = []
+        if not hw['rtl_accessible']:
+            issues.append('The Linux account lacks read and write access or the USB node is missing.')
+        if hw['rtl_dvb']:
+            issues.append('The DVB television driver has claimed this receiver.')
+        if is_wsl:
+            issues.append('Check WSL USB attachment and permissions with usbipd-win or use native Linux.')
+        elif os_release().get('ID') in ('debian', 'ubuntu'):
+            hw['usb_can_fix'] = True
+            issues.append('Use usb on to review a port-specific udev rule, then reconnect the stick.')
+        else:
+            issues.append('Check local udev permissions and driver policy for this stick.')
+        return ' '.join(issues)
+    hw['usb_ready'] = True
+    return 'One accessible RTL-SDR detected. Confirm actual reception in live mode.'
 
 
 def probe():
     """No serials, locations, account names, process arguments or radio data."""
-    visible, count, accessible = _usb()
+    devices = usb_devices()
+    accessible = bound = dvb = 0
+    for path in devices or ():
+        driver = _driver(path)
+        bound += bool(driver)
+        dvb += driver == 'dvb_usb_rtl28xxu'
+        bus, dev = (_value(path / key) for key in ('busnum', 'devnum'))
+        if bus.isdecimal() and dev.isdecimal():
+            node = NODES / bus.zfill(3) / dev.zfill(3)
+            accessible += os.access(node, os.R_OK | os.W_OK)
     try:
         names = {_value(p / 'comm') for p in PROC.iterdir() if p.name.isdecimal()}
     except OSError:
         names = set()
-    return {
+    hw = {
         'machine': platform.machine(),
-        'usb_visible': visible,
-        'rtl_count': count,
+        'usb_visible': devices is not None,
+        'rtl_count': len(devices or ()),
         'rtl_accessible': accessible,
+        'rtl_bound': bound,
+        'rtl_dvb': dvb,
         'readsb_installed': bool(shutil.which('readsb')),
         'readsb_service': any((p / 'readsb.service').is_file() for p in UNIT_DIRS),
         'readsb_active': 'readsb' in names,
@@ -109,6 +157,8 @@ def probe():
         'dump1090_json': any((RUN / name / 'aircraft.json').is_file()
                              for name in ('dump1090', 'dump1090-fa', 'dump1090-mutability')),
     }
+    hw['usb_advice'] = _usb_status(hw)
+    return hw
 
 
 def build_decoder(prefix: Path, install_deps: bool = False) -> Path:

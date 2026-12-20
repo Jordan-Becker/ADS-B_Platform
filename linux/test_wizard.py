@@ -50,6 +50,29 @@ class TestWizard(unittest.TestCase):
         with patch('builtins.input', side_effect=answers), redirect_stdout(io.StringIO()):
             return wizard.run(self.r)
 
+    def test_usb_menu_is_scoped_to_repairable_devices(self):
+        self.r.usb_setup = Mock()
+        self.assertTrue(self.setup_inputs('4'))
+        self.r.usb_setup.run.assert_called_once_with('status')
+        self.hw.update(usb_can_fix=True)
+        self.r.usb_setup.run.reset_mock()
+        self.setup_inputs('4')
+        self.assertEqual([c.args[0] for c in self.r.usb_setup.run.call_args_list], ['status', 'on'])
+        self.assertFalse(self.r.SITE.exists())
+        self.r.consent.assert_not_called()
+
+    def test_bound_radio_cannot_select_autostart(self):
+        self.hw.update(rtl_bound=1, usb_advice='Check the driver.')
+        self.assertTrue(self.setup_inputs('1', *self.coordinates, 'BUILD', '', 'APPLY'))
+        self.r.startup.configure.assert_not_called()
+
+    def test_feeder_menu_leaves_station_unchanged(self):
+        self.r.feeders = Mock()
+        self.assertTrue(self.setup_inputs('5'))
+        self.r.feeders.run.assert_called_once_with(self.r.BASE)
+        self.assertFalse(self.r.SITE.exists())
+        self.r.consent.assert_not_called()
+
     def test_automated_practice_only_needs_validation(self):
         with patch('builtins.input', side_effect=AssertionError):
             self.assertTrue(wizard.run(SimpleNamespace(build=build), practice=True))

@@ -27,7 +27,7 @@ def verify(folder, seconds, require_service):
     os.environ['ADSB_TEST_DIR'] = str(out)
     osinfo = platform.freedesktop_os_release()
     system = '-'.join(re.sub(r'[^a-zA-Z0-9.-]', '_', osinfo.get(k,'unknown'))[:32] for k in ('ID','VERSION_ID'))
-    original = out / f'ADS-B-Beta4-{system}-check.json'
+    original = out / f'ADS-B-Beta4-2-{system}-check.json'
     original.write_text('existing file')
     args = PY + ['-c', command, 'soak', '--duration', str(seconds)]
     with launcher.open('rb') as stream:
@@ -58,6 +58,9 @@ def verify(folder, seconds, require_service):
         assert not any(x in raw for x in (b'127.0.0.1', b'TEST124', b'abc123', b'/home/', b'/tmp/', b'"lat"', b'"lon"'))
         check_dashboard(url, report, 500)
         t = report['test']
+        assert t['physical_usb'] == 'untested' and t['usb_practice']
+        assert t['two_clients'] and t['feeder_setup']
+        assert not (base / 'feeder-plan.json').exists()
         assert t['wizard'] and t['restarts'] == 1 and t['recovery_s'] <= 18
         assert t['stage'] == 'complete' and t['elapsed_s'] >= seconds
         assert t['service']['status'] in (('passed',) if require_service else ('passed','skipped'))

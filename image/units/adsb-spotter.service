@@ -5,7 +5,9 @@ After=adsb-platform-replay.service adsb-platform.service
 
 [Service]
 Type=simple
-DynamicUser=yes
+# The indexer requires a real StateDirectory, not a DynamicUser symlink.
+User=adsb-spotter
+Group=adsb-spotter
 LoadCredential=station:/etc/adsb-platform/station.json
 ExecStart=/usr/bin/python3 -I -B /opt/adsb-platform/current/spotter/spotter.py --station %d/station --state /var/lib/adsb-spotter --public /run/adsb-spotter --archive /var/lib/adsb-platform-replay/archive --telemetry /run/adsb-platform
 StateDirectory=adsb-spotter

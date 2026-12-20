@@ -1,5 +1,5 @@
 ADS-B Platform
-Raspberry Pi 3 B+ Beta 3 test 01 | First boot
+Raspberry Pi 3 B+ Beta 4.2 test 01 | First boot
 
 Use a spare microSD card of 16 GB or larger. Flashing erases the selected
 card. Set your current working card aside. Connect the Pi only to a trusted
@@ -98,5 +98,17 @@ may suggest a coverage area. No inbound router changes are needed.
 
        sudo /usr/local/sbin/adsb-check
 
-   No third-party feeder accounts are included. Sending data to other
-   networks requires separate registration and configuration.
+   Check that a real flight appears in Playback, Spotting and Records.
+   Leave the Pi powered for at least 24 hours. Run sudo adsb-check
+   and look for PASS on continuous sampling before rebooting. After
+   reboot, wait for traffic and check again. Confirm reception across
+   boots, preserved history and a closed setup page. WAIT means the
+   hardware test is incomplete, even if service checks pass.
+
+6. Optional feeder setup
+
+   Run adsb-feeders as your normal user to choose networks and see
+   provider instructions. Each needs a separate account or client.
+   Point them at the existing Beast source on 127.0.0.1 port 30005.
+   Run adsb-feeders status after setup. Confirm uploads with each
+   provider. No account keys are included.

@@ -16,13 +16,14 @@ def check(label, ok):
 
 if not Path('/etc/adsb-platform/configured').is_file():
     sys.exit('Finish local station setup on port 8080 before checking the receiver.')
-for unit in ['lighttpd','readsb','adsb-platform','adsb-platform-events','adsb-platform-replay']:
+for unit in ['lighttpd','readsb','adsb-platform','adsb-platform-events','adsb-platform-replay','adsb-spotter','adsb-reception']:
     check(unit, subprocess.run(['systemctl','is-active','--quiet',unit+'.service']).returncode == 0)
 with socket.socket() as s:
     s.settimeout(2)
     check('One-time setup closed', s.connect_ex(('127.0.0.1',8080)) != 0)
 opener = build_opener(ProxyHandler({}))
 for path in ['/tar1090/','/dashboard/','/dashboard/data/live.json','/dashboard/replay-archive/index.json',
+             '/dashboard/spotter-data/status.json','/dashboard/spotter-data/records.json',
              '/tar1090/data/aircraft.json','/tar1090/data/receiver.json']:
     try:
         with opener.open('http://127.0.0.1'+path, timeout=5) as r:
@@ -30,12 +31,30 @@ for path in ['/tar1090/','/dashboard/','/dashboard/data/live.json','/dashboard/r
             ok = r.status == 200 and bool(data)
             if path.endswith('.json'):
                 value = json.loads(data)
+                if path.endswith('/status.json'):
+                    ok = ok and abs(time.time()-float(value['ts'])) < 60 and not value['issue']
                 if path.endswith('/aircraft.json'):
                     ok = ok and abs(time.time()-float(value['now'])) < 30
-                    print('      Aircraft in snapshot:',len(value['aircraft']))
+                    count = sum(isinstance(a.get('seen'),(int,float)) and 0 <= a['seen'] <= 30
+                                for a in value['aircraft'])
+                    print('      Aircraft heard within 30 seconds:', count)
+                    if not count:
+                        print('WAIT  Live reception unconfirmed. Check the antenna and retry during traffic.')
         check(path, ok)
     except (OSError,ValueError,KeyError,TypeError):
         check(path,False)
+try:
+    evidence = json.loads(Path('/run/adsb-reception/status.json').read_bytes())
+    fresh = abs(time.time() - evidence['updated']) <= 20
+    check('Reception monitor updated', fresh)
+    if fresh:
+        print(('PASS  ' if evidence['verified'] else 'WAIT  ') + evidence['message'])
+        print('      Current uninterrupted sampling in minutes:', evidence['continuous_s'] // 60)
+        for key, name in [('passed_24h', '24 hours of continuous sampling'),
+                          ('reboot_verified', 'Live reception across separate boots')]:
+            print(('PASS  ' if evidence[key] and evidence['saved'] else 'WAIT  ') + name)
+except (OSError, KeyError, ValueError, TypeError):
+    check('Reception status available. Run sudo adsb-check.', False)
 if failed:
     sys.exit('Check the SDR, Ethernet and power. Allow two minutes after setup and retry.')
-print('ADS-B Platform checks passed. Confirm real aircraft and playback on the dashboard.')
+print('Service checks passed. Confirm live aircraft and Playback, then repeat after reboot.')

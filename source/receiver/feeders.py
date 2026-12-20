@@ -23,7 +23,8 @@ NETWORKS = (
 )
 UNITS = ("readsb", "tar1090", "lighttpd", "ssh", "piaware", "fr24feed",
          "adsbexchange-feed", "adsbexchange-mlat", "rbfeeder",
-         "pi24-planefinder", "pfclient", "pi24-airplanes-feed", "pi24-airplanes-mlat")
+         "pi24-planefinder", "pfclient", "pi24-airplanes-feed", "pi24-airplanes-mlat",
+         "airplanes-feed", "airplanes-mlat")
 # mlat-client prints a summary roughly once in 15 minutes on this receiver.
 REPORT_WINDOW = 20 * 60
 _REFRESH = 45
@@ -64,6 +65,15 @@ def systemd_units():
     return result
 
 
+def airplanes_unit(meta, suffix):
+    names = ["airplanes-" + suffix, "pi24-airplanes-" + suffix]
+    for state in ("Running", "Stopped", "Failed"):
+        for name in names:
+            if meta.get(name, {}).get("display") == state:
+                return name
+    return next((n for n in names if meta.get(n, {}).get("display") not in (None, "Missing")), names[-1])
+
+
 def journal_reports(meta, now):
     args = ["journalctl", "--quiet", "--no-pager", "-b", "-o", "json",
             "--output-fields=_SYSTEMD_UNIT,_SYSTEMD_INVOCATION_ID,_PID,MESSAGE",
@@ -72,7 +82,7 @@ def journal_reports(meta, now):
     other_args = args + ["-n", "1000"]
     for name in tracked:
         other_args.extend(["-u", name + ".service"])
-    mlat_unit = "pi24-airplanes-mlat"
+    mlat_unit = airplanes_unit(meta, "mlat")
     result = {unit: [] for unit in (*tracked, mlat_unit)}
     # A burst of unrelated feeder logs must not push out the last MLAT summary.
     mlat_lines = (run(args + ["-n", "200", "-u", mlat_unit + ".service"]).splitlines()
@@ -100,7 +110,7 @@ def journal_reports(meta, now):
 def tcp_uplinks():
     """Current connections attributable to a systemd service through its kernel cgroup."""
     found = set()
-    units = {entry[2] for entry in NETWORKS} | {"pfclient", "pi24-airplanes-mlat"}
+    units = {entry[2] for entry in NETWORKS} | {"pfclient", "pi24-airplanes-mlat", "airplanes-feed", "airplanes-mlat"}
     for line in run(["ss", "-Hnt", "--cgroup", "state", "established"]).splitlines():
         # ss with a state filter prints Recv-Q Send-Q Local Peer cgroup:...
         fields = line.split()
@@ -121,9 +131,9 @@ def tcp_uplinks():
         if not match or match[1] not in units:
             continue
         unit = match[1]
-        if unit == "pi24-airplanes-feed" and port not in ("30004", "64004"):
+        if unit in ("airplanes-feed", "pi24-airplanes-feed") and port not in ("30004", "64004"):
             continue
-        if unit == "pi24-airplanes-mlat" and port != "31090":
+        if unit in ("airplanes-mlat", "pi24-airplanes-mlat") and port != "31090":
             continue
         # AirNav runs its MLAT client in rbfeeder's cgroup; exclude its connection.
         # Ignore inbound clients of this install's public-facing LAN listeners.
@@ -321,6 +331,8 @@ def build():
         row = blank_row(network)
         if key == "planefinder":
             unit = pf_unit
+        elif key == "airplaneslive":
+            unit = airplanes_unit(meta, "feed")
         if states[unit] == "Missing":
             row.update(service="Not installed", link="Not configured", mlat="Not configured",
                        detail="This optional feeder is not installed.")
@@ -358,7 +370,7 @@ def build():
                 row["link"], link_time = "Connected", now
                 detail.append("Plane Finder client has an external TCP connection.")
         elif key == "airplaneslive":
-            mlat_unit = "pi24-airplanes-mlat"
+            mlat_unit = airplanes_unit(meta, "mlat")
             row["mlat"], row["peers"], row["positions"], stats = airplanes_mlat(logs[mlat_unit], states[mlat_unit], now)
             row["mlat_stats"] = stats
             mlat_time = stats.get("ts")

@@ -86,7 +86,11 @@ def _plan(r, mode, ask, say, *, rehearsal=False):
                                                   'dump1090_active', 'dump1090_json')):
             raise ValueError('Another decoder was detected. Leave it running. For local readsb, choose 2.')
         say(f"USB check found {hw['rtl_count']} RTL-SDR device(s), {hw['rtl_accessible']} accessible.")
-        ready = hw['rtl_count'] == hw['rtl_accessible'] == 1
+        ready = hw['rtl_count'] == hw['rtl_accessible'] == 1 and not hw.get('rtl_bound')
+        if hw.get('usb_advice') and not ready:
+            say(hw['usb_advice'])
+            if hw.get('usb_can_fix'):
+                say('Select 4 in the main menu to review a USB fix and reconnect the stick.')
         if not ready:
             say('You can prepare settings now. Live reception requires one accessible RTL-SDR.')
     else:
@@ -168,7 +172,19 @@ def run(receiver_module, *, practice=False):
         print('1   Connect a USB RTL-SDR')
         print('2   Use a local readsb installation')
         print('3   Practice USB setup with sample hardware and no changes')
-        source = _choice(_ask, print, 'Your choice [Enter cancels]', ('1', '2', '3', ''))
+        print('4   Check USB access or repair a driver conflict')
+        print('5   Choose feeder networks and get setup instructions')
+        source = _choice(_ask, print, 'Your choice [Enter cancels]', ('1', '2', '3', '4', '5', ''))
+        if source == '4':
+            with r.locked():
+                r.usb_setup.run('status')
+                if r.decoder.probe().get('usb_can_fix'):
+                    return r.usb_setup.run('on')
+                return True
+        if source == '5':
+            with r.locked():
+                r.feeders.run(r.BASE)
+            return True
         if not source:
             raise EOFError
         plan = _plan(r, 'existing' if source == '2' else 'live', _ask, print, rehearsal=source == '3')
@@ -191,6 +207,7 @@ def run(receiver_module, *, practice=False):
             r.save(r.SITE, plan.station)
         r.consent(plan.share)
     print('Station settings saved.')
+    print('Optional feeder guide: reopen the wizard and choose 5 before starting the receiver.')
     if plan.start:
         # The new service needs the same exclusive lock as foreground reception.
         r.startup.configure(r, True, mode=plan.mode)

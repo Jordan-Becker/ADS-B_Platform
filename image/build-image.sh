@@ -57,6 +57,8 @@ project=/opt/adsb-platform/source
 dest=$root$project
 mkdir -p "$dest"
 cp -a LICENSE station.example.json image source tools "$dest/"
+install -Dm0644 linux/feeders.py "$dest/linux/feeders.py"
+install -Dm0644 linux/reception.py "$dest/linux/reception.py"
 rm -rf "$dest/source/system/optional-pi3" "$dest/source/recording/legacy"
 find "$dest" -type d -name __pycache__ -prune -exec rm -rf -- {} +
 cp -a "$work/input" "$root/tmp/adsb-input"
@@ -74,12 +76,17 @@ rm -f "$root"/etc/ssh/ssh_host_* "$root"/var/lib/systemd/random-seed "$root/var/
 ln -s /etc/machine-id "$root/var/lib/dbus/machine-id"
 for f in etc/adsb-platform/share-enabled etc/adsb-platform/configured etc/adsb-platform/station.json etc/adsb-platform/readsb.env \
          opt/adsb-platform/current var/lib/adsb-setup var/lib/readsb var/lib/adsb-platform \
-         var/lib/adsb-platform-events var/lib/adsb-platform-replay boot/firmware/adsb-code.txt boot/firmware/ssh; do
+         var/lib/adsb-platform-events var/lib/adsb-spotter var/lib/adsb-reception var/lib/adsb-platform-replay boot/firmware/adsb-code.txt boot/firmware/ssh; do
     [[ ! -e "$root/$f" ]] || { echo "Unexpected $f"; exit 1; }
 done
 test -z "$(find "$root/etc/NetworkManager/system-connections" -type f -name '*.nmconnection' -print -quit 2>/dev/null || true)"
 test -s "$boot/ADSB-PI3.TXT"
 cmp image/relay-public.json "$dest/image/relay-public.json"
+# Export exact receiver sources and a package list for each test build.
+tar -C "$root/usr/local/share/doc" -cJf "$out/Receiver-source-and-notices.tar.xz" adsb-platform-receiver
+chroot "$root" dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' \
+    > "$out/OS-packages.tsv"
+test -s "$out/OS-packages.tsv"
 # Clear free extents inside the loop file to avoid retaining deleted build inputs.
 sync
 umount -R "$root"
@@ -88,13 +95,13 @@ e2fsck -fn "${loop}p2"
 fsck.vfat -n "${loop}p1"
 losetup -d "$loop"
 loop=
-name=ADS-B-Platform-Pi3-v0.1.0-beta.3-test01.img.xz
+name=ADS-B-Platform-Pi3-v0.1.0-beta.4.2-test01.img.xz
 xz -T3 -2 -c "$disk" > "$out/$name"
 cp image/card/{Prepare-Card.cmd,First-boot.txt} "$out/"
-printf 'ADS-B Platform Pi 3 B+ Beta 3 test 01\nSource %s\nBase %s\nOS SHA256 %s\n' "$(git -c safe.directory="$src" rev-parse HEAD)" "$base" "$hash" > "$out/Build.txt"
+printf 'ADS-B Platform Pi 3 B+ Beta 4.2 test 01\nSource %s\nBase %s\nOS SHA256 %s\n' "$(git -c safe.directory="$src" rev-parse HEAD)" "$base" "$hash" > "$out/Build.txt"
 cd "$out"
 xz -t "$name"
 sha256sum "$name" | tee "$name.sha256"
 sha256sum -c "$name.sha256"
 du -h "$name"
-sha256sum Prepare-Card.cmd First-boot.txt
+sha256sum "$name" "$name.sha256" Prepare-Card.cmd First-boot.txt Build.txt Receiver-source-and-notices.tar.xz OS-packages.tsv | tee SHA256SUMS
