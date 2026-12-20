@@ -1,5 +1,13 @@
 # Changelog
 
+## Beta 4.2 · Test builds
+
+- Added optional port-specific USB setup on Debian and Ubuntu with a removal command.
+- Added [guided setup for six networks](docs/feeding.md) and a stable local input when selected.
+- Added direct reception checks, 24-hour sampling and reception after a Linux reboot.
+- Tested sample decoding, two simultaneous local consumers and a separate existing-receiver path using simulated signals.
+- Added an experimental [Pi 3 B+ card](image/README.md) with source notices. Physical operation still needs testing.
+
 ## v0.1.0-beta.4.1 · Dashboard update
 
 - Added light and dark themes, compact help, matching map markers and an airplane tab icon.
