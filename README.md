@@ -4,16 +4,19 @@ Track aircraft, replay a flight and inspect the 1090 MHz radio messages behind i
 
 ## Install Beta 4.2 for Windows or Linux
 
-**[Download Beta 4.2 setup ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/archive/b78097036d81267a6678667e94b92821c31a4a25.zip)** · [Setup guide](https://github.com/Jordan-Becker/ADS-B_Platform/blob/b78097036d81267a6678667e94b92821c31a4a25/linux/README.md) · [Build checks](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50691060386)
+**[Download Beta 4.2 setup ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/archive/b66f3983b6b7168802e8276edd83e1ad6d408686.zip)** · [Setup guide](https://github.com/Jordan-Becker/ADS-B_Platform/blob/b66f3983b6b7168802e8276edd83e1ad6d408686/linux/README.md) · [Build checks](https://github.com/Jordan-Becker/ADS-B_Platform/actions/runs/50693795580)
 
 **Preview** · Physical RTL-SDR testing is still pending. For live aircraft, use one supported USB RTL-SDR and a 1090 MHz antenna or an existing local readsb receiver.
 
 1. Extract the whole ZIP and open the folder inside. On Windows, double-click **Setup-Windows.cmd** and choose a WSL 2 installation. On Linux, choose **Run in Terminal** for **Setup-Linux.sh**.
-2. **No radio yet?** Choose **3** on Windows or **6** on Linux. Press Enter to skip the decoder. For live reception, choose **USB RTL-SDR** or **local readsb**. Review [Windows USB access](https://github.com/Jordan-Becker/ADS-B_Platform/blob/b78097036d81267a6678667e94b92821c31a4a25/linux/README.md#windows-usb) before approving usbipd-win.
-3. Enter your antenna details and confirm the suggested [station time zone](https://github.com/Jordan-Becker/ADS-B_Platform/blob/b78097036d81267a6678667e94b92821c31a4a25/linux/README.md#station-time-zone). Pick **1–6** for Eastern, Central, Mountain, Pacific, Alaska or Hawaii. Choose **7 Other** for more locations. Ubuntu and Debian can repair missing time-zone data with your approval.
-4. Review the sharing choice and confirm with **1**. For live USB, choose **Start now in this window** and look for **Direct ADS-B confirmed**. Keep setup open while browsing. Without a radio, the dashboard shows **Waiting for receiver** and no simulated aircraft. Click **Stop dashboard** before reopening setup to connect your radio.
+2. **No radio yet?** Choose **3** on Windows or **6** on Linux. Press Enter to skip the decoder. For live reception, choose **USB RTL-SDR** or **local readsb**. Review [Windows USB access](https://github.com/Jordan-Becker/ADS-B_Platform/blob/b66f3983b6b7168802e8276edd83e1ad6d408686/linux/README.md#windows-usb) before approving usbipd-win.
+3. Enter your antenna details and confirm the suggested [station time zone](https://github.com/Jordan-Becker/ADS-B_Platform/blob/b66f3983b6b7168802e8276edd83e1ad6d408686/linux/README.md#station-time-zone). Pick **1–6** for Eastern, Central, Mountain, Pacific, Alaska or Hawaii. Choose **7 Other** for more locations. Ubuntu and Debian can repair missing time-zone data with your approval.
+4. Review sharing. For a live receiver, press **Enter** at the [startup prompt](https://github.com/Jordan-Becker/ADS-B_Platform/blob/b66f3983b6b7168802e8276edd83e1ad6d408686/linux/README.md#running-the-receiver) to accept the default or type another choice.
+   - **Linux boards** default to **4 · Start now and at Linux boot** when supported. This allows all services on the account to run before login and after logout.
+   - **Windows with WSL** and systems without boot support default to **1 · Start now in this window**. Keep the window open.
+5. Press **1** at the final review to apply your settings. For live USB, look for **Direct ADS-B confirmed**. Without a radio, keep setup open to browse **Waiting for receiver** with no simulated aircraft. Choose **Stop dashboard** before reopening setup to connect a radio.
 
-**Community sharing** defaults to **1 Yes** on new USB stations. Choose **2 No** to keep messages local. During live USB reception, sharing sends valid direct aircraft messages, UTC times and signal levels to the project relay. Receiver coordinates stay on your computer. The relay can see your IP address. If the new relay is unavailable, local reception continues. [Privacy and upload volume](https://github.com/Jordan-Becker/ADS-B_Platform/blob/b78097036d81267a6678667e94b92821c31a4a25/linux/README.md#community-sharing)
+**Community sharing** defaults to **1 Yes** on new USB stations. Choose **2 No** to keep messages local. During live USB reception, sharing sends valid direct aircraft messages, UTC times and signal levels to the project relay. Receiver coordinates stay on your computer. The relay can see your IP address. If the new relay is unavailable, local reception continues. [Privacy and upload volume](https://github.com/Jordan-Becker/ADS-B_Platform/blob/b66f3983b6b7168802e8276edd83e1ad6d408686/linux/README.md#community-sharing)
 
 <details>
 <summary>Earlier Beta 4.1 downloads and optional simulated test</summary>
