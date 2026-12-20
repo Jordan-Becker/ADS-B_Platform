@@ -1,5 +1,5 @@
 # Exercise the generated CMD in Windows PowerShell without starting a Linux VM.
-param([Parameter(Mandatory = $true)][string]$Dist)
+param([Parameter(Mandatory = $true)][string]$Dist, [switch]$Offline)
 $ErrorActionPreference = 'Stop'
 $launcher = 'ADS-B-Beta4-RC1.cmd'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('ADS-B New User ' + [guid]::NewGuid())
@@ -92,7 +92,7 @@ public static class WslStub {
     $pair = "$pre,check:Debian,$runs"
     $libs = "$pre,libs:Debian"
     $install = 'os:Debian,update:Debian,deps:Debian'
-    Test-Route '' 'demo:Ubuntu'
+    if ($Offline) { Test-Route '' 'soak:Ubuntu' } else { Test-Route '' 'demo:Ubuntu' }
     Test-Route 'list' 'list'
     Test-Route 'quick Debian' 'quick:Debian'
     Test-Route 'wizard Ubuntu-24.04' 'install:Ubuntu-24.04,wizard:Ubuntu-24.04'

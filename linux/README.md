@@ -4,16 +4,16 @@ Use a regular account on 64-bit Linux with Python 3.10 or newer, SQLite, time zo
 
 ## Test on Windows
 
-Get the [RC1 build for your CPU](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.4-rc1). Save the command file in a writable Windows folder. Extract the ZIP first if using ARM64. Use Command Prompt in that folder. Stop any previous Beta 4 session with **Stop test** on the dashboard. Keep the computer awake.
+Get the [RC1 build for your CPU](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.4-rc1). Save the command file in a writable Windows folder. The corrected Windows launcher uses the same Linux payload as RC1. Older Windows launchers may fail to find installed distributions when WSL treats quotes as part of the name. Use Command Prompt in that folder. Stop any previous Beta 4 session with **Stop test** on the dashboard. Keep the computer awake.
 
 1. Run `wsl --list --verbose` to see installed distributions. Use WSL 2. List available downloads with `wsl --list --online`.
 2. To add Debian alongside Ubuntu, run `wsl --install -d Debian`. Finish setting up a regular Linux user, then enter `exit` to return to Command Prompt. If Debian is already installed, skip this step.
-3. Run `ADS-B-Beta4-RC1.cmd compare Ubuntu Debian`. Substitute your installed names if different. For example, `compare Ubuntu-24.04 Debian` uses the versioned Ubuntu installation.
+3. With the corrected Windows launcher and distributions named Ubuntu and Debian, run `ADS-B-Beta4-RC1-WSL.cmd test`. It installs Python and supporting packages in Debian through APT only if the library check fails. To skip automatic setup or specify other installed names, use `compare Ubuntu Debian` or `compare Ubuntu-24.04 Debian` instead.
 4. Look for **PASS** beside both distributions and review the two JSON files saved beside the launcher. Each includes the distribution, release, CPU, Python version, systemd details, test results and any skipped service check.
 
-The comparison checks both distributions before starting. It runs two three-minute trials in sequence and closes their dashboards automatically. Each Linux account has its own installation and local history. The launcher leaves the default distribution unchanged. If Python or runtime packages are missing on Debian or Ubuntu, `ADS-B-Beta4-RC1.cmd deps Debian` explicitly updates APT indexes and installs Python 3, tzdata, zlib and Zstandard as root in the named distribution. That step needs Internet access. Repeat the comparison afterward.
+The comparison checks both distributions before starting. It runs two three-minute trials in sequence and closes their dashboards automatically. Each Linux account has its own installation and local history. The launcher leaves the default distribution unchanged. If Python or runtime packages are missing on Debian or Ubuntu, `ADS-B-Beta4-RC1-WSL.cmd deps Debian` explicitly updates APT indexes and installs Python 3, tzdata, zlib and Zstandard as root in the named distribution. That step needs Internet access. Repeat the comparison afterward.
 
-For one interactive run, use `ADS-B-Beta4-RC1.cmd quick Debian`. Other installed distributions can be selected the same way. Use the exact name from `wsl --list --verbose`. Omitting the name selects Ubuntu. Without any arguments, the offline command runs a one-hour test in Ubuntu. WSL tests exercise Linux software. USB reception and actual startup on receiver hardware require separate checks.
+For one interactive run, use `ADS-B-Beta4-RC1-WSL.cmd quick Debian`. Other installed distributions can be selected the same way. Use the name from `wsl --list --verbose`. The launcher accepts names starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. For a custom name with spaces, run the Python package from inside the distribution. Omitting the name selects Ubuntu. Without any arguments, the offline command runs a one-hour test in Ubuntu. WSL tests exercise Linux software. USB reception and actual startup on receiver hardware require separate checks.
 
 [Microsoft WSL commands](https://learn.microsoft.com/windows/wsl/basic-commands)
 

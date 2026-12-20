@@ -6,14 +6,14 @@ Watch nearby aircraft, replay a flight and inspect the 1090 MHz messages behind 
 
 ## Try it
 
-[Download Beta 4 RC1](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.4-rc1). On Intel or AMD, choose the CMD file for Windows or the Python file for Linux. On ARM64, extract the ARM64 ZIP.
+[Download Beta 4 RC1](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.4-rc1). On Windows, use the updated WSL command file for your CPU. For native Linux, use the Python file on Intel or AMD, or extract the ARM64 ZIP on ARM64.
 
 From the download or extracted folder, run one of these commands as a regular user. Stop any earlier Beta 4 session first.
 
 | Test | Command |
 | --- | --- |
-| Windows Command Prompt, Ubuntu on WSL 2 | `ADS-B-Beta4-RC1.cmd quick Ubuntu` |
-| Windows Command Prompt, two installed distributions | `ADS-B-Beta4-RC1.cmd compare Ubuntu Debian` |
+| Windows Command Prompt, Ubuntu on WSL 2 | `ADS-B-Beta4-RC1-WSL.cmd quick Ubuntu` |
+| Windows Command Prompt, two installed distributions | `ADS-B-Beta4-RC1-WSL.cmd compare Ubuntu Debian` |
 | Native 64-bit Linux | `python3 ADS-B-Beta4-RC1.py quick` |
 
 **Quick** takes three minutes. **Soak** takes one hour. Open the dashboard address printed in the terminal. Each test runs 500 simulated aircraft through the decoder and checks recording, playback, event detection and recovery after a planned collector restart. The receiver test stays local and sharing stays off.
