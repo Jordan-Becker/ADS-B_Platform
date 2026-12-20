@@ -106,10 +106,14 @@ def _plan(r, mode, ask, say, *, rehearsal=False):
             say('Using the previously installed private decoder.')
         else:
             say('BUILD downloads pinned readsb source from GitHub and compiles it under your account.')
-            say('APT also runs sudo apt-get update and installs the required system build packages.')
-            if not rehearsal:
-                say('Packages include ' + ', '.join(r.decoder.PACKAGES) + '.')
-            build = _choice(ask, say, 'Type BUILD or APT, or press Enter to skip building.', ('', 'BUILD', 'APT'))
+            if rehearsal or r.decoder.apt_supported():
+                say('APT also runs sudo apt-get update and installs the required system build packages.')
+                if not rehearsal:
+                    say('Packages include ' + ', '.join(r.decoder.PACKAGES) + '.')
+                build = _choice(ask, say, 'Type BUILD or APT, or press Enter to skip building.', ('', 'BUILD', 'APT'))
+            else:
+                say('Install the compiler and readsb development libraries with your package manager first.')
+                build = _choice(ask, say, 'Type BUILD or press Enter to skip building.', ('', 'BUILD'))
             ready = ready and bool(build)
         say('Optional sharing sends up to two direct frames per aircraft and UTC reception times')
         say('every 15 seconds to the maintainer at adsbplatform.duckdns.org during live USB reception.')

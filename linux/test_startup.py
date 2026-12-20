@@ -124,7 +124,7 @@ class StartupTests(unittest.TestCase):
             self.assertIn('--collect', argv)
             self.assertIn('Restart=on-failure', argv)
             self.assertIn('StartLimitBurst=2', argv)
-            worker = argv[argv.index('/usr/bin/python3'):]
+            worker = argv[argv.index(sys.executable):]
             marker = Path(worker[-1])
             self.assertEqual(subprocess.run(worker).returncode, 9)
             self.assertTrue(marker.exists())
@@ -143,6 +143,12 @@ class StartupTests(unittest.TestCase):
     def test_probe_no_manager_or_creation_failed(self):
         with patch('startup.available', return_value=False), patch('startup._run') as run:
             self.assertEqual(startup.probe()['status'], 'skipped')
+            run.assert_not_called()
+        with patch('startup.available', return_value=True), patch('startup.shutil.which', return_value=None), \
+                patch('startup._run') as run:
+            result = startup.probe()
+            self.assertEqual(result['status'], 'skipped')
+            self.assertIn('systemd-run', result['reason'])
             run.assert_not_called()
         with patch('startup.available', return_value=True), patch('startup.shutil.which', return_value='present'), \
                 patch('startup._run', side_effect=OSError('/private-path')), patch('startup._ctl') as ctl:

@@ -1,24 +1,27 @@
-# ADS-B Platform · Beta 4 Test 2
+# ADS-B Platform · Beta 4 RC1
 
-Watch nearby aircraft, replay recorded flights and inspect the original 1090 MHz radio messages. This Linux preview runs on Debian and Ubuntu. You can try all nine dashboard tabs in Ubuntu on WSL 2 without an SDR.
+Watch nearby aircraft, replay a flight and inspect the 1090 MHz messages behind each track. You can test the Linux receiver on Windows with WSL 2, using simulated traffic and the real readsb decoder. No antenna or USB radio is required for the test.
 
-**This branch is under development.** The test uses simulated traffic. Physical USB reception and startup after a real reboot still need hardware testing. The [Raspberry Pi image](https://github.com/tashkb-pixel/ADS-B_Platform/tree/pi3-image-test) and [published releases](https://github.com/tashkb-pixel/ADS-B_Platform/releases) are separate downloads.
+**Release candidate for Linux and WSL.** Testing is in progress. Physical USB reception and unattended startup after a real reboot still need verification. For the separate Raspberry Pi disk image, see [Raspberry Pi releases](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.2).
 
-## Test the receiver
+## Try it
 
-Sign in to GitHub and open a [successful Beta 4 run](https://github.com/tashkb-pixel/ADS-B_Platform/actions/workflows/beta4.yml?query=branch%3Abeta4-linux-test). Under **Artifacts**, download and extract **ADS-B-Beta4-Test2-x86-64** for Intel or AMD computers, or **ADS-B-Beta4-Test2-ARM64** for a 64-bit ARM computer. Test downloads expire after 14 days.
+[Download Beta 4 RC1](https://github.com/tashkb-pixel/ADS-B_Platform/releases/tag/v0.1.0-beta.4-rc1). On Intel or AMD, choose the CMD file for Windows or the Python file for Linux. On ARM64, extract the ARM64 ZIP.
 
-| System | One-hour test | Three-minute check |
-| --- | --- | --- |
-| Windows Command Prompt with Ubuntu WSL 2 | `ADS-B-Beta4-Test2.cmd` | `ADS-B-Beta4-Test2.cmd quick` |
-| Native Linux | `python3 ADS-B-Beta4-Test2.py soak` | `python3 ADS-B-Beta4-Test2.py quick` |
+From the download or extracted folder, run one of these commands as a regular user. Stop any earlier Beta 4 session first.
 
-Run the command from the extracted folder. Keep the computer awake and open the local dashboard URL printed in the terminal. The test sends 500 synthetic aircraft through readsb and checks the recorder, event monitor, playback files, memory use and recovery from a stopped collector. It also rehearses the setup wizard and checks user-service recovery where available. The test requires no administrator access. Test data stays local.
+| Test | Command |
+| --- | --- |
+| Windows Command Prompt, Ubuntu on WSL 2 | `ADS-B-Beta4-RC1.cmd quick Ubuntu` |
+| Windows Command Prompt, two installed distributions | `ADS-B-Beta4-RC1.cmd compare Ubuntu Debian` |
+| Native 64-bit Linux | `python3 ADS-B-Beta4-RC1.py quick` |
 
-A report appears next to the Windows launcher when the run ends, or use **Download test report**. Select **Stop test** to close the session. Stopping early saves a partial report.
+**Quick** takes three minutes. **Soak** takes one hour. Open the dashboard address printed in the terminal. Each test runs 500 simulated aircraft through the decoder and checks recording, playback, event detection and recovery after a planned collector restart. The receiver test stays local and sharing stays off.
 
-[Linux setup, privacy and troubleshooting](linux/README.md) · [Feeding multiple networks](https://github.com/tashkb-pixel/ADS-B_Platform/blob/main/docs/feeding.md) · [License](LICENSE)
+**Compare** runs two quick tests in sequence and closes each test automatically. The launcher saves one JSON report per run beside the command file. A missing systemd user manager skips the service restart check. A failed or interrupted run cannot pass the comparison.
+
+[WSL setup and Linux guide](linux/README.md) · [RC1 changes](CHANGELOG.md) · [Feeding multiple networks](https://github.com/tashkb-pixel/ADS-B_Platform/blob/main/docs/feeding.md) · [License](LICENSE)
 
 ## Feedback
 
-I’m actively working on this project. Some code and documentation were generated with AI assistance. Try it out and [open an issue](https://github.com/tashkb-pixel/ADS-B_Platform/issues) if you find a bug or have a suggestion. Include what you tried and what happened. Review the test report before sharing it. Keep station settings, credentials and private logs out of public issues.
+I’m actively working on this project. Some code and documentation were generated with AI assistance. Try the candidate and [open an issue](https://github.com/tashkb-pixel/ADS-B_Platform/issues) with your distribution, test mode and what happened. Review any report before sharing it. Keep station settings, credentials and private logs out of public issues.

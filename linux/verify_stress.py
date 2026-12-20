@@ -2,6 +2,8 @@
 import argparse
 import json
 import os
+import platform
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -13,7 +15,7 @@ from verify import PY, get, await_ready, halt
 
 
 def verify(folder, seconds, require_service):
-    launcher = folder / 'ADS-B-Beta4-Test2.cmd'
+    launcher = folder / 'ADS-B-Beta4-RC1.cmd'
     src = launcher.read_bytes()
     assert b'if "%~1"=="" set "action=soak"' in src
     command = src.split(b' -c "')[1].split(b'"')[0].decode()
@@ -23,7 +25,9 @@ def verify(folder, seconds, require_service):
     out = Path.home() / 'New User' / 'Downloads'
     out.mkdir(parents=True)
     os.environ['ADSB_TEST_DIR'] = str(out)
-    original = out / 'ADS-B-Beta4-Test2-check.json'
+    osinfo = platform.freedesktop_os_release()
+    system = '-'.join(re.sub(r'[^a-zA-Z0-9.-]', '_', osinfo.get(k,'unknown'))[:32] for k in ('ID','VERSION_ID'))
+    original = out / f'ADS-B-Beta4-RC1-{system}-check.json'
     original.write_text('existing file')
     args = PY + ['-c', command, 'soak', '--duration', str(seconds)]
     with launcher.open('rb') as stream:
@@ -39,14 +43,20 @@ def verify(folder, seconds, require_service):
         assert 'sender' not in info['processes']
         rows = json.loads(get(url, '/tar1090/data/aircraft.json'))['aircraft']
         assert len(rows) == 500 and any(r['hex'] == 'abc123' for r in rows)
-        path = out / 'ADS-B-Beta4-Test2-check-1.json'
-        await_ready(process, path.is_file, seconds + 55)
+        path = original.with_name(original.stem + '-1.json')
+        def completed():
+            try:
+                return bool(json.loads(path.read_bytes()).get('test'))
+            except (OSError, ValueError):
+                return False
+        await_ready(process, completed, seconds + 55)
         raw = get(url, '/beta4/report.json')
         report = json.loads(raw)
         print(json.dumps(report, indent=2), flush=True)
         assert json.loads(path.read_bytes()) == report
         assert original.read_text() == 'existing file'
         assert not any(x in raw for x in (b'127.0.0.1', b'TEST124', b'abc123', b'/home/', b'/tmp/', b'"lat"', b'"lon"'))
+        assert report['version'] == '0.1.0-beta.4-rc1'
         t = report['test']
         assert t['wizard'] and t['restarts'] == 1 and t['recovery_s'] <= 18
         assert t['stage'] == 'complete' and t['elapsed_s'] >= seconds
@@ -75,6 +85,6 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if not __debug__:
         sys.exit('Do not disable assertions.')
-    with tempfile.TemporaryDirectory(prefix='test 2 ') as home:
+    with tempfile.TemporaryDirectory(prefix='rc 1 ') as home:
         os.environ['HOME'] = home
         verify(args.folder.resolve(), args.seconds, args.require_service)

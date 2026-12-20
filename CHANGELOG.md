@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.0-beta.4-rc1 · Linux and WSL
+
+- Choose a WSL distribution by name or compare two three-minute runs from one Windows command.
+- Save separate reports by operating system and release. The comparison returns a failure if either run stops early, fails a required check or cannot save its Windows report.
+- Check Python, SQLite, time zone data, decoder architecture and runtime libraries. Distinguish a systemd installation from an accessible user manager.
+- Restrict automated APT setup to supported Debian and Ubuntu systems.
+- Retain the Beta 4 receiver, local playback, radio archive, setup wizard and optional user service. Simulated tests keep sharing off.
+- The candidate needs real hardware tests for the SDR and unattended boot. The Raspberry Pi image is a separate build.
+
+
 ## v0.1.0-beta.1
 
 Initial source beta with a local demo. The receiver software targets Raspberry Pi. A bootable image and automated installation are still in development.

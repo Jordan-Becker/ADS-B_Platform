@@ -19,6 +19,48 @@ RUN = Path('/run')
 UNIT_DIRS = [Path(p) / 'systemd/system' for p in ('/etc', '/run', '/usr/lib', '/lib')]
 
 
+def os_release():
+    try:
+        return platform.freedesktop_os_release()
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def apt_supported():
+    """Only offer our Debian package list on distributions we target for USB setup."""
+    return (os_release().get('ID') in ('debian', 'ubuntu') and
+            all(shutil.which(tool) for tool in ('apt-get', 'sudo')))
+
+
+def preflight(binary):
+    """Check the actual decoder and its loader before creating a timed session."""
+    with binary.open('rb') as f:
+        header = f.read(20)
+    machine = {'x86_64': 62, 'aarch64': 183, 'arm64': 183}.get(platform.machine())
+    if (len(header) != 20 or header[:6] != b'\x7fELF\x02\x01' or
+            int.from_bytes(header[18:20], 'little') != machine):
+        raise ValueError('Use the x86-64 or ARM64 test package matching this Linux system.')
+    try:
+        result = subprocess.run([str(binary), '--version'], capture_output=True, timeout=8,
+                                stdin=subprocess.DEVNULL, env={**os.environ, 'LC_ALL': 'C'})
+    except FileNotFoundError as exc:
+        raise RuntimeError('The decoder needs a compatible 64-bit glibc loader. '
+                           'Try Debian or Ubuntu, or build readsb locally.') from exc
+    except PermissionError as exc:
+        raise RuntimeError('The decoder cannot run here. Check execute permission '
+                           'and use a Linux home directory that allows programs to run.') from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError('The decoder did not respond to its version check.') from exc
+    if result.returncode:
+        for marker, message in (
+                (b'libzstd.so.1', 'Install the Zstandard runtime (libzstd.so.1).'),
+                (b'libz.so.1', 'Install the zlib runtime (libz.so.1).'),
+                (b'GLIBC_', 'Use a newer glibc distribution or build readsb locally.')):
+            if marker in result.stderr:
+                raise RuntimeError('Decoder startup failed. ' + message)
+        raise RuntimeError('Decoder startup failed. Check the package architecture and runtime libraries.')
+
+
 def _value(path):
     try:
         return path.read_text(encoding='ascii').strip()
@@ -79,7 +121,7 @@ def build_decoder(prefix: Path, install_deps: bool = False) -> Path:
     if len(pin) != 1:
         raise ValueError('Missing or ambiguous readsb source revision.')
     if install_deps:
-        if not shutil.which('apt-get') or not shutil.which('sudo'):
+        if not apt_supported():
             raise RuntimeError('This dependency installer needs Debian or Ubuntu with sudo and apt-get.')
         subprocess.run(['sudo', 'apt-get', 'update'], check=True)
         subprocess.run(['sudo', 'apt-get', 'install', '--no-install-recommends', '-y',

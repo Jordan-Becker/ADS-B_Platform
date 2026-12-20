@@ -5,6 +5,7 @@ from pathlib import Path
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -149,8 +150,10 @@ else:
 
 def probe():
     """Use a single random transient unit. Never install or enable it."""
-    if not available() or not shutil.which('systemd-run'):
-        return {'status': 'skipped', 'reason': 'No systemd user manager or systemd-run.'}
+    if not available():
+        return {'status': 'skipped', 'reason': 'No accessible systemd user manager.'}
+    if not shutil.which('systemd-run'):
+        return {'status': 'skipped', 'reason': 'The systemd-run command is unavailable.'}
     unit = 'adsb-beta4-check-' + secrets.token_hex(12) + '.service'
     try:
         with tempfile.TemporaryDirectory(prefix='adsb-recovery-') as root:
@@ -163,7 +166,7 @@ def probe():
                   '-p', 'StartLimitIntervalSec=45s', '-p', 'StartLimitBurst=2',
                   '-p', 'RuntimeMaxSec=4s', '-p', 'TimeoutStopSec=2s',
                   '-p', 'NoNewPrivileges=yes', '-p', 'UMask=0077',
-                  '/usr/bin/python3', '-I', '-S', '-B', '-c', _WORKER, str(marker)], timeout=5)
+                  sys.executable, '-I', '-S', '-B', '-c', _WORKER, str(marker)], timeout=5)
             try:
                 deadline = time.monotonic() + 6
                 while time.monotonic() < deadline:

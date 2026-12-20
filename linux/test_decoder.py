@@ -1,5 +1,6 @@
 """Hardware-free tests. Neither apt nor readsb is actually executed."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import decoder
+import receiver
 
 
 class TestDecoder(unittest.TestCase):
@@ -61,6 +63,55 @@ class TestDecoder(unittest.TestCase):
             with self.assertRaises(ValueError):
                 decoder.live_command(Path('unused'), dict(lat=lat, lon=1), self.root, self.root, port)
 
+    def test_distro_metadata_and_wsl_without_instance_name(self):
+        with patch.dict(os.environ, {'WSL_DISTRO_NAME': 'personal-test-machine'}), \
+                patch('platform.release', return_value='6.1-custom'), \
+                patch('platform.freedesktop_os_release', return_value={'ID': 'fedora', 'VERSION_ID': '43'}), \
+                patch('startup.available', return_value=False):
+            data = receiver.system()
+            self.assertTrue(data['wsl'])
+            self.assertEqual((data['os'], data['release']), ('fedora', '43'))
+            self.assertFalse(data['systemd_user'])
+            self.assertNotIn('personal-test-machine', json.dumps(data))
+        with patch('platform.freedesktop_os_release', side_effect=FileNotFoundError):
+            self.assertEqual(decoder.os_release(), {})
+
+    def test_missing_runtime(self):
+        with patch.dict(sys.modules, {'sqlite3': None}), self.assertRaisesRegex(RuntimeError, 'SQLite'):
+            receiver.check_runtime()
+        with patch('receiver.ZoneInfo', side_effect=receiver.ZoneInfoNotFoundError('UTC')), \
+                self.assertRaisesRegex(RuntimeError, 'tzdata'):
+            receiver.check_runtime()
+
+    def test_preflight_checks_cpu_and_loader(self):
+        binary = self.root / 'readsb'
+        binary.write_bytes(b'\x7fELF\x02\x01' + bytes(12) + b'\x3e\x00')
+        with patch('decoder.platform.machine', return_value='aarch64'), patch('decoder.subprocess.run') as run:
+            with self.assertRaisesRegex(ValueError, 'ARM64'):
+                decoder.preflight(binary)
+            run.assert_not_called()
+        with patch('decoder.platform.machine', return_value='x86_64'):
+            for result, expected in (
+                    (FileNotFoundError(), 'loader'),
+                    (PermissionError(), 'execute permission'),
+                    (subprocess.CompletedProcess([], 127, stderr=b'libzstd.so.1: missing'), 'Zstandard'),
+                    (subprocess.CompletedProcess([], 127, stderr=b'libz.so.1: missing'), 'zlib'),
+                    (subprocess.CompletedProcess([], 1, stderr=b'GLIBC_2.38 not found'), 'glibc')):
+                with self.subTest(expected=expected), patch('decoder.subprocess.run', side_effect=[result]), \
+                        self.assertRaisesRegex(RuntimeError, expected):
+                    decoder.preflight(binary)
+            with patch('decoder.subprocess.run', return_value=subprocess.CompletedProcess([], 0)) as run:
+                decoder.preflight(binary)
+                self.assertEqual(run.call_args.args[0], [str(binary), '--version'])
+
+    def test_apt_is_distro_specific(self):
+        with patch('decoder.shutil.which', return_value='available'):
+            for distro in ('debian', 'ubuntu', 'fedora', 'opensuse-tumbleweed', 'arch', 'unknown'):
+                with self.subTest(distro=distro), patch('decoder.os_release', return_value={'ID': distro}):
+                    self.assertEqual(decoder.apt_supported(), distro in ('debian', 'ubuntu'))
+        with patch('decoder.os_release', return_value={'ID':'debian'}), patch('decoder.shutil.which', return_value=None):
+            self.assertFalse(decoder.apt_supported())
+
     @patch('decoder.os.geteuid', return_value=0)
     @patch('decoder.subprocess.run')
     def test_no_privileged_build(self, run, _uid):
@@ -68,6 +119,7 @@ class TestDecoder(unittest.TestCase):
             decoder.build_decoder(self.root, True)
         run.assert_not_called()
 
+    @patch('decoder.os_release', return_value={'ID': 'ubuntu'})
     @patch('decoder.platform.machine', return_value='x86_64')
     @patch('decoder.os.geteuid', return_value=1000)
     @patch('decoder.shutil.which', return_value='/usr/bin/tool')

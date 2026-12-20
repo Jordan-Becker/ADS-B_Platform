@@ -101,6 +101,12 @@ class TestWizard(unittest.TestCase):
         self.r.consent.assert_not_called()
         self.r.startup.configure.assert_not_called()
 
+    def test_manual_dependencies_when_apt_is_unavailable(self):
+        self.r.decoder.apt_supported.return_value = False
+        self.assertTrue(self.setup_inputs('1', *self.coordinates, 'APT', 'BUILD', '', '', 'APPLY'))
+        self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, False)
+        self.r.startup.configure.assert_not_called()
+
     def test_existing_decoder_preserves_station_and_uses_no_usb(self):
         self.hw['readsb_json'] = True
         self.r.SITE.write_text(json.dumps(self.station))

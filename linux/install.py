@@ -36,9 +36,13 @@ def switch(base, name, target):
 
 def run(args):
     if sys.platform != 'linux' or sys.version_info < (3, 10):
-        raise ValueError('Use Ubuntu or Debian with Python 3.10 or newer.')
+        raise ValueError('Use Linux with Python 3.10 or newer.')
     if os.geteuid() == 0:
-        raise ValueError('Use your regular Ubuntu or Debian account without sudo.')
+        raise ValueError('Use your regular Linux account without sudo.')
+    try:
+        import zlib
+    except ImportError as exc:
+        raise RuntimeError('Install Python 3 with zlib support.') from exc
     os.umask(0o077)
     data = bundle()
     version = hashlib.sha256(data).hexdigest()
@@ -51,6 +55,8 @@ def run(args):
         sys.path.insert(0, str(source / 'linux'))
         import receiver
         receiver.home()
+        if args and args[0] in ('quick','soak','demo','live','existing'):
+            receiver.check_runtime()
         base = receiver.BASE
         action = args[0] if args else 'demo'
         if action in ('status', 'stop', 'doctor', 'remove', 'sharing', 'autostart', '-h', '--help'):
@@ -88,5 +94,5 @@ def run(args):
 if __name__ == '__main__':
     try:
         run(sys.argv[1:])
-    except (ValueError, RuntimeError, OSError, zipfile.BadZipFile, EOFError) as exc:
+    except (ValueError, RuntimeError, OSError, ImportError, zipfile.BadZipFile, EOFError) as exc:
         sys.exit('Beta 4: ' + str(exc))

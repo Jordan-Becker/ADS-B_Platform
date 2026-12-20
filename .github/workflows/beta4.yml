@@ -1,4 +1,4 @@
-name: Beta 4 Linux preview
+name: Beta 4 RC1 · Linux and WSL
 
 on:
   push:
@@ -47,7 +47,7 @@ jobs:
           python3 -I -B linux/verify.py dist --native
 
   portable:
-    name: Offline Test 2 / ${{ matrix.cpu }}
+    name: Offline RC1 / ${{ matrix.cpu }}
     strategy:
       fail-fast: false
       matrix:
@@ -80,10 +80,112 @@ jobs:
           else
             python3 -I -B linux/verify_stress.py dist
           fi
-      - name: Upload tested preview with decoder and corresponding source
+      - name: Upload tested candidate with decoder and corresponding source
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ADS-B-Beta4-Test2-${{ matrix.cpu }}
+          name: ADS-B-Beta4-RC1-${{ matrix.cpu }}
           path: dist/
-          retention-days: 14
+          retention-days: 30
           if-no-files-found: error
+
+  windows:
+    name: Windows CMD routing (simulated WSL)
+    runs-on: windows-2022
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: Fetch exact revision with LF source files
+        run: |
+          git init --quiet
+          git config core.autocrlf false
+          git fetch --quiet --depth=1 --no-tags "https://github.com/$env:GITHUB_REPOSITORY.git" "$env:GITHUB_SHA"
+          git checkout --quiet --detach "$env:GITHUB_SHA"
+      - name: Package the command file
+        run: python -I -B linux/package.py dist
+      - name: Test routing with a local stand-in for wsl.exe
+        run: ./linux/test_launcher.ps1 -Dist dist
+
+  distributions:
+    needs: portable
+    permissions:
+      actions: read
+      contents: read
+    name: Linux package / ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12-slim', 'debian:13-slim', 'fedora:44']
+    timeout-minutes: 10
+    steps:
+      - name: Fetch this run's verified x86-64 artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n ADS-B-Beta4-RC1-x86-64 -D dist
+          (cd dist && sha256sum -c SHA256SUMS)
+      - name: Prepare a fresh system with only the runtime packages
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker build --pull --build-arg BASE="$IMAGE" -t adsb-rc-check - <<'EOF'
+          ARG BASE
+          FROM ${BASE}
+          RUN if command -v apt-get >/dev/null; then \
+                apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 tzdata zlib1g libzstd1; \
+              else \
+                dnf install -y python3 tzdata zlib-ng-compat libzstd; \
+              fi
+          RUN mkdir /home/adsb && chown 10001:10001 /home/adsb
+          ENV HOME=/home/adsb
+          WORKDIR /home/adsb
+          USER 10001:10001
+          EOF
+      - name: Run batch test as an unprivileged user with only loopback
+        run: |
+          docker run --rm --network=none --mount "type=bind,source=$PWD/dist,target=/dist,readonly" adsb-rc-check \
+            python3 -I -B -u /dist/ADS-B-Beta4-RC1.py quick --batch --duration 100
+
+  publish-rc1:
+    name: Publish the checked RC1 packages
+    needs: [receiver, portable, windows, distributions]
+    if: >-
+      github.repository == 'tashkb-pixel/ADS-B_Platform' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/beta4-linux-test' &&
+      github.event.before == 'b17956ae0af836d7c17aecc2c63949a87ad51094'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    env:
+      TAG: v0.1.0-beta.4-rc1
+    steps:
+      - name: Download only verified outputs of this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for arch in x86-64 ARM64; do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n "ADS-B-Beta4-RC1-$arch" -D "$arch"
+            (cd "$arch" && sha256sum -c SHA256SUMS)
+          done
+          git init --quiet
+          git fetch --quiet --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/beta4-rc1.md" > notes.md
+          mkdir release
+          cp x86-64/ADS-B-Beta4-RC1.{cmd,py} release/
+          (cd ARM64 && zip -q -X ../release/ADS-B-Beta4-RC1-ARM64.zip ADS-B-Beta4-RC1.cmd ADS-B-Beta4-RC1.py SHA256SUMS)
+          cd release
+          unzip -tq ADS-B-Beta4-RC1-ARM64.zip
+          sha256sum ADS-B-Beta4-RC1.{cmd,py} ADS-B-Beta4-RC1-ARM64.zip > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Create only the RC1 prerelease at the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" release/ADS-B-Beta4-RC1.{cmd,py} release/ADS-B-Beta4-RC1-ARM64.zip release/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "ADS-B Platform · Beta 4 RC1 for Linux and WSL 2" --notes-file notes.md

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent
@@ -25,7 +26,7 @@ import startup
 import stress
 import wizard
 
-VERSION='0.1.0-beta.4-test02'
+VERSION='0.1.0-beta.4-rc1'
 BASE=Path.home()/'.local/share/adsb-platform-beta4'
 RUNTIME=BASE/'runtime'
 SITE=BASE/'station.json'
@@ -48,17 +49,27 @@ def save(p,value):
     os.replace(f.name,p)
 
 def system():
-    try:
-        osinfo=platform.freedesktop_os_release()
-    except (OSError,AttributeError):
-        osinfo={}
+    osinfo=decoder.os_release()
+    # WSL can run a custom kernel. Never include the instance name in a report.
+    wsl='microsoft' in platform.release().lower() or bool(os.getenv('WSL_INTEROP') or os.getenv('WSL_DISTRO_NAME'))
     return dict(version=VERSION,os=osinfo.get('ID','linux'),release=osinfo.get('VERSION_ID','unknown'),
-                wsl='microsoft' in platform.release().lower(),architecture=platform.machine(),
-                python=platform.python_version(),systemd=Path('/run/systemd/system').is_dir())
+                wsl=wsl,architecture=platform.machine(),libc=' '.join(platform.libc_ver()).strip() or 'unknown',
+                python=platform.python_version(),systemd=Path('/run/systemd/system').is_dir(),
+                systemd_user=startup.available())
+
+def check_runtime():
+    try:
+        import sqlite3
+    except ImportError as exc:
+        raise RuntimeError('Install the Python 3 standard library with SQLite support.') from exc
+    try:
+        ZoneInfo('UTC')
+    except (OSError,ZoneInfoNotFoundError) as exc:
+        raise RuntimeError('Install the tzdata package in this Linux distribution.') from exc
 
 def home():
-    if platform.system()!='Linux' or platform.machine() not in ('x86_64','aarch64','arm64'):
-        raise ValueError('Use 64-bit Debian or Ubuntu on x86-64 or ARM64.')
+    if platform.system()!='Linux' or platform.machine() not in ('x86_64','aarch64','arm64') or sys.maxsize <= 2**32:
+        raise ValueError('Use 64-bit Linux and 64-bit Python on x86-64 or ARM64.')
     if sys.version_info<(3,10): raise ValueError('Use Python 3.10 or newer.')
     if os.geteuid()==0: raise ValueError('Run as your regular Linux user without sudo.')
     os.umask(0o077)
@@ -146,22 +157,18 @@ def expect(p, predicate, what, seconds=18):
         time.sleep(.15)
     raise RuntimeError(what+' did not become ready.')
 
-def launch(mode, port, duration=3600, count=500):
+def launch(mode, port, duration=3600, count=500, batch=False):
+    check_runtime()
     timed=mode=='stress'
     demo=mode in ('demo','stress')
     trial=None
     if timed:
         binary=HERE/'offline/readsb'
-        if binary.is_file():
-            with binary.open('rb') as f:
-                header=f.read(20)
-            machine={'x86_64':62,'aarch64':183,'arm64':183}.get(platform.machine())
-            if header[:4]!=b'\x7fELF' or int.from_bytes(header[18:20],'little')!=machine:
-                raise ValueError('Use a test package matching the CPU of this Linux machine.')
-        else:
+        if not binary.is_file():
             binary=BASE/'bin/readsb'
         if not binary.is_file():
-            raise ValueError('Use the offline Test 2 package or build-decoder before a timed run.')
+            raise ValueError('Use the offline RC1 package or build-decoder before a timed run.')
+        decoder.preflight(binary)
         if shutil.disk_usage(BASE).free < 768*MIB:
             raise ValueError('Allow at least 768 MiB of free disk space for the stress test.')
         rehearsal=wizard.run(sys.modules[__name__], practice=True)
@@ -285,7 +292,7 @@ def launch(mode, port, duration=3600, count=500):
                 trial.update(snapshot(),files,children)
             url=f'http://127.0.0.1:{server.server_port}/dashboard/'
             save(RUNTIME,dict(url=url,mode=mode))
-            print('ADS-B Platform Beta 4 started. Mode = '+mode,flush=True)
+            print('ADS-B Platform Beta 4 RC1 started. Mode = '+mode,flush=True)
             print('Open '+url,flush=True)
             if timed:
                 print(f'{count} simulated aircraft through readsb. Duration {duration//60} min {duration%60} s.')
@@ -302,7 +309,7 @@ def launch(mode, port, duration=3600, count=500):
                     doc=dict(doc,passed=False,test=dict(doc['test'],stage='stopped'))
                 save(BASE/'last-test.json',doc)
                 print('Saved',BASE/'last-test.json',flush=True)
-                stress.export_windows(doc)
+                return stress.export_windows(doc)
             while not stop.is_set():
                 server.handle_request()
                 if time.monotonic()<due: continue
@@ -335,11 +342,17 @@ def launch(mode, port, duration=3600, count=500):
                     if trial.done:
                         stop_children()
                         doc=trial.finalize(files['archive'])
-                        save_trial()
+                        exported=save_trial()
                         print(f"Saved {doc['recorded_messages']:,} radio messages in this test.")
                         print(('PASS' if doc['passed'] else 'FAIL')+' - timed receiver test finished.')
+                        if service['status']=='skipped':
+                            print('User service restart was skipped. '+service['reason'])
                         if not doc['passed']:
                             print('Review',', '.join(k for k,v in doc['checks'].items() if not v))
+                        if batch:
+                            if os.getenv('ADSB_TEST_DIR') and not exported:
+                                raise RuntimeError('Could not save the Windows copy. The Linux report is retained.')
+                            return doc['passed']
                         print('Download the report, then select Stop test to close this window.')
                     continue
                 if demo and not passed and report()['passed']:
@@ -359,11 +372,14 @@ def main():
     p.add_argument('action',nargs='?',default='demo',choices=['demo','live','existing','setup','status',
         'stop','doctor','quick','soak','wizard','build-decoder','sharing','autostart','remove','install'])
     p.add_argument('setting',nargs='?',choices=['on','off','status'])
+    p.add_argument('--batch',action='store_true',help='Exit after the timed run and return its result')
     p.add_argument('--duration',type=int)
     p.add_argument('--count',type=int,default=500)
     p.add_argument('--port',type=int)
     p.add_argument('--install-deps',action='store_true')
     args=p.parse_args()
+    if args.batch and args.action not in ('quick','soak'):
+        p.error('--batch requires quick or soak.')
     if args.port is not None and not (1024<=args.port<=65535 or args.port==0):
         p.error('Use port 0 or 1024 to 65535.')
     if args.action=='wizard':
@@ -374,7 +390,9 @@ def main():
         if not 90<=seconds<=86400 or not 8<=args.count<=500:
             p.error('Use 90 to 86400 seconds and 8 to 500 aircraft.')
         with locked():
-            launch('stress',args.port,seconds,args.count)
+            result=launch('stress',args.port,seconds,args.count,args.batch)
+            if args.batch and not result:
+                sys.exit('FAIL - test stopped early or a required check failed.')
         return
     if args.action=='doctor':
         print(json.dumps(dict(**system(),hardware=decoder.probe(),private_decoder=(BASE/'bin/readsb').is_file()),indent=2))

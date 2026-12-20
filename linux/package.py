@@ -69,32 +69,101 @@ source/system/services/adsb-platform.service
 
 LAUNCH = r"""@echo off
 setlocal EnableExtensions DisableDelayedExpansion
-where.exe wsl.exe >nul 2>nul || exit /b 1
-set "action=invalid"
+where.exe wsl.exe >nul 2>nul || goto missing
+set "launcher=%~f0"
 set "ADSB_TEST_DIR=%~dp0"
 set "WSLENV=ADSB_TEST_DIR/p:%WSLENV%"
+set "action="
+set "batch="
+set "target=%~2"
+if not defined target set "target=Ubuntu"
+if /i "%~1"=="list" goto list
+if /i "%~1"=="compare" goto compare
+if not "%~3"=="" goto usage
+if /i "%~1"=="deps" goto deps
 if "%~1"=="" set "action=soak"
-if /i "%~1"=="quick" set "action=quick"
-if /i "%~1"=="soak" set "action=soak"
-if /i "%~1"=="demo" set "action=demo"
+for %%G in (quick soak demo install stop status doctor remove) do if /i "%~1"=="%%G" set "action=%%G"
 if /i "%~1"=="wizard" set "action=install"
-if /i "%~1"=="stop" set "action=stop"
-if /i "%~1"=="status" set "action=status"
-if /i "%~1"=="doctor" set "action=doctor"
-if /i "%~1"=="install" set "action=install"
-if /i "%~1"=="remove" set "action=remove"
-if "%action%"=="invalid" (
-  echo Use soak, quick, demo, status, stop, wizard, doctor, install or remove.
-  exit /b 2
-)
-echo ADS-B Platform Beta 4 Test 2 in Ubuntu WSL - %action%
-wsl.exe -d Ubuntu --exec python3 -I -B -u -c "import sys,base64,hashlib; b=base64.b64decode(sys.stdin.buffer.read().split(b'@@BETA4@@')[-1]); hashlib.sha256(b).hexdigest()=='DIGEST' or sys.exit('Download incomplete.'); exec(compile(b,'beta4','exec'))" %action% < "%~f0"
-if errorlevel 1 exit /b 1
-if /i "%~1"=="wizard" (
-  wsl.exe -d Ubuntu --exec python3 -I -B -c "import os,pathlib; p=str(pathlib.Path.home()/'.local/share/adsb-platform-beta4/current/linux/adsb-beta4'); os.execv(p,[p,'wizard'])"
-  if errorlevel 1 exit /b 1
+if not defined action goto usage
+call :run
+if not "%errorlevel%"=="0" exit /b 1
+if /i not "%~1"=="wizard" exit /b 0
+goto wizard
+
+:run
+echo ADS-B Platform Beta 4 RC1 - %action% in "%target%"
+wsl.exe -d "%target%" --exec python3 -I -B -u -c "import sys,base64,hashlib; b=base64.b64decode(sys.stdin.buffer.read().split(b'@@BETA4@@')[-1]); hashlib.sha256(b).hexdigest()=='DIGEST' or sys.exit('Download incomplete.'); exec(compile(b,'beta4','exec'))" %action% %batch% < "%launcher%"
+if not "%errorlevel%"=="0" (
+  echo Run "%launcher%" list to check installed distributions. Linux needs Python 3.10 or newer.
+  exit /b 1
 )
 exit /b 0
+
+:wizard
+wsl.exe -d "%target%" --exec python3 -I -B -c "import os,pathlib; p=str(pathlib.Path.home()/'.local/share/adsb-platform-beta4/current/linux/adsb-beta4'); os.execv(p,[p,'wizard'])"
+exit /b %errorlevel%
+
+:compare
+if not "%~4"=="" goto usage
+set "first=%target%"
+set "second=%~3"
+if not defined second set "second=Debian"
+if /i "%first%"=="%second%" goto usage
+set "action=quick"
+set "batch=--batch"
+echo Checking two WSL distributions. Each test runs for three minutes.
+call :precheck
+if not "%errorlevel%"=="0" exit /b 1
+set "target=%second%"
+call :precheck
+if not "%errorlevel%"=="0" exit /b 1
+set "target=%first%"
+set "one=FAIL"
+set "two=FAIL"
+call :run
+if "%errorlevel%"=="0" set "one=PASS"
+set "target=%second%"
+call :run
+if "%errorlevel%"=="0" set "two=PASS"
+echo.
+echo "%first%" - %one%
+echo "%second%" - %two%
+if not "%one%-%two%"=="PASS-PASS" exit /b 1
+echo PASS - both receiver tests finished. Review each JSON report for skipped service checks.
+exit /b 0
+
+:precheck
+echo Checking "%target%" ...
+wsl.exe -d "%target%" --exec python3 -I -B -c "import sys,os,sqlite3,zlib,zoneinfo; zoneinfo.ZoneInfo('UTC'); sys.version_info>=(3,10) and os.geteuid()!=0 or sys.exit('Use Python 3.10+ as a regular Linux user.'); os.path.isdir(os.getenv('ADSB_TEST_DIR','')) or sys.exit('Cannot open the report folder in WSL.')"
+if "%errorlevel%"=="0" exit /b 0
+echo Set up "%target%" as a regular user first. Run "%launcher%" list to see installed distributions.
+echo If Debian or Ubuntu needs packages, run "%launcher%" deps "%target%"
+exit /b 1
+
+:deps
+if "%~2"=="" goto usage
+echo Install Python and test libraries in "%target%" with apt-get. No receiver drivers.
+wsl.exe -d "%target%" --exec sh -c ". /etc/os-release && case $ID in debian|ubuntu) exit 0;; *) exit 1;; esac"
+if not "%errorlevel%"=="0" (
+  echo The deps command is for installed Debian and Ubuntu distributions only.
+  exit /b 1
+)
+wsl.exe -d "%target%" -u root --exec apt-get update
+if not "%errorlevel%"=="0" exit /b 1
+wsl.exe -d "%target%" -u root --exec env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 tzdata zlib1g libzstd1
+exit /b %errorlevel%
+
+:list
+wsl.exe --list --verbose
+echo Use the installed name exactly. To see additional distributions, run wsl --list --online
+exit /b 0
+:missing
+echo Install WSL 2 first.
+exit /b 1
+:usage
+echo Use quick, soak, demo, status, stop, doctor, wizard, install, remove or deps followed by a distribution name.
+echo Or use list, or compare with two installed distribution names. Default pair is Ubuntu and Debian.
+exit /b 2
 @@BETA4@@
 """
 
@@ -113,7 +182,7 @@ def bundle(offline=None):
             raw = source.read_bytes()
             if name.endswith('.py'):
                 compile(raw, name, 'exec')
-            entry = zipfile.ZipInfo(name, (2026, 12, 17, 0, 0, 0))
+            entry = zipfile.ZipInfo(name, (2026, 12, 19, 0, 0, 0))
             entry.external_attr = 0o100600 << 16
             z.writestr(entry, raw, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
     return output.getvalue()
@@ -125,12 +194,12 @@ def package(folder, offline=None):
     stub = (ROOT / 'linux/install.py').read_bytes()
     py = stub.replace(b'PAYLOAD = None', b'PAYLOAD = ' + repr(base64.b64encode(archive)).encode())
     py = py.replace(b'DIGEST = None', b'DIGEST = ' + repr(hashlib.sha256(archive).hexdigest()).encode())
-    compile(py, 'ADS-B-Beta4-Test2.py', 'exec')
+    compile(py, 'ADS-B-Beta4-RC1.py', 'exec')
     launch = LAUNCH if offline else LAUNCH.replace('if "%~1"=="" set "action=soak"', 'if "%~1"=="" set "action=demo"')
     cmd = launch.replace('DIGEST', hashlib.sha256(py).hexdigest()).encode() + base64.encodebytes(py)
     sums = []
     for ext, data in [('py', py), ('cmd', cmd.replace(b'\n', b'\r\n'))]:
-        file = folder / ('ADS-B-Beta4-Test2.' + ext)
+        file = folder / ('ADS-B-Beta4-RC1.' + ext)
         file.write_bytes(data)
         sums.append(hashlib.sha256(data).hexdigest() + '  ' + file.name)
     (folder / 'SHA256SUMS').write_text('\n'.join(sums) + '\n')

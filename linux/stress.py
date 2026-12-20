@@ -4,6 +4,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import statistics
 import time
@@ -246,17 +247,21 @@ def export_windows(doc):
     directory = os.getenv('ADSB_TEST_DIR', '')
     if not directory or not Path(directory).is_absolute():
         return
+    # OS and release identify each result without recording a custom WSL name.
+    parts = [str(doc.get(key,'unknown')) for key in ('os','release')]
+    system = '-'.join(re.sub(r'[^a-zA-Z0-9.-]', '_', part)[:32] for part in parts)
     try:
         for n in range(1000):
             suffix = f'-{n}' if n else ''
-            path = Path(directory) / ('ADS-B-Beta4-Test2-check' + suffix + '.json')
+            path = Path(directory) / ('ADS-B-Beta4-RC1-' + system + '-check' + suffix + '.json')
             try:
                 with path.open('x', encoding='utf-8') as f:
                     print(json.dumps(doc, indent=2), file=f)
             except FileExistsError:
                 continue
             print('Report beside your Windows launcher - ' + path.name, flush=True)
-            return
+            return True
     except OSError:
         pass
-    print('Use Download test report in the browser for a Windows copy.', flush=True)
+    print('Could not write the report beside the launcher. Check folder permissions.', flush=True)
+    return False
