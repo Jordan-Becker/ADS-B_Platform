@@ -1,0 +1,120 @@
+ADS-B Platform
+Raspberry Pi 3 B+ Beta 4.3 test 01 | First boot
+
+Use a spare microSD card of 16 GB or larger. Flashing erases the selected
+card. Set your current working card aside. Connect the Pi only to a trusted
+local network. Setup and the dashboard use unencrypted HTTP.
+
+In Feeder networks, Community Sharing is preselected. Clear it before
+saving to decline. If enabled, the receiver sends sampled aircraft frames
+and UTC times to adsbplatform.duckdns.org over HTTPS on TCP 48479. The
+maintainer sees your chosen nickname, a random sender label that changes
+on restart, the traffic and the connection IP. Aircraft tracks may suggest
+a coverage area. No inbound router changes are needed.
+
+1. Flash the spare card
+
+   In Raspberry Pi Imager, choose Raspberry Pi 3 for the device and
+   "Use custom" for the operating system. Select the downloaded .img.xz
+   file. Check the target card carefully before writing.
+
+   If Imager offers customisation, set a local username and password.
+   Enable SSH only if you need remote administration. If customisation
+   is unavailable, attach a monitor and keyboard to the Pi to complete
+   local account setup on first boot.
+
+   Wait for Imager to finish writing and verifying. If Windows asks
+   to format any partition on the card, click Cancel.
+
+2. Get a private setup code
+
+   On Windows, reinsert the freshly flashed card before its first boot.
+   Run Prepare-Card.cmd from your computer. It looks for one FAT boot
+   partition containing ADSB-PI3.TXT, config.txt and cmdline.txt.
+   It creates adsb-code.txt and displays a 16-character code. Save that
+   code privately. Safely eject the card.
+
+   If the file already exists, open adsb-code.txt on the boot partition
+   and keep the existing 16-character code. If preparation fails, use
+   the console option below. Never share this file or the code.
+
+   Console option
+   You can skip the Windows helper. Once the Pi boots, use the setup
+   code shown on its screen or sign in locally on the Pi and run
+
+       sudo cat /var/lib/adsb-setup/code
+
+3. Start the receiver
+
+   With power disconnected, insert the spare card. Attach an antenna
+   to the RTL-SDR receiver, connect the receiver to USB, then connect
+   Ethernet to the router and power on the Pi. Allow a few minutes for
+   the first startup. The Pi may restart during this process.
+
+4. Enter your antenna position
+
+   On the same trusted local network, open
+
+       http://raspberrypi.local:8080/
+
+   If you chose a different hostname, use it instead of raspberrypi.
+   If the name fails, look up the Pi in your router's device list and
+   use its IPv4 address. For example, for a Pi at 192.168.1.50, open
+
+       http://192.168.1.50:8080/
+
+   Enter signed decimal coordinates. Use negative values for west and
+   south. Antenna elevation is the total height above sea level in feet.
+   Antenna height is the distance above the ground in feet. Check the
+   time zone and enter your one-time code.
+
+   Under Feeder networks, choose any combination or clear all boxes
+   to keep data local. Networks 1-6 give you setup instructions after
+   saving. Install each client separately. Enter keys only there.
+
+   Community Sharing (7) is preselected. Clear it to skip this step.
+   To share, pick a nickname for the maintainer's private dashboard.
+   Use 3-24 letters (A-Z, a-z), digits, underscores or hyphens. Start
+   with a letter or digit. Avoid your login, password and location.
+   The Pi sends up to two direct messages per aircraft every 15
+   seconds with UTC reception times to the maintainer's private
+   dashboard. The feed excludes your antenna settings and coordinates.
+   Aircraft messages can include aircraft positions, and traffic
+   patterns can give an idea of your coverage area.
+
+   Change Community Sharing later on the Pi with sudo adsb-sharing off
+   or sudo adsb-sharing on. Check it with sudo adsb-sharing status.
+   Your choice has no effect on local recording or third-party feeders.
+
+   Anyone with access to the dashboard can see your precise receiver
+   location. Exported flight reports can also contain these coordinates.
+   Keep the receiver on a private network. Avoid port forwarding.
+
+5. Verify the receiver
+
+   Allow a minute for services to start. Open the following pages
+   using the same hostname or IP address without port 8080.
+
+       http://raspberrypi.local/dashboard/
+       http://raspberrypi.local/tar1090/
+
+   Check the dashboard for fresh receiver readings. The map shows
+   aircraft when the antenna receives position reports. For diagnostics
+   from a terminal on the Pi, run
+
+       sudo /usr/local/sbin/adsb-check
+
+   Check that a real flight appears in Playback, Spotting and Records.
+   Leave the Pi powered for at least 24 hours. Run sudo adsb-check
+   and look for PASS on continuous sampling before rebooting. After
+   reboot, wait for traffic and check again. Confirm reception across
+   boots, preserved history and a closed setup page. WAIT means the
+   hardware test is incomplete, even if service checks pass.
+
+6. Optional feeder setup
+
+   Run adsb-feeders status as your normal user to review the saved
+   selections and setup instructions. Run adsb-feeders to edit your
+   own checklist. This leaves installed clients running as configured.
+   Point clients at the existing Beast source on 127.0.0.1 port 30005.
+   Confirm uploads with each provider. No account keys are included.

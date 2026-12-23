@@ -2,7 +2,8 @@
 (() => {
   const $ = id => document.getElementById(id);
   const zone = AdsbStation.tz;
-  const pages = { overview:'Receiver overview', trends:'Trends', cooling:'Cooling & receiver', replay:'Aircraft playback', events:'Aircraft events', coverage:'Coverage', system:'System & feeders', export:'Export data', links:'Links' };
+  const waiting = document.documentElement.hasAttribute('data-waiting');
+  const pages = { overview:'Receiver overview', trends:'Trends', cooling:'Cooling & receiver', replay:'Aircraft playback', spotting:'Aircraft spotting', shared:'Shared traffic', events:'Aircraft events', coverage:'Coverage', records:'Traffic records', system:'System & feeders', export:'Export data', links:'Links' };
   const data = {};
   const issues = new Set(), pending = new Set(), requestedAt = {};
   let active = 'overview', hours = 24, mapReady = false;
@@ -65,15 +66,11 @@
     noise_dbfs:['Noise level','dBFS',1,'Signal & gain'],
     snr_db:['Signal-to-noise estimate','dB',1,'Signal & gain'],
     corrected_pct:['Corrected message share','%',2,'Signal & gain'],
-    temp_c:['CPU temperature','°C',1,'Raspberry Pi'],
-    fan_duty_pct:['Fan duty','%',1,'Raspberry Pi'],
-    cpu_pct:['CPU utilization','%',1,'Raspberry Pi'],ghz:['CPU clock','GHz',2,'Raspberry Pi'],
-    ram_used_mb:['RAM used','MiB',0,'Raspberry Pi'],disk_used_gb:['Storage used','GiB',2,'Raspberry Pi']
+    temp_c:['CPU temperature','°C',1,'System'],
+    fan_duty_pct:['Fan duty','%',1,'System'],
+    cpu_pct:['CPU utilization','%',1,'System'],ghz:['CPU clock','GHz',2,'System'],
+    ram_used_mb:['RAM used','MiB',0,'System'],disk_used_gb:['Storage used','GiB',2,'System']
   };
-  for(let i=0;i<4;i++){
-    metrics['core'+i+'_pct']=['Core '+i+' utilization','%',1,'Per core'];
-    metrics['core'+i+'_ghz']=['Core '+i+' frequency','GHz',2,'Per core'];
-  }
   const metricNotes = {
     sdr_dropped_per_min:'Raw radio samples readsb reports as dropped, expressed per minute. A zero means no drops were reported during the measured interval. Gaps indicate unavailable data.',
     fan_duty_pct:'The line shows commanded fan duty. Green dots mark the command when the fan starts.',
@@ -87,10 +84,42 @@
     snr_db:'Difference between local SDR signal and noise power for the same decoder interval. A larger gap indicates more separation from noise.',
     corrected_pct:'Share of locally accepted messages that needed at least one bit corrected. Compare with message rate and aircraft counts under similar traffic.'
   };
-  const groups={};
-  for(const [key,[label,,,group]] of Object.entries(metrics)){
-    if(!groups[group]){groups[group]=node('optgroup'); groups[group].label=group; $('metric').append(groups[group]);}
-    const opt=node('option',null,label);opt.value=key;groups[group].append(opt);
+  let seenHistory, menuKey;
+  const observed = new Set();
+  function metricMenu() {
+    const h=data.history, s=data.live?.system || {};
+    if (h && h!==seenHistory) {
+      seenHistory=h;
+      observed.clear();
+      h.fields.forEach((key,i)=>{
+        if (/^(?:core\d+_(?:pct|ghz)|temp_c|ghz|fan_duty_pct)$/.test(key) &&
+            h.rows.some(row=>number(row[i]))) observed.add(key);
+      });
+    }
+    const available=new Set(observed);
+    if (number(s.temp_c)) available.add('temp_c');
+    if (number(s.ghz)) available.add('ghz');
+    if (number(s.fan?.duty_pct)) available.add('fan_duty_pct');
+    for (const c of s.cores || []) {
+      available.add('core'+c.id+'_pct');
+      if (number(c.ghz)) available.add('core'+c.id+'_ghz');
+    }
+    const signature=[...available].join(',');
+    if (signature===menuKey) return;
+    menuKey=signature;
+    for (const key of available) {
+      const core=/^core(\d+)_(pct|ghz)$/.exec(key);
+      if (core) metrics[key]=core[2]==='pct' ? ['Core '+core[1]+' utilization','%',1,'Per core'] :
+        ['Core '+core[1]+' frequency','GHz',2,'Per core'];
+    }
+    const select=$('metric'), selected=select.value, groups={};
+    select.replaceChildren();
+    for(const [key,[label,,,group]] of Object.entries(metrics)){
+      if ((group==='Per core'||['fan_duty_pct','temp_c','ghz'].includes(key)) && !available.has(key)) continue;
+      if(!groups[group]){groups[group]=node('optgroup'); groups[group].label=group; select.append(groups[group]);}
+      const opt=node('option',null,label); opt.value=key; opt.selected=selected===key; groups[group].append(opt);
+    }
+    if (!select.value) select.value='msg_s';
   }
   function kpi(label,num,unit,description){
     const item=node('div','kpi'),main=node('div','big',num);
@@ -104,7 +133,7 @@
       bar.style.width=(number(c.pct)?Math.min(100,Math.max(0,c.pct)):0)+'%';rail.append(bar);
       if(number(c.pct))rail.setAttribute('aria-hidden','true');
       row.append(node('span',null,'Core '+c.id),rail,node('span','util',value(c.pct,'%')));
-      if(full)row.append(node('span','freq',value(c.ghz,'GHz',2)));
+      if(full && number(c.ghz))row.append(node('span','freq',value(c.ghz,'GHz',2)));
       return row;
     });
   }
@@ -123,7 +152,7 @@
     if (key === lastFeederList) return;
     lastFeederList = key;
     const providers = window.StationLinks?.providers || [];
-    const rows = clients.map(f => {
+    const rows = clients.filter(f => f.service !== 'Not installed').map(f => {
       const row = node('div', 'feedrow');
       const label = node('div', 'feed-name');
       const provider = providers.find(p => p.id === f.id);
@@ -135,7 +164,7 @@
       row.append(label, pill(f.link));
       return row;
     });
-    clear('feedlist', rows.length ? rows : [empty('Waiting for feeder reports.')]);
+    clear('feedlist', rows.length ? rows : [empty(clients.length ? 'No optional feeders installed.' : 'Waiting for feeder reports.')]);
   }
   function recentReport(ts, maxAge) {
     return number(ts) && now() - ts >= -20 && now() - ts <= maxAge;
@@ -144,6 +173,8 @@
     return number(used) && number(total) ? fmt(used) + ' of ' + fmt(total) : '—';
   }
   function airplanesReport(feeder) {
+    $('airplanes-report').hidden = !feeder || feeder.service === 'Not installed';
+    if ($('airplanes-report').hidden) return;
     const report = feeder?.network_report || {};
     const states = {confirmed:'Listed', unlisted:'Not listed', unknown:'Unknown'};
     const networkFresh = report.state === 'checked' && recentReport(report.ts, 600);
@@ -196,13 +227,15 @@
       kpi('Aircraft heard',fmt(radio.aircraft),'',number(radio.positioned)?fmt(radio.positioned)+' with a position':'Waiting for aircraft data'),
       kpi(shortRate?'Live decoder rate':'Message rate',fmt(shortRate?radio.decoder_msg_s:radio.msg_s,1),'msg/s',rateNote),
       kpi('Farthest today',fmt(rec?.nm,1),'NM',rec?[rec.flight,bearing(rec.bearing)].filter(Boolean).join(' · '):'Awaiting a direct position'),
-      kpi('CPU temperature',fmt(sys.temp_c,1),'°C',number(sys.ghz)?fmt(sys.ghz,2)+' GHz current clock':'Clock reading unavailable')
+      number(sys.temp_c) ? kpi('CPU temperature',fmt(sys.temp_c,1),'°C',number(sys.ghz)?fmt(sys.ghz,2)+' GHz current clock':'CPU sensor') :
+        kpi('CPU utilization',fmt(sys.cpu_pct,1),'%',sys.cores?.length ? sys.cores.length+' logical CPUs' : 'Waiting for readings')
     ]);
     const clients=data.live?.feeders||[];
     feederList(clients);
     airplanesReport(clients.find(f => f.id === 'airplaneslive'));
     clear('cores-overview',cores(sys.cores,false));
-    clear('fan-overview',[fanRow(sys.fan)]);
+    $('fan-overview').hidden=!sys.fan;
+    clear('fan-overview',sys.fan?[fanRow(sys.fan)]:[]);
     clear('activity',[
       cell(radio.signal_source==='track_median'?'Signal · track median':radio.signal_source==='local_sdr_1m'?'Signal · SDR average':'Signal level',value(radio.signal_dbfs,'dBFS',1)),cell('Last direct track message',number(radio.last_msg_ts)?age(now()-radio.last_msg_ts)+' ago':'—'),
       cell('Farthest now',value(radio.farthest?.nm,'NM',1)),cell('Decoder data age',value(radio.age_s,'s',1))
@@ -228,13 +261,16 @@
     const used=(a,b,u,n)=>number(a)&&number(b)?fmt(a,n)+' / '+fmt(b,n)+' '+u:'—';
     const flags=a=>Array.isArray(a)?(a.length?a.join(', '):'None reported'):'Unavailable';
     clear('health',[
-      kv('CPU temperature',value(s.temp_c,'°C',1)),kv('CPU utilization',value(s.cpu_pct,'%',1)),kv('Clock frequency',value(s.ghz,'GHz',2)),
-      fanRow(s.fan),
+      number(s.temp_c) && kv('CPU temperature',value(s.temp_c,'°C',1)),
+      kv('CPU utilization',value(s.cpu_pct,'%',1)),
+      number(s.ghz) && kv('Clock frequency',value(s.ghz,'GHz',2)),
+      s.fan && fanRow(s.fan),
       kv('RAM used / total',used(s.ram_used_mb,s.ram_total_mb,'MiB',0)),kv('Storage used / total',used(s.disk_used_gb,s.disk_total_gb,'GiB',1)),
-      kv('Uptime',age(s.uptime_s)),kv('Last boot',date(s.boot_ts)),kv('FlightStick USB',s.usb===true?'Detected':s.usb===false?'Missing':'Unknown',s.usb===true?'good':s.usb===false?'bad':'dim'),
-      kv('Power / throttle flags',flags(s.throttle?.current),s.throttle?.current?.length?'warn':''),
-      kv('Flags since boot',flags(s.throttle?.past),s.throttle?.past?.length?'warn':'')
-    ]);
+      kv('Uptime',age(s.uptime_s)),kv('Last boot',date(s.boot_ts)),
+      s.usb_expected!==false && kv('RTL-SDR USB',s.usb===true?'Detected':s.usb===false?'Missing':'Unknown',s.usb===true?'good':s.usb===false?'bad':'dim'),
+      s.throttle && kv('Power / throttle flags',flags(s.throttle.current),s.throttle.current?.length?'warn':''),
+      s.throttle && kv('Flags since boot',flags(s.throttle.past),s.throttle.past?.length?'warn':'')
+    ].filter(Boolean));
     clear('cores-system',cores(s.cores,true));
     const states=Object.entries(data.live?.units||{});
     if(states.length){
@@ -260,6 +296,7 @@
     ]);
   }
   function trends(force=false) {
+    metricMenu();
     const key = $('metric').value;
     const [label, unit, precision, group] = metrics[key];
     const receiver = group === 'Receiver' || group === 'Signal & gain';
@@ -485,7 +522,9 @@
       row.append(body);
       rows.push(row);
     }
-    if (!fresh) {
+    if (waiting) {
+      add('Pending', 'dim', 'Waiting for receiver', '');
+    } else if (!fresh) {
       add('Unknown', 'dim', 'Current checks unavailable', 'Waiting for a fresh reading from the dashboard collector.');
     } else {
       for (const item of alerts) {
@@ -503,15 +542,23 @@
 
   function flags(){
     stationChecks();
+    if(waiting){
+      $('feedbadge').className='feedbadge dim';
+      $('feedbadge').lastElementChild.textContent='Waiting for receiver';
+      $('last-update').hidden=true;
+      $('warning').hidden=!issues.size;
+      $('warning').textContent=issues.size?'Could not load dashboard data. Try Refresh.':'';
+      return;
+    }
     const ts=data.live?.ts, freshAge=number(ts)?now()-ts:Infinity,stale=freshAge>20||freshAge< -20;
     $('feedbadge').className='feedbadge '+(!number(ts)?'dim':stale||issues.has('live')?'warn':'good');
     $('feedbadge').lastElementChild.textContent=!number(ts)?'Awaiting data':stale||issues.has('live')?'Delayed':'Live';
     $('last-update').textContent=number(ts)?'Updated '+clockFmt.format(ts*1000):'Waiting for first update';
     const warnings=[];
-    if(issues.has('live')) warnings.push('Live readings are unavailable. Check the dashboard collector on the Pi.');
+    if(issues.has('live')) warnings.push('Live readings are unavailable. Check the dashboard collector.');
     else if(number(ts)&&stale)warnings.push('The last live reading is '+date(ts)+'. Check the collector and device clocks.');
     if(data.live?.radio?.site_match===false)warnings.push('The decoder location differs from the station antenna location. New coverage records are paused.');
-    const relevant=active==='system'?['events']:(active==='trends'||active==='cooling')?['history']:(active==='links'||active==='export'||active==='replay'||active==='events')?[]:['coverage'];
+    const relevant=active==='system'?['events']:(active==='trends'||active==='cooling')?['history']:(active==='overview'||active==='coverage')?['coverage']:[];
     for(const name of relevant)if(issues.has(name))warnings.push('Could not load '+name+' data.');
     $('warning').textContent=warnings.join(' ');$('warning').hidden=!warnings.length;
   }
@@ -545,6 +592,7 @@
   function refresh(force=false){
     if(document.hidden)return;
     if(active==='events' && force)window.StationAircraftEvents.refresh();
+    if(active==='shared')window.StationShared.refresh(force);
     if(active==='replay' && force)window.StationReplay.reload();
     const fast=['overview','system','trends'].includes(active);
     load('live',fast?0:10000,force);
@@ -552,17 +600,18 @@
     if(active==='overview'||active==='coverage')load('coverage',10000,force);
     if(active==='trends'||active==='cooling')load('history',issues.has('history')?10000:60000,force);
   }
-  const altMap=new URL(location.href);altMap.port='8504';altMap.pathname='/';altMap.search='';altMap.hash='';
-  $('directmap').href=altMap.href;
   async function initMap(){
     if(mapReady)return;mapReady=true;
-    const primary=new URL('/tar1090/',location.origin);
-    let route=primary.href;
+    const route=$('maplink').href;
     try{
-      const res=await fetch(primary.href,{signal:AbortSignal.timeout(5000)});
+      const res=await fetch(route,{signal:AbortSignal.timeout(5000)});
       if(!res.ok||!(/<title[^>]*>\s*tar1090|script\.js|tar1090/i.test(await res.text())))throw Error();
-    }catch{route=altMap.href;}
-    $('maplink').href=route;$('airmap').src=route;
+    }catch{
+      $('mapempty').textContent='Live map unavailable. Open Full map to retry.';
+      mapReady=false;
+      return;
+    }
+    $('airmap').src=route;
     $('airmap').hidden=false;$('mapempty').hidden=true;
   }
   function route(){
@@ -576,7 +625,13 @@
     $('page-title').textContent=pages[active];document.title=pages[active]+' · ADS-B Platform';
     render(true);
     if(active==='events')window.StationAircraftEvents.open();else window.StationAircraftEvents.close();
-    if(active==='replay')window.StationReplay.open(window.StationAircraftEvents.replayTarget());else window.StationReplay.close();
+    if(active==='replay') {
+      const target=window.StationAircraftEvents.replayTarget();
+      // Spotting and Records link to the exact frame in the requested second.
+      const frame=Number(new URLSearchParams(location.hash.split('?')[1]).get('frame'));
+      if(target && Number.isSafeInteger(frame) && Math.floor(frame/1000)===target.ms/1000)target.ms=frame;
+      window.StationReplay.open(target);
+    } else window.StationReplay.close();
     if(active==='overview')initMap();
     if(active==='links')openLinks();
     refresh();
@@ -593,6 +648,7 @@
   $('refresh').addEventListener('click',()=>refresh(true));
   window.addEventListener('hashchange',route);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
-  setInterval(()=>refresh(),2000);
+  if(waiting) document.querySelector('.mappanel h2').textContent='Local airspace';
+  else setInterval(()=>refresh(),2000);
   route();
 })();

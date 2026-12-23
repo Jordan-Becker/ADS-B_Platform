@@ -1,0 +1,90 @@
+<style>
+#lab4{width:min(100%,var(--shell));margin:var(--gap) auto 0;padding-inline:var(--edge);font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums}
+#lab4 .inner4{padding:12px var(--ip);border:1px solid var(--stroke);border-radius:var(--rad);background:var(--glass);box-shadow:var(--shadow);overflow-wrap:anywhere}
+#lab4 .row4,#lab4 .checks4{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+#lab4 strong{font-size:15px;letter-spacing:-.015em;color:var(--heading)}
+#lab4 .grow4{flex:1 1 220px;font-weight:600}
+#lab4 .ready4{color:var(--green)}
+#lab4 .error4{color:var(--bad)}
+#lab4 .dim4,#lab4 details{color:var(--muted);font-size:13px}
+#lab4 a,#lab4 summary{font:600 13px/1.5 var(--sans);color:var(--link);cursor:pointer;text-decoration:none}
+#lab4 a:hover,#lab4 summary:hover{text-decoration:underline;text-underline-offset:3px}
+#lab4 .subtlebtn{min-height:34px;padding:6px 14px}
+#lab4 details{margin-top:5px}
+#lab4 summary{width:fit-content;padding-block:3px}
+#lab4 .checks4{padding-top:9px;margin-top:6px;border-top:1px solid var(--line);font-weight:600;color:var(--text)}
+#lab4 p{margin:6px 0 0}
+@media(max-width:740px){
+  #lab4 .row4{gap:5px 12px}
+  #lab4 .grow4{flex-basis:100%;font-size:13px}
+  #lab4 .subtlebtn{margin-left:auto}
+  #lab4 summary{min-height:30px}
+}
+</style>
+<aside id="lab4" aria-label="Linux receiver checks">
+  <div class="inner4">
+    <div class="row4">
+      <strong>Beta 4.3 · %%MODE%%</strong>
+      <span id="progress4" class="grow4" role="status">Starting Linux services…</span>
+      <a href="/beta4/report.json" download="ADS-B-Beta4-check.json">Download test report</a>
+      <!-- demo --><button class="subtlebtn" id="stop4" type="button">Stop test</button><!-- end -->
+    </div>
+    <p id="feeders4" hidden><span class="dim4">Selected feeders · </span><span id="networks4"></span></p>
+    <details>
+      <summary>Receiver checks</summary>
+      <p id="hardware4" hidden></p>
+      <div class="checks checks4" id="checks4"></div>
+      <!-- demo --><p>Eight simulated aircraft. Open Events after 10 seconds for TEST124’s medical indication. Playback and radio messages appear after the minute rolls over. Times are UTC.</p><!-- end -->
+      <p>The report includes software versions, architecture, counts, test results and any selected feeders. It excludes aircraft messages, usernames, addresses and station coordinates.</p>
+    </details>
+  </div>
+</aside>
+<script>
+(()=>{
+const get=id=>document.getElementById(id),progress=get('progress4'),stop=get('stop4');
+const feeders=get('feeders4'),info=get('hardware4');
+let ended=false;
+async function poll(){
+ if(ended)return;
+ try{
+ const r=await fetch('/beta4/status.json',{cache:'no-store'});if(!r.ok)throw Error();
+ const d=await r.json();if(ended)return;
+ const checks=Object.entries(d.checks),n=checks.filter(([,v])=>v).length;
+ progress.className='grow4'+(n===checks.length?' ready ready4':'');
+ progress.textContent=n===checks.length?'All checks passed':n+' of '+checks.length+' checks passed';
+ const live=d.mode==='rtl'||d.mode==='existing';
+ feeders.hidden=!live||!Array.isArray(d.networks);
+ if(!feeders.hidden)get('networks4').textContent=d.networks.join(', ')||'None';
+ info.hidden=!live||!d.reception;
+ if(!info.hidden){
+   const rx=d.reception;
+   const minutes=Math.floor(rx.continuous_s/60);
+   const results=rx.state==='external'?[]:[
+     rx.passed_24h?'24 hours completed':Math.floor(minutes/60)+' h '+minutes%60+' min of 24 h',
+     rx.reboot_verified?'Reception on two Linux boots':'Second boot pending'
+   ];
+   info.textContent=[rx.message,...results,d.local_beast?'Local Beast output on port 30005':'Private Beast port'].join(' · ');
+   if(!feeders.hidden&&d.networks.length)info.textContent+='. Check each network separately to confirm delivery.';
+   progress.textContent=(rx.state==='external'?'External decoder':rx.verified?'Direct ADS-B confirmed':rx.message)+' · '+n+' of '+checks.length+' checks';
+ }
+ get('checks4').replaceChildren(...checks.map(([k,v])=>{
+ const el=document.createElement('span');el.textContent=k+(v?' ✓':' · waiting');if(v)el.className='ready ready4';return el;}));
+ }catch{if(!ended){
+   feeders.hidden=info.hidden=true;
+   progress.className='grow4 error4';progress.textContent='Receiver offline · Retrying…';
+ }}
+ if(!ended)setTimeout(poll,2500);
+}
+if(stop)stop.onclick=async()=>{
+ stop.disabled=true;
+ try{let r=await fetch('/beta4/stop',{method:'POST',headers:{'X-ADSB-Lab':'stop'}});if(!r.ok)throw Error();
+ ended=true;
+ const notice=document.createElement('p');
+ notice.style.cssText='margin:24px;font:16px/1.5 var(--sans)';
+ notice.textContent='Test stopped. Close this tab or run the same command to start again.';
+ document.body.replaceChildren(notice);}
+ catch{stop.disabled=false;progress.textContent='Use Ctrl+C in the terminal to stop.'}
+};
+poll();
+})();
+</script>

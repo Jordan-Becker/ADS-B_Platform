@@ -1,8 +1,11 @@
 """Test a local dashboard copy in a browser using synthetic data."""
+import errno
+import time
 import functools
 import http.server
 import threading
 import argparse
+import subprocess
 import secrets
 import re
 import base64
@@ -51,7 +54,7 @@ def verify(data,directory,interactive=False):
             assert base64.b64decode(data['map'].split(',',1)[1])==(directory/'replay-region.svg').read_bytes()
         print('PASS flight ZIP, CSV, mixed playback formats, correct time window, radio CRC and address isolation',flush=True)
 
-def run(source):
+def run(source, chrome=None):
     interactive = source is None
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp)
@@ -66,7 +69,7 @@ def run(source):
                 raise ValueError('Use the offline staging folder without runtime links')
             web.mkdir()
             for p in source.iterdir():
-                if p.is_file() and p.suffix in ('.html','.js','.css','.svg'):
+                if p.is_file() and p.suffix in ('.html','.js','.css','.svg','.png'):
                     shutil.copyfile(p,web/p.name)
             fixture(web,telemetry)
             (root/'tar1090').mkdir()
@@ -93,14 +96,38 @@ def run(source):
         with http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(root))) as server:
             t=threading.Thread(target=server.serve_forever,daemon=True)
             t.start()
+            profile = tempfile.TemporaryDirectory(prefix='test-browser-')
+            browser = None
             try:
-                print('Open http://127.0.0.1:'+str(server.server_port)+'/index.html',flush=True)
+                url = 'http://127.0.0.1:'+str(server.server_port)+'/index.html'
+                print('Open '+url,flush=True)
+                if chrome:
+                    browser = subprocess.Popen([chrome, '--headless', '--disable-background-networking',
+                        '--disable-gpu', '--no-first-run', '--disable-dev-shm-usage',
+                        '--user-data-dir='+profile.name,
+                        '--window-size=1450,980', url])
                 if not done.wait(120):sys.exit('No test result in 120 seconds')
                 outcome,data=results[0]
                 if outcome!='ok':sys.exit('Browser check failed. '+data.decode(errors='replace')[:1200])
                 verify(data,web,interactive)
-                print('PASS all nine pages at 1280 and 390 pixels, replay and events, offline report, track-only export, no result and cancel')
+                print('PASS all twelve pages at 1280 and 390 pixels, replay and events, offline report, track-only export, no result and cancel')
             finally:
+                if browser:
+                    browser.terminate()
+                    try: browser.wait(timeout=8)
+                    except subprocess.TimeoutExpired:
+                        browser.kill()
+                        browser.wait()
+                # A Chromium helper can finish a cache write just after the main
+                # process exits. Retry only this race, never browser assertions.
+                for attempt in range(6):
+                    try:
+                        profile.cleanup()
+                        break
+                    except OSError as e:
+                        if e.errno != errno.ENOTEMPTY or attempt == 5:
+                            raise
+                        time.sleep(.1 * (attempt + 1))
                 server.shutdown()
                 t.join(2)
 
@@ -109,5 +136,6 @@ if __name__=='__main__':
     group=parser.add_mutually_exclusive_group(required=True)
     group.add_argument('web',type=Path,nargs='?',help='Staged dashboard directory')
     group.add_argument('--demo',action='store_true',help='Exercise the interactive sample flight')
+    parser.add_argument('--chrome',help='Launch an installed Chrome executable in headless mode')
     args=parser.parse_args()
-    run(args.web)
+    run(args.web,args.chrome)

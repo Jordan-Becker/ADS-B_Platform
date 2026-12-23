@@ -1,6 +1,6 @@
 # Build a local copy
 
-To flash a card, follow the [Pi image guide](../first-boot.md). For an interactive preview, try the [sample flight](../demo.md). The commands below prepare files for development on Linux. Use Python 3.11 or newer, the system time zone database and Node.js 18 or newer for the JavaScript tests.
+To flash a card, follow the [Pi image guide](../../image/README.md). For an interactive preview, try the [sample flight](../demo.md). The commands below prepare files for development on Linux. Use Python 3.11 or newer, the system time zone database and Node.js 18 or newer for the JavaScript tests.
 
 From the repository root, use a new destination directory.
 

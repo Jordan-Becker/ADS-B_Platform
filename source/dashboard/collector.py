@@ -33,7 +33,9 @@ BIN_COUNT = 360 // BIN_SIZE
 LOW_ALT = 5000
 FIELDS = ["ts", "aircraft", "positioned", "msg_s", "signal_dbfs", "range_nm",
           "temp_c", "cpu_pct", "ghz", "ram_used_mb", "disk_used_gb"]
-for i in range(4):
+# These four slots are part of the original on-disk format, not a host limit.
+LEGACY_CORES = 4
+for i in range(LEGACY_CORES):
     FIELDS.extend([f"core{i}_pct", f"core{i}_ghz"])
 # SQLite stores ordered arrays of minute values. Append new fields after all
 # previous columns so an upgrade can read the existing station history in place.
@@ -120,6 +122,32 @@ def rtl_present():
         if read_file(device) == "0bda" and read_file(device.parent / "idProduct") in ("2832", "2838"):
             return True
     return False
+
+
+def temperature_inputs(sys_class=Path("/sys/class")):
+    """Select CPU sensors by driver or zone type. The first zone can be a GPU or SSD."""
+    paths = []
+    for zone in (sys_class/"thermal").glob("thermal_zone*"):
+        kind = read_file(zone/"type").lower().replace("-", "_")
+        if re.fullmatch(r"(?:cpu|soc)\d*(?:_?thermal|_temp)?|x86_pkg_temp", kind):
+            paths.append(zone/"temp")
+    for hw in (sys_class/"hwmon").glob("hwmon*"):
+        driver = read_file(hw/"name")
+        if driver in ("coretemp", "k10temp", "zenpower"):
+            labels = {read_file(p): p.with_name(p.name.replace("_label", "_input"))
+                      for p in hw.glob("temp*_label")}
+            # Some AMD processors add a control offset to Tctl. Prefer the actual die reading.
+            if "Tdie" in labels:
+                paths.append(labels["Tdie"])
+            else:
+                paths.extend(p for label, p in labels.items()
+                             if label.startswith(("Package id ", "Core ")) or label == "Tctl")
+    return paths
+
+
+def cpu_temperature(paths):
+    readings = (sysnum(path, 1000) for path in paths)
+    return max((t for t in readings if t is not None and -40 <= t <= 150), default=None)
 
 
 FAN_GPIO = 26
@@ -281,8 +309,11 @@ class Health:
         self.flags = None
         self.usb = None
         self.probed = -1000
-        # GPIO overlay and polarity are boot-time configuration.
-        self.fan_spec = dt_fan_spec(Path("/sys/firmware/devicetree/base"))
+        tree = Path("/sys/firmware/devicetree/base")
+        self.pi = read_file(tree/"model").startswith("Raspberry Pi")
+        self.fan_spec = dt_fan_spec(tree) if self.pi else None
+        self.temperature_paths = temperature_inputs()
+        self.expect_usb = os.getenv("ADSB_PLATFORM_EXPECT_USB", "1") != "0"
 
     def sample(self, now):
         cpus = {}
@@ -309,21 +340,22 @@ class Health:
             key, _, val = row.partition(":")
             if key in ("MemTotal", "MemAvailable"):
                 mem[key] = int(val.split()[0]) / 1024
-        disk = shutil.disk_usage("/")
+        disk = shutil.disk_usage(STATE if STATE.is_dir() else "/")
         uptime_raw = read_file("/proc/uptime").split()
         uptime = int(float(uptime_raw[0])) if uptime_raw else None
         if time.monotonic() - self.probed >= 30:
-            self.flags = throttle_flags()
-            self.usb = rtl_present()
+            self.flags = throttle_flags() if self.pi else None
+            self.usb = rtl_present() if self.expect_usb else None
             self.probed = time.monotonic()
         return {"cpu_pct": cpus.get("cpu"), "cores": cores,
-                "temp_c": sysnum("/sys/class/thermal/thermal_zone0/temp", 1000),
+                "temp_c": cpu_temperature(self.temperature_paths),
                 "ghz": max((c["ghz"] for c in cores if c["ghz"] is not None), default=None),
                 "ram_total_mb": round(mem["MemTotal"], 1) if "MemTotal" in mem else None,
                 "ram_used_mb": round(mem["MemTotal"] - mem["MemAvailable"], 1) if len(mem) == 2 else None,
                 "disk_used_gb": round(disk.used / 2**30, 3), "disk_total_gb": round(disk.total / 2**30, 3),
                 "uptime_s": uptime, "boot_ts": int(now) - uptime if uptime is not None else None,
-                "usb": self.usb, "throttle": self.flags, "fan": fan_reading(spec=self.fan_spec)}
+                "usb": self.usb, "usb_expected": self.expect_usb, "throttle": self.flags,
+                "fan": fan_reading(spec=self.fan_spec) if self.pi else None}
 
 
 def range_bearing(lat, lon):
@@ -506,6 +538,12 @@ class Archive:
         self.insights = Insights(db, self.event)
         self.last_drop_window = None
         self.last_fan_starts = []
+        # Track additional Linux CPU IDs in discovery order. A sparse ID or a
+        # different CPU count after reboot must not shift existing measurements.
+        saved = db.execute("SELECT val FROM meta WHERE key='extra_cpu_ids'").fetchone()
+        self.extra_cores = json.loads(saved[0]) if saved else []
+        self.core_ids = set(range(LEGACY_CORES)).union(self.extra_cores)
+        self.extra_fields = [f"core{i}_{k}" for i in self.extra_cores for k in ("pct", "ghz")]
         self.minute_rows = deque()
         for ts, vals in db.execute("SELECT ts,vals FROM minutes WHERE ts >= ? ORDER BY ts", (int(now)-WEEK-60,)):
             row = [ts, *json.loads(vals)]
@@ -579,7 +617,7 @@ class Archive:
         durations = self.insights.take_minute(self.bucket)
         if self.samples:
             values = []
-            for key in FIELDS[1:]:
+            for key in FIELDS[1:] + self.extra_fields:
                 nums = [row[key] for row in self.samples if row.get(key) is not None]
                 if key in durations:
                     value = durations[key]
@@ -615,9 +653,11 @@ class Archive:
         rates = dict(self.db.execute("SELECT ts,rate FROM sdr_drop_minutes"))
         # Keep the existing SQLite minute-vector layout. The new counter has
         # its own source timestamps and can arrive after a telemetry row closes.
-        rows = [[*public_columns(row), rates.get(row[0])] for row in self.minute_rows]
+        width = len(FIELDS) + len(self.extra_fields)
+        rows = [[*public_columns(row), rates.get(row[0]), *row[len(FIELDS):width],
+                 *([None] * (width - len(row)))] for row in self.minute_rows]
         starts = list(self.db.execute("SELECT ts,duty FROM fan_starts ORDER BY ts"))
-        publish("history",{"ts":int(now),"fields":[*public_columns(FIELDS), DROP_FIELD],"rows":rows,"fan_starts":starts,
+        publish("history",{"ts":int(now),"fields":[*public_columns(FIELDS), DROP_FIELD, *self.extra_fields],"rows":rows,"fan_starts":starts,
                            "cooling_events":self.insights.markers(now)})
 
     def record_drop_window(self, radio):
@@ -640,6 +680,13 @@ class Archive:
 
     def record(self, now, system, radio):
         self.record_drop_window(radio)
+        added = sorted({c["id"] for c in system["cores"]} - self.core_ids)
+        if added:
+            self.core_ids.update(added)
+            self.extra_cores.extend(added)
+            self.extra_fields.extend(f"core{i}_{k}" for i in added for k in ("pct", "ghz"))
+            self.db.execute("INSERT OR REPLACE INTO meta VALUES ('extra_cpu_ids', ?)",
+                            (compact(self.extra_cores),))
         fan = system.get("fan") or {}
         starts = fan.get("starts", [])
         if starts != self.last_fan_starts:

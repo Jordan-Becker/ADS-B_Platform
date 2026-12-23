@@ -1,0 +1,71 @@
+/* Playback • recorded pass and linked traces. */
+#trail-open,#trail-dialog button {
+  appearance:none; border-radius:11px; border:1px solid transparent; color:var(--link,#5f4dd2);
+  background:var(--tint,#eeebff); padding:8px 13px; font:650 13px/1.35 var(--sans);
+  min-height:36px; text-wrap:balance; cursor:pointer;
+}
+#trail-open { width:fit-content; margin:3px 0 }
+#trail-open:hover,#trail-dialog button:hover {background:var(--control-hover,#e0dcff)}
+#trail-dialog button:disabled {opacity:.55;cursor:default}
+#trail-dialog :focus-visible,#trail-open:focus-visible {outline:2px solid var(--focus,#8062f1);outline-offset:2px}
+body:has(#trail-dialog[open]) {overflow:hidden}
+#trail-dialog {
+  --tr-grid:#dddff0; --tr-label:#5d627b; --tr-alt:#6044e2; --tr-speed:#077c86;
+  margin:auto; width:min(1060px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); max-width:none;
+  border-radius:24px; border:1px solid var(--line); padding:22px; background:var(--panel);
+  color:var(--text); font:14px/1.45 var(--sans); box-shadow:0 16px 85px #11153755;
+  overscroll-behavior:contain; font-variant-numeric:tabular-nums;
+}
+.bt-night #trail-dialog {--tr-grid:#434965;--tr-label:#c4c9dd;--tr-alt:#b6a6ff;--tr-speed:#75e5db}
+#trail-dialog::backdrop {background:rgba(18,19,48,.65);backdrop-filter:blur(5px)}
+#trail-dialog .tr-header,#trail-dialog .tr-graph>div,#trail-dialog .tr-end,#trail-dialog .tr-range>div {display:flex;align-items:center;justify-content:space-between;gap:8px}
+#trail-dialog .tr-header {position:sticky;top:-22px;background:var(--panel);z-index:1;padding:12px 0 8px;margin-top:-12px}
+#trail-dialog .tr-kicker {font-size:12px;color:var(--link,#6044e2);font-weight:650}
+#trail-dialog h2 {font-size:clamp(20px,2.5vw,26px);line-height:1.25;overflow-wrap:anywhere;color:var(--heading,var(--text));margin:2px 0 0}
+#trail-dialog #trail-status {margin:0 0 14px;color:var(--muted);font-size:13px}
+#trail-dialog .tr-workspace {display:grid;grid-template-columns:minmax(0,2fr) minmax(285px,1fr);gap:14px}
+#trail-dialog .tr-map {position:relative;overflow:hidden;border-radius:18px;background:#181d34;min-height:330px}
+#trail-dialog #trail-map {position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#trail-dialog #trail-map:active {cursor:grabbing}
+#trail-dialog #trail-map:focus-visible {outline-offset:-4px}
+#trail-dialog .tr-controls {position:absolute;right:12px;top:12px;display:flex;gap:5px}
+#trail-dialog .tr-controls button {background:#1e2542ef;color:white;border:1px solid #ffffff55;min-width:34px;min-height:32px;padding:4px 9px;font-size:16px}
+#trail-dialog .tr-controls button:last-child {font-size:12px}
+#trail-dialog .tr-controls button:hover {background:#5347af}
+#trail-dialog .tr-credit {position:absolute;right:12px;bottom:10px;padding:1px 5px;color:#dce1ff;background:#131932ad;border-radius:6px;font-size:10px;pointer-events:none}
+#trail-dialog .tr-side {background:var(--panel-deep);padding:18px;border-radius:18px;min-width:0;display:grid;gap:10px;align-content:start}
+#trail-dialog .tr-when {display:grid;gap:2px}
+#trail-dialog .tr-when b {color:var(--heading,var(--text));font-size:23px;line-height:1.2;letter-spacing:-.03em}
+#trail-dialog .tr-side span,#trail-dialog #trail-position,#trail-dialog .tr-range span {font-size:12px;color:var(--muted)}
+#trail-dialog #trail-position {margin-top:-5px}
+#trail-dialog .tr-graph {border-top:1px solid var(--line);padding-top:9px;min-width:0}
+#trail-dialog .tr-graph b {font-size:15px}
+#trail-dialog #trail-alt {color:var(--tr-alt)}
+#trail-dialog #trail-speed {color:var(--tr-speed)}
+#trail-dialog .tr-graph canvas {display:block;width:100%;height:clamp(65px,9dvh,108px);margin-top:4px;cursor:crosshair;touch-action:none}
+#trail-dialog #trail-seek {background:var(--violet,#6246e1);color:white;margin-top:4px}
+#trail-dialog #trail-seek:hover {filter:brightness(1.1)}
+#trail-dialog .tr-range {padding:10px 0;border-bottom:1px solid var(--line)}
+#trail-dialog #trail-cursor {display:block;width:100%;margin:0;accent-color:var(--plum,#6044e2);cursor:pointer;min-height:28px}
+#trail-dialog .tr-range button {font-size:12px;padding:3px 0;min-height:26px;text-align:left;background:none;border:0}
+#trail-dialog .tr-range button:last-child {text-align:right}
+#trail-dialog .tr-range button:hover {text-decoration:underline}
+#trail-dialog .tr-range span {text-align:center}
+#trail-dialog .tr-end {flex-wrap:wrap}
+#trail-dialog .tr-end details {padding-top:12px;max-width:76ch;color:var(--muted);font-size:13px}
+#trail-dialog .tr-end button {margin-top:10px}
+#trail-dialog summary {color:var(--link,#6044e2);font-weight:600;cursor:pointer}
+#trail-dialog p {margin-top:7px}
+@media (max-width:760px) {
+  #trail-dialog {width:calc(100vw - 16px);max-height:calc(100dvh - 16px);padding:13px;border-radius:19px}
+  #trail-dialog .tr-header {top:-13px}
+  #trail-dialog .tr-workspace {grid-template-columns:minmax(0,1fr);gap:10px}
+  #trail-dialog .tr-map {min-height:clamp(245px,36dvh,395px)}
+  #trail-dialog .tr-side {padding:12px;gap:8px}
+  #trail-dialog .tr-when {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+  #trail-dialog .tr-when b {font-size:18px}
+  #trail-dialog .tr-graph {padding-top:6px}
+  #trail-dialog .tr-graph canvas {height:58px}
+  #trail-dialog .tr-range span {font-size:11px}
+  #trail-dialog .tr-range button {font-size:11px}
+}

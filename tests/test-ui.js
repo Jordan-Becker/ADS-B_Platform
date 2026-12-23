@@ -14,6 +14,8 @@
   window.addEventListener('error',e=>errors.push(e.message));
   window.addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
   try {
+    for(const key of ['StationShared','StationReplay','SkyCards','SkyHeat','SkyHealth','SkyRecords'])
+      expect(window[key],key+' failed to initialize');
     const demo=location.hash.startsWith('#replay?');
     if(demo){
       stage='sample flight';
@@ -24,17 +26,31 @@
       play.click();
       document.querySelector('nav a[href="#overview"]').click();
     }
+    stage='appearance';
+    expect(document.querySelector('link[rel="icon"][href*="airspace-jet.svg"]'),'tab icon');
+    const toggle=document.querySelector('.bt-switch');
+    toggle.click();
+    expect(document.documentElement.classList.contains('bt-night'),'night theme');
+    toggle.click();
+    expect(!document.documentElement.classList.contains('bt-night'),'day theme');
     stage='overview';
     await until(()=>text('#kpis').includes('150.1'));
     for(const width of [1280,390]){
       frameElement.style.width=width+'px';
-      for(const name of ['overview','trends','cooling','replay','events','coverage','system','links','export']){
+      for(const name of ['overview','trends','cooling','replay','spotting','shared','events','coverage','records','system','links','export']){
         stage=name+' at '+width;
         outer.textContent=stage;
         document.querySelector('nav a[href="#'+name+'"]').click();
         await until(()=>!document.getElementById('page-'+name).hidden);
         await step(95);
         expect(document.querySelectorAll('section.page:not([hidden])').length===1,'page count');
+        if(name==='shared'){
+          document.getElementById('sh-demo').click();
+          await until(()=>text('#sh-planes').includes('TEST124') && text('#sh-raw').length>20);
+        }
+        if(name==='spotting')await until(()=>document.querySelector('#sky-cards .sc-watchcount'));
+        if(name==='records' && demo)await until(()=>text('#sky-records').includes('TEST124'));
+        if(name==='coverage' && demo)await until(()=>document.querySelector('#sky-heat canvas'));
         if(name==='events'){
           await until(()=>text('#air-events-log').includes('TEST124'));
           const entry=document.querySelector('#air-events-log details');

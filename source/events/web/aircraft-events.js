@@ -31,6 +31,12 @@
     return doc;
   }
   function showMonitor(doc) {
+    if(doc?.waiting){
+      $('monitor').textContent='Waiting for receiver';
+      $('monitor').dataset.health='dim';
+      $('sample').textContent='';
+      return;
+    }
     const fresh=doc && validTime(doc.updated) && Math.abs(Date.now()/1000-doc.updated)<=45;
     const sampleFresh=doc && validTime(doc.lastSample) && Math.abs(Date.now()/1000-doc.lastSample)<=45;
     const state=!fresh?'unknown':doc.state==='monitoring'&&!sampleFresh?'stale':doc.state;

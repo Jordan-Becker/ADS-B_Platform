@@ -1069,7 +1069,19 @@
     if(currentFrame!==mapFrame)drawPlayback(currentFrame,null,0);
     else paintMap();
   }
-  const reportFill='#efbb75', estimatedFill='#bab8b4', markerOutline='#1d1d1b';
+  // The basemap stays dark in both dashboard themes. Read the theme once per
+  // change, leaving the hot path for drawing many aircraft free of DOM reads.
+  const flightPaint = {
+    light:{report:'#b29aff',trail:'#c5b5ff',ring:'#e5daff',selected:'#6246d9'},
+    night:{report:'#c7b7ff',trail:'#d3c7ff',ring:'#f2edff',selected:'#6246d9'}
+  };
+  const flightTheme=()=>document.documentElement.classList.contains('bt-night')?flightPaint.night:flightPaint.light;
+  let colors=flightTheme();
+  const estimatedFill='#a7a9b6', markerOutline='#17142a';
+  new MutationObserver(()=>{
+    const next=flightTheme();
+    if(next!==colors){colors=next;queueMapPaint();}
+  }).observe(document.documentElement,{attributes:true,attributeFilter:['class']});
   function stampAircraft(marker, x, y, heading, estimated, w, h) {
     const meta=aircraftIconMetadata(marker.id, marker.row, marker.stamp);
     if(!marker.glyph || marker.meta!==meta) {
@@ -1081,14 +1093,22 @@
     const r=glyph.radius*iconScale+(highlight?3:1);
     if(x < -r || y < -r || x>w+r || y>h+r)return;
     ctx.save();
+    if(highlight){
+      ctx.beginPath();
+      ctx.arc(x,y,r,0,2*Math.PI);
+      ctx.fillStyle=estimated?'#29283e':colors.selected;
+      ctx.fill();
+      if(estimated)ctx.setLineDash([3,3]);
+      ctx.strokeStyle=estimated?estimatedFill:colors.ring;
+      ctx.lineWidth=1.6;
+      ctx.stroke();
+      if(estimated)ctx.setLineDash([]);
+    }
     ctx.translate(x,y);
     ctx.scale(iconScale,iconScale);
-    window.StationPlaneIcons.draw(ctx,glyph,heading,estimated?estimatedFill:reportFill,markerOutline);
+    const fill=estimated?estimatedFill:highlight?'#ffffff':colors.report;
+    window.StationPlaneIcons.draw(ctx,glyph,heading,fill,highlight&&!estimated?'#4933ab':markerOutline);
     ctx.restore();
-    if(highlight) {
-      ctx.strokeStyle='#ffdea8';ctx.lineWidth=1.4;
-      ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.stroke();
-    }
     marker.hit[0]=x; marker.hit[1]=y; marker.hit[3]=Math.max(12,r);
     mapHits.push(marker.hit);
   }
@@ -1106,13 +1126,14 @@
     paintBackground(w,h,dpr,radius,scale,x0,y0);
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.drawImage(background,0,0,w,h);
-    ctx.strokeStyle='#ffdea8'; ctx.lineWidth=2;
+    ctx.strokeStyle=markerOutline; ctx.lineWidth=3.75;
     ctx.beginPath();
     for(const [u,v,connected] of drawnTrail) {
       const x=x0+u*scale, y=y0+v*scale;
       if(connected)ctx.lineTo(x,y); else ctx.moveTo(x,y);
     }
     ctx.stroke();
+    ctx.strokeStyle=colors.trail; ctx.lineWidth=1.9;ctx.stroke();
     mapHits.length=0;
     const blend=$('motion').value==='smooth'?mapBlend:0;
     const estimatesEnabled=canShowEstimates();
@@ -1334,7 +1355,18 @@
   });
   window.addEventListener('resize',()=>{if(open)drawMap();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden && open)pause();});
+  $('credit').textContent=AdsbStation.mapCredit||'Station coordinate grid';
   window.StationReplay={
+    trailContext(hold=false) {
+      if(!open || !selected || !currentFrame || navigationPending)return null;
+      if(hold)pause();
+      const hex=selected;
+      const row=currentFrame[1].find(r=>String(r[0])===hex);
+      const stamp=row?currentFrame[0]:replayEstimate(hex)?.stamp;
+      if(!finite(stamp))return null;
+      return {hex,stamp,daySegments,getChunk,projected,paintRegion,days:root.days,
+        cadence:root.sampleSeconds||10,zone,seekHere:ms=>reload(false,{ms,hex})};
+    },
     open(event=null) {
       if(open){if(event)reload(false,event);return;}
       open=true;

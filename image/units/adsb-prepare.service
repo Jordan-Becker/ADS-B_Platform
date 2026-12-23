@@ -1,0 +1,10 @@
+[Unit]
+Description=Prepare this receiver's one-time setup code
+After=local-fs.target
+Before=adsb-setup.service adsb-apply.path getty@tty1.service
+ConditionPathExists=!/etc/adsb-platform/configured
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -I -B /opt/adsb-platform/source/image/configure.py prepare

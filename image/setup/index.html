@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#222220">
+<title>Receiver setup · ADS-B Platform</title>
+<style nonce="{{nonce}}">
+:root { color-scheme:dark; --bg:#191918; --surface:#242423; --text:#edeae5; --muted:#c4c0b9;
+  --rule:#4c4b47; --amber:#efbb75; --heading:#f3efe8; }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 Arial,Helvetica,sans-serif }
+header { background:#222220; border-bottom:2px solid var(--amber) }
+header div,main { width:min(100%,820px); padding-inline:clamp(16px,4vw,32px); margin:auto }
+header div { padding-block:15px; display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:0 24px }
+header strong { font-size:clamp(23px,3vw,28px); line-height:1.25; color:var(--heading) }
+header span,p,small { color:var(--muted) }
+header span { font-size:14px }
+main { padding-block:clamp(18px,4vw,34px) 38px }
+h1 { font-size:clamp(24px,4vw,28px); margin:0; line-height:1.25; color:var(--heading) }
+p { margin:8px 0 0; max-width:72ch }
+section { border:1px solid var(--rule); background:var(--surface); margin-top:20px }
+h2 { border-bottom:1px solid var(--rule); margin:0; font-size:18px; padding:10px 17px; background:#2e2e2c }
+.grid { display:grid; gap:16px 22px; padding:17px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+label { display:block; font-weight:700 }
+label span { font-weight:400; color:var(--muted); white-space:nowrap }
+small { display:block; margin-top:5px; font-size:14px; line-height:1.4; font-weight:400 }
+input { display:block; width:100%; min-width:0; border:1px solid #888379; background:#191918; color:var(--heading);
+  margin-top:6px; padding:10px 12px; border-radius:0; font:16px/1.35 Arial,Helvetica,sans-serif }
+input::placeholder { color:#a9a59d }
+:focus-visible { outline:2px solid #ffd795; outline-offset:3px }
+.zone { grid-column:1/-1 }
+.code { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px 22px; padding:17px; align-items:center }
+.code p { margin:0; font-size:14px }
+code { display:block; margin-top:6px; color:var(--heading); font:14px/1.45 Consolas,monospace; overflow-wrap:anywhere }
+#sharing span { color:var(--muted); font-size:14px; font-weight:400 }
+.share { padding:14px 17px }
+.share p { margin:0 0 8px }
+.share code, .change code { display:inline; margin:0 }
+#sharing-user { margin-bottom:16px }
+#username { max-width:25em }
+.options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:14px 0 }
+.options label { display:flex; align-items:center; gap:10px; padding:11px;
+  border:1px solid var(--rule); cursor:pointer; background:var(--bg) }
+.options input { margin:0; padding:0; flex:none; width:18px; height:18px; accent-color:var(--amber) }
+.options label:has(:checked) { border-color:var(--amber) }
+.change { font-size:14px }
+.share-save, .local-save { display:none }
+@supports selector(form:has(:checked)) {
+  form:has(#share:checked) .generic-save, form:not(:has(.options :checked)) .generic-save { display:none }
+  form:has(#share:checked) .share-save, form:not(:has(.options :checked)) .local-save { display:inline }
+}
+#code { font-family:Consolas,monospace }
+#message:not(:empty) { margin:16px 0 0; color:#ffc6bf; background:#382623; padding:12px 14px; border-left:4px solid #ffa197 }
+.actions { display:flex; align-items:center; gap:14px 20px; flex-wrap:wrap; margin:20px 0 }
+.actions p { font-size:14px; margin:0; flex:1 1 235px }
+button,.actions a { display:inline-block; background:var(--amber); border:1px solid #ffd197; color:#241b11;
+  font:bold 16px/1.4 Arial,Helvetica,sans-serif; padding:11px 19px; cursor:pointer; text-decoration:none }
+button:hover,.actions a:hover { background:#ffd795 }
+.guides { padding:0; margin:14px 0 0; list-style:none }
+.guides li + li { border-top:1px solid var(--rule); margin-top:12px; padding-top:12px }
+.guides a { color:var(--amber); font-weight:700; display:block; width:fit-content; margin-bottom:4px }
+@media (max-width:620px) {
+  .grid,.code,.share { grid-template-columns:minmax(0,1fr); padding:14px }
+  .options { grid-template-columns:minmax(0,1fr) }
+  h2 { padding-inline:14px }
+  .actions { display:block }
+  .actions p { margin-bottom:14px }
+  button { width:100% }
+}
+</style>
+</head>
+<body>
+<header><div><strong>ADS-B Platform</strong><span>1090 MHz receiver</span></div></header>
+<main>
+<div {{form_state}}>
+  <h1>Set up your receiver</h1>
+  <p>Enter the position of your antenna. The dashboard uses it to calculate aircraft range and direction. Anyone with dashboard access can see the position.</p>
+  <div id="message" role="alert" tabindex="-1">{{error}}</div>
+  <form method="post" action="/" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{csrf}}">
+    <section aria-labelledby="antenna">
+      <h2 id="antenna">Antenna location</h2>
+      <div class="grid">
+        <label>Latitude <span>(degrees)</span>
+          <input type="number" name="lat" min="-90" max="90" step="any" required placeholder="40.12345" value="{{lat}}">
+          <small>−90 to 90. Use a minus sign for south.</small>
+        </label>
+        <label>Longitude <span>(degrees)</span>
+          <input type="number" name="lon" min="-180" max="180" step="any" required placeholder="-105.12345" value="{{lon}}">
+          <small>−180 to 180. Use a minus sign for west.</small>
+        </label>
+        <label>Antenna elevation <span>(ft above sea level)</span>
+          <input type="number" name="elev_ft" min="-2000" max="35000" step="any" required placeholder="5020" value="{{elev_ft}}">
+          <small>Add the antenna height to the ground elevation.</small>
+        </label>
+        <label>Antenna height <span>(ft above ground)</span>
+          <input type="number" name="agl_ft" min="0" max="10000" step="any" required placeholder="20" value="{{agl_ft}}">
+          <small>Measure from the ground to the antenna.</small>
+        </label>
+        <label class="zone">Station time zone
+          <input type="text" name="tz" id="tz" list="zones" maxlength="96" required placeholder="America/Chicago" value="{{tz}}" autocapitalize="off" spellcheck="false">
+          <small id="zone-help">Enter an IANA time zone or select one from the list. UTC is also available.</small>
+        </label>
+        <datalist id="zones">{{zones}}</datalist>
+      </div>
+    </section>
+    <section aria-labelledby="sharing">
+      <h2 id="sharing">Feeder networks <span>· Optional</span></h2>
+      <div class="share">
+        <p id="network-help">Choose any combination or clear all boxes to keep your data local. All local features work either way.</p>
+        <p id="client-help">For networks 1–6, the Pi saves a checklist visible to local users and shows you setup instructions. Install each client separately and enter any keys there.</p>
+        <div class="options" role="group" aria-labelledby="sharing" aria-describedby="network-help client-help">
+          {{networks}}
+          <label><input type="checkbox" id="share" name="share" value="yes" {{yes}} aria-describedby="share-details share-privacy">7. Community Sharing</label>
+        </div>
+        <div id="sharing-user">
+          <label for="username">Community username <span>· Required for option 7</span></label>
+          <input type="text" id="username" name="username" minlength="3" maxlength="24" placeholder="Skywatch_7" value="{{username}}" autocapitalize="off" autocomplete="off" spellcheck="false" aria-describedby="username-help">
+          <small id="username-help">Choose a nickname for the maintainer’s private dashboard. Use 3–24 letters (A–Z, a–z), numbers, underscores or hyphens. Start with a letter or number. Avoid your login, password and location.</small>
+        </div>
+        <p id="share-details"><strong>Community Sharing</strong> is built in. If checked when you save, this Pi will send your chosen username, a random label that changes on sender restart, and up to two raw messages per aircraft every 15 seconds, with UTC reception times, to the ADS-B Platform maintainer’s private dashboard via adsbplatform.duckdns.org (HTTPS, port 48479).</p>
+        <p id="share-privacy">The feed excludes your antenna coordinates and station settings. Aircraft messages can include aircraft positions, which may reveal your general coverage area. The maintainer’s relay can see your IP address. It holds recent samples in memory for up to 90 seconds after the last report.</p>
+        <small>To stop Community Sharing later, run <code>sudo adsb-sharing off</code> on the Pi.</small>
+      </div>
+    </section>
+    <section aria-labelledby="confirm">
+      <h2 id="confirm">Confirm on this Pi</h2>
+      <div class="code">
+        <label>One-time setup code
+          <input id="code" name="code" type="password" autocomplete="one-time-code" maxlength="128" required spellcheck="false" autocapitalize="off">
+        </label>
+        <p>Use the code on the Pi’s boot screen. You can also run this command on the Pi.
+          <code>sudo cat /var/lib/adsb-setup/code</code>
+        </p>
+      </div>
+    </section>
+    <div class="actions">
+      <p>This page uses HTTP. Set up the receiver only on a trusted local network. Saving closes this setup page.</p>
+      <button type="submit"><span class="share-save">Save and enable Community Sharing</span><span class="local-save">Save and keep local</span><span class="generic-save">Save station and feeder choices</span></button>
+    </div>
+  </form>
+</div>
+<div {{done_state}}>
+  <h1>Station settings saved</h1>
+  <p><strong>{{result}}</strong></p>
+  <p class="change">Change Community Sharing on the Pi with <code>sudo adsb-sharing off</code> or <code>sudo adsb-sharing on</code>.</p>
+  <p>Allow a minute for the receiver services to start. Then open the dashboard on this Pi at <strong>/dashboard/</strong> on port 80.</p>
+  <div class="actions"><a href="{{dashboard}}">Open dashboard</a></div>
+  <p>If the dashboard is still starting, wait a minute and reload it.</p>
+  <section {{guides_state}} aria-labelledby="guides">
+    <h2 id="guides">Finish setting up your selected networks</h2>
+    <div class="share">
+      <p>Install each client separately. Use the existing Beast stream at <code>127.0.0.1:30005</code>. Run <code>adsb-feeders status</code> on the Pi to see these instructions again.</p>
+      <ul class="guides">{{guides}}</ul>
+    </div>
+  </section>
+</div>
+</main>
+<script nonce="{{nonce}}">
+const zone = document.getElementById('tz');
+if (!zone.value) {
+  const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (Array.from(document.getElementById('zones').options).some(o => o.value === local)) {
+    zone.value = local;
+    const help = document.getElementById('zone-help');
+    help.textContent = 'Detected from this browser. Check that it matches the antenna location, or choose another zone.';
+    zone.addEventListener('input', () => {
+      help.textContent = 'Use the station’s IANA time zone or UTC.';
+    }, {once:true});
+  }
+}
+const message = document.getElementById('message');
+if (message.textContent.trim()) message.focus();
+// Remember only network names across refreshes. Server-rendered retries take precedence.
+const form = document.querySelector('form');
+const key = 'adsb-platform.setup.networks';
+if (form && !form.closest('[hidden]')) {
+  const choices = Array.from(form.querySelectorAll('input[type="checkbox"]'));
+  try {
+    const selected = JSON.parse(sessionStorage.getItem(key));
+    if (!message.textContent.trim() && Array.isArray(selected)) {
+      choices.forEach(box => { box.checked = selected.includes(box.name); });
+    }
+  } catch {}
+  function rememberChoices() {
+    const selected = choices.filter(box => box.checked).map(box => box.name);
+    try { sessionStorage.setItem(key, JSON.stringify(selected)); } catch {}
+  }
+  if (message.textContent.trim()) rememberChoices();
+  choices.forEach(box => box.addEventListener('change', rememberChoices));
+  const share = document.getElementById('share');
+  const username = document.getElementById('username');
+  function showUsername() {
+    document.getElementById('sharing-user').hidden = !share.checked;
+    username.disabled = !share.checked;
+    username.required = share.checked;
+  }
+  username.addEventListener('input', () => username.setCustomValidity(
+    !username.value || /^[A-Za-z0-9][A-Za-z0-9_-]{2,23}$/.test(username.value) ? '' :
+    'Use 3–24 characters. Start with a letter or number. Only A–Z, a–z, 0–9, _ and - are allowed.'));
+  share.addEventListener('change', showUsername);
+  window.addEventListener('pageshow', showUsername);
+  showUsername();
+} else {
+  try { sessionStorage.removeItem(key); } catch {}
+}
+</script>
+</body>
+</html>

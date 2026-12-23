@@ -1,0 +1,137 @@
+<style>
+#lab4{width:min(100%,var(--shell));margin:var(--gap) auto 0;padding-inline:var(--edge);font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums}
+#lab4 .inner4{padding:12px var(--ip);border:1px solid var(--stroke);border-radius:var(--rad);background:var(--glass);box-shadow:var(--shadow);overflow-wrap:anywhere}
+#lab4 .row4,#lab4 .checks4{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+#lab4 strong{font-size:15px;letter-spacing:-.015em;color:var(--heading)}
+#lab4 .grow4{flex:1 1 220px;font-weight:600}
+#lab4 .ready4{color:var(--green)}
+#lab4 .error4{color:var(--bad)}
+#lab4 .dim4,#lab4 details{color:var(--muted);font-size:13px}
+#lab4 a,#lab4 summary{font:600 13px/1.5 var(--sans);color:var(--link);cursor:pointer;text-decoration:none}
+#lab4 a:hover,#lab4 summary:hover{text-decoration:underline;text-underline-offset:3px}
+#lab4 .subtlebtn{min-height:34px;padding:6px 14px}
+#lab4 details{margin-top:5px}
+#lab4 summary{width:fit-content;padding-block:3px}
+#lab4 .checks4{padding-top:9px;margin-top:6px;border-top:1px solid var(--line);font-weight:600;color:var(--text)}
+#lab4 p{margin:6px 0 0}
+@media(max-width:740px){
+  #lab4 .row4{gap:5px 12px}
+  #lab4 .grow4{flex-basis:100%;font-size:13px}
+  #lab4 .subtlebtn{margin-left:auto}
+  #lab4 summary{min-height:30px}
+}
+#lab4 progress{display:block;appearance:none;overflow:hidden;width:100%;height:5px;border:0;border-radius:5px;margin:9px 0;background:var(--control);accent-color:var(--accent)}
+#lab4 progress::-webkit-progress-bar{background:var(--control)}
+#lab4 progress::-webkit-progress-value{background:var(--violet);border-radius:5px}
+#lab4 progress::-moz-progress-bar{background:var(--violet);border-radius:5px}
+#lab4 #skipped4{color:var(--warning);font-size:13px}
+@media(max-width:740px){
+  #lab4 .dim4.row4{display:grid;grid-template-columns:1fr 1fr;font-size:12px}
+  #lab4 #memory4{grid-column:1/-1;grid-row:2}
+  #lab4 #messages4{grid-column:1/-1;grid-row:3}
+  #lab4 #share4{grid-column:2;grid-row:1;text-align:right}
+}
+</style>
+<aside id="lab4" aria-label="Beta 4 receiver test">
+  <div class="inner4">
+    <div class="row4">
+      <strong>Beta 4.3 · Simulated test</strong>
+      <span id="progress4" class="grow4" role="status">Starting readsb…</span>
+      <a href="/beta4/report.json" download="ADS-B-Beta4-check.json">Download test report</a>
+      <button class="subtlebtn" id="stop4" type="button">Stop test</button>
+    </div>
+    <progress id="time4" max="1" value="0" aria-label="Test time elapsed"></progress>
+    <div class="row4 dim4">
+      <span id="traffic4">Simulated aircraft</span>
+      <span id="messages4"></span>
+      <span id="memory4"></span>
+      <span id="share4">Sharing off</span>
+    </div>
+    <p id="skipped4" hidden>Service restart skipped. See Receiver checks.</p>
+    <p id="issues4" class="error4" role="alert" hidden></p>
+    <details>
+      <summary id="summary4">Receiver checks</summary>
+      <div class="checks4" id="checks4"></div>
+      <p id="metrics4"></p>
+      <p id="recovery4"></p>
+      <p id="service4"></p>
+      <p id="wizard4"></p>
+      <p class="dim4">The simulator feeds the local readsb decoder. Setup runs in practice mode. No new services stay enabled.</p>
+      <p class="dim4">The test saves a report. Stopping early saves partial results.</p>
+    </details>
+  </div>
+</aside>
+<script>
+(()=>{
+  const el=id=>document.getElementById(id+'4');
+  const progress=el('progress'),stop=el('stop');
+  const number=n=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:1}):'—';
+  const clock=s=>{
+    s=Math.max(0,Math.ceil(s));
+    return Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s';
+  };
+  let ended=false,finished=false;
+  function draw(d){
+    const t=d.test,service=t.service||{},issues=t.health_issues||[];
+    const checks=Object.entries(d.checks||{}),passed=checks.filter(([,ok])=>ok).length;
+    finished=t.stage==='complete'||t.stage==='failed';
+    const success=finished&&d.passed&&t.stage==='complete';
+    progress.className='grow4'+(finished?(success?' ready4':' error4'):'');
+    const state=t.stage==='warming'?'Warming up':t.checkpoint?'Initial checks passed':'Running';
+    const remaining=clock(t.duration_s-t.elapsed_s);
+    progress.textContent=finished
+      ?(success?(service.status==='skipped'?'Test passed · Service check skipped':'Test passed'):t.stage==='failed'?'Test failed':'Test complete · Review checks')+' · '+clock(t.elapsed_s)
+      :state+' · '+remaining+' remaining';
+    el('time').max=Math.max(1,t.duration_s);
+    el('time').value=t.elapsed_s;
+    el('traffic').textContent=number(d.aircraft)+' of '+number(t.count??500)+' simulated aircraft';
+    el('messages').textContent=number(d.recorded_messages)+' messages recorded';
+    el('memory').textContent=number(t.memory_mib)+' MiB used · '+number(t.peak_mib)+' MiB peak';
+    el('share').textContent=d.sharing?'Sharing on':'Sharing off';
+    el('share').className=d.sharing?'error4':'';
+    el('skipped').hidden=service.status!=='skipped';
+    el('issues').hidden=!issues.length;
+    if(el('issues').textContent!==issues.join(' · '))el('issues').textContent=issues.join(' · ');
+    el('summary').textContent='Receiver checks · '+passed+' of '+checks.length+' passed';
+    el('checks').replaceChildren(...checks.map(([name,ok])=>{
+      const span=document.createElement('span');
+      span.className=ok?'ready4':finished?'error4':'';
+      span.textContent=name+(ok?' ✓':finished?' · incomplete':' · waiting');
+      return span;
+    }));
+    el('metrics').textContent=number(t.received)+' messages received · '+number(t.drops)+' dropped · '+number(t.samples)+' samples';
+    el('recovery').textContent='Collector restarts · '+number(t.restarts)+'. One restart is intentional about 40 seconds into the test.';
+    el('service').className=service.status==='failed'?'error4':'';
+    el('service').textContent='User service restart · '+(service.status||'waiting')+(service.reason?' · '+service.reason:'');
+    el('wizard').textContent='Setup practice · '+(t.wizard&&t.feeder_setup&&t.usb_practice?'passed':finished?'incomplete':'waiting')+' · USB reception untested';
+  }
+  async function poll(){
+    if(ended)return;
+    try{
+      const r=await fetch('/beta4/status.json',{cache:'no-store'});
+      if(!r.ok)throw Error();
+      const info=await r.json();
+      if(!ended)draw(info);
+    }catch{
+      if(!ended){progress.className='grow4 error4';progress.textContent='Receiver offline · Retrying…'}
+    }
+    if(!ended)setTimeout(poll,2500);
+  }
+  stop.onclick=async()=>{
+    stop.disabled=true;
+    try{
+      const r=await fetch('/beta4/stop',{method:'POST',headers:{'X-ADSB-Lab':'stop'}});
+      if(!r.ok)throw Error();
+      ended=true;
+      const notice=document.createElement('p');
+      notice.style.cssText='margin:24px;font:16px/1.5 var(--sans)';
+      notice.textContent='Test stopped. '+(finished?'':'The run ended early. ')+'Check the terminal for the report. You can close this tab.';
+      document.body.replaceChildren(notice);
+    }catch{
+      stop.disabled=false;
+      progress.textContent='Use Ctrl+C in the terminal to stop.';
+    }
+  };
+  poll();
+})();
+</script>

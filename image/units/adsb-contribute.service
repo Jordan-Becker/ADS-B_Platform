@@ -1,0 +1,32 @@
+[Unit]
+Description=Share sampled ADS-B messages with the ADS-B Platform maintainer
+ConditionPathExists=/etc/adsb-platform/configured
+ConditionPathExists=/etc/adsb-platform/share-enabled
+After=readsb.service network.target
+PartOf=readsb.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+LoadCredential=share-enabled:/etc/adsb-platform/share-enabled
+ExecStart=/usr/bin/python3 -I -B -u /opt/adsb-platform/source/image/contribute.py
+Restart=on-failure
+RestartSec=30
+Nice=15
+MemoryMax=64M
+CPUQuota=20%
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=yes
+LockPersonality=yes
+InaccessiblePaths=-/etc/adsb-platform/station.json -/etc/adsb-platform/readsb.env -/var/lib/adsb-setup -/opt/adsb-platform/current
+
+[Install]
+WantedBy=readsb.service

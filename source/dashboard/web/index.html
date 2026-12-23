@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#222220">
+  <meta name="theme-color" content="#efeffb">
+  <link rel="icon" type="image/png" sizes="32x32" href="airspace-jet.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="airspace-jet.svg">
   <title>ADS-B Platform · Receiver</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="plots.css">
@@ -22,10 +24,26 @@
   <link rel="stylesheet" href="event-samples.css">
   <script src="event-samples.js" defer></script>
   <script src="aircraft-events.js" defer></script>
+  <link rel="stylesheet" href="shared.css">
+  <script src="shared.js" defer></script>
   <script src="app.js" defer></script>
   <link rel="stylesheet" href="flight-download.css">
   <script src="flight-download.js" data-worker="flight-download-worker.js" defer></script>
   <link rel="stylesheet" href="site-classic.css">
+  <link rel="stylesheet" href="bento.css">
+  <script src="bento.js" defer></script>
+  <link rel="stylesheet" href="cards.css">
+  <script src="cards.js" defer></script>
+  <link rel="stylesheet" href="heat.css">
+  <script src="heat.js" defer></script>
+  <link rel="stylesheet" href="records.css">
+  <script src="records.js" defer></script>
+  <link rel="stylesheet" href="health.css">
+  <script src="health.js" defer></script>
+  <link rel="stylesheet" href="trails.css">
+  <script src="trails.js" defer></script>
+  <link rel="stylesheet" href="spotter.css">
+  <script src="spotter.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
@@ -40,7 +58,7 @@
 </header>
 <div class="site-nav">
   <nav aria-label="Dashboard pages">
-    <a href="#overview">Overview</a><a href="#trends">Trends</a><a href="#cooling">Cooling</a><a href="#replay">Playback</a><a href="#events">Events</a><a href="#coverage">Coverage</a><a href="#system">System</a><a href="#export">Export</a><a href="#links">Links</a>
+    <a href="#overview">Overview</a><a href="#trends">Trends</a><a href="#cooling">Cooling</a><a href="#replay">Playback</a><a href="#spotting">Spotting</a><a href="#shared">Shared</a><a href="#events">Events</a><a href="#coverage">Coverage</a><a href="#records">Records</a><a href="#system">System</a><a href="#export">Export</a><a href="#links">Links</a>
   </nav>
 </div>
 <main id="content" tabindex="-1">
@@ -58,14 +76,14 @@
       <section class="panel mappanel">
         <div class="panelhead"><h2>Live airspace</h2><a class="subtlebtn" id="maplink" href="/tar1090/" target="_blank" rel="noopener">Full map <span aria-hidden="true">↗</span></a></div>
         <div class="maparea" id="maparea"><div class="mapempty" id="mapempty">Connecting to the station map…</div><iframe id="airmap" title="Interactive tar1090 aircraft map" allowfullscreen hidden></iframe></div>
-        <div class="mapfoot"><span id="mapcoords">Station antenna</span><a id="directmap" href="/tar1090/" target="_blank" rel="noopener">Direct map port ↗</a></div>
+        <div class="mapfoot"><span id="mapcoords">Station antenna</span></div>
       </section>
       <aside class="sidepanels">
         <section class="panel"><div class="panelhead"><h2>Feeder uplinks</h2><a href="#system" class="textlink">Diagnostics →</a></div><div id="feedlist" class="pad"></div></section>
         <section class="panel"><div class="panelhead"><h2>CPU cores</h2><span class="miniunit">Utilization</span></div><div class="pad"><div id="cores-overview"></div><div id="fan-overview"></div></div></section>
       </aside>
     </div>
-    <section class="panel lower" aria-labelledby="airplanes-title">
+    <section id="airplanes-report" class="panel lower" aria-labelledby="airplanes-title" hidden>
       <div class="panelhead"><h2 id="airplanes-title">Airplanes.Live</h2><a class="textlink" href="#links">Feeder websites →</a></div>
       <div class="feed-reports">
         <section class="feed-report" aria-labelledby="network-heading">
@@ -106,9 +124,12 @@
         <p>Compare the same busy hour on different days. If a lower setting also reduces message rate, aircraft with positions or distant coverage, you may be losing weaker signals.</p>
       </details>
     </section>
+    <div class="sky-note" id="sky-note-trends" role="status" hidden></div>
+    <div id="sky-gains"></div>
   </section>
   <section id="page-cooling" class="page" hidden>
-    <section class="panel">
+    <p id="cool-unavailable" class="caption" hidden>This system has no CPU temperature or fan duty readings. Receiver history is shown below.</p>
+    <section class="panel" id="cool-controller">
       <div class="panelhead"><h2>Fan controller</h2><span id="cool-fresh" class="small"></span></div>
       <dl class="cool-facts">
         <div><dt>Target temperature</dt><dd id="cool-target">—</dd></div>
@@ -128,10 +149,10 @@
         </div>
       </div>
       <div class="cool-instructions"><span id="cool-time">Waiting for readings</span><small>Tap or hover to compare a minute. Use the arrow keys to move through time.</small></div>
-      <div id="cool-plots" tabindex="0" role="group" aria-label="Aligned charts of CPU temperature, fan duty, dropped SDR samples per minute and message rate. Use left and right arrow keys to inspect recorded minutes."></div>
+      <div id="cool-plots" tabindex="0" role="group" aria-label="Aligned charts of available cooling and receiver metrics. Use left and right arrow keys to inspect recorded minutes."></div>
       <div id="cool-axis" aria-hidden="true"></div>
     </section>
-    <section class="panel lower">
+    <section id="cool-settings" class="panel lower">
       <div class="panelhead"><h2>Recorded changes</h2><span class="cool-keys"><span class="cool-key-fan">Fan settings</span></span></div>
       <div id="cool-events" class="cool-events"></div>
       <button id="cool-more" type="button" class="subtlebtn" hidden>Show more changes</button>
@@ -163,6 +184,81 @@
         </div>
       </div>
     </section>
+  </section>
+  <section id="page-shared" class="page" hidden>
+    <section class="panel" aria-label="Traffic source">
+      <div class="panelhead">
+        <h2 id="sh-source">Local feed</h2>
+        <div class="sh-tools">
+          <button class="subtlebtn" id="sh-live" type="button" hidden>Local feed</button>
+          <button class="subtlebtn" id="sh-demo" type="button">Try sample</button>
+          <button class="subtlebtn" id="sh-open" type="button">Open recording</button>
+          <input id="sh-file" type="file" accept=".gz,application/gzip" hidden>
+        </div>
+      </div>
+      <div class="sh-pad">
+        <p><strong id="sh-state" role="status">Checking feed…</strong> <span id="sh-report"></span></p>
+        <p class="caption" id="sh-note"></p>
+        <p class="caption" id="sh-notice">Community reports are unverified. They stay out of local statistics, coverage, events, recordings and feeder uploads.</p>
+        <p class="bad" id="sh-error" role="alert" hidden></p>
+      </div>
+    </section>
+    <div id="sh-grid" hidden>
+      <section class="panel" aria-labelledby="sh-list-title">
+        <div class="panelhead">
+          <h2 id="sh-list-title">Aircraft</h2>
+          <span id="sh-total" class="miniunit"></span>
+        </div>
+        <div class="sh-pad">
+          <label for="sh-filter" class="small">Find an aircraft</label>
+          <input id="sh-filter" type="search" placeholder="Callsign or hex" maxlength="12" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="sh-scroll" id="sh-list">
+          <table aria-label="Shared aircraft">
+            <thead><tr><th>Aircraft</th><th id="sh-unit">Samples</th><th id="sh-when">Last heard</th></tr></thead>
+            <tbody id="sh-planes"></tbody>
+          </table>
+        </div>
+        <p class="sh-pad small" id="sh-empty" hidden>No matching aircraft.</p>
+      </section>
+      <section class="panel" aria-labelledby="sh-title">
+        <div class="panelhead">
+          <h2 id="sh-title">Radio samples</h2>
+          <div class="sh-tools">
+            <label for="sh-zone" class="sr-only">Display times in</label>
+            <select id="sh-zone"><option value="UTC">UTC</option><option value="%%TIME_ZONE%%">Station time</option></select>
+            <button id="sh-hold" class="subtlebtn" type="button">Pause</button>
+          </div>
+        </div>
+        <div id="sh-detail">
+          <div class="sh-pad">
+            <p><strong id="sh-id"></strong> <span class="small" id="sh-span"></span></p>
+            <p class="caption" id="sh-dates"></p>
+          </div>
+          <div class="sh-scroll">
+            <table id="sh-frames" aria-label="Direct ADS-B messages, most recent first">
+              <thead><tr><th id="sh-stamp">Time (UTC)</th><th>DF</th><th>Signal</th><th>Message hex</th></tr></thead>
+              <tbody id="sh-raw"></tbody>
+            </table>
+          </div>
+          <div class="sh-tools sh-pad" id="sh-pager" hidden>
+            <button class="subtlebtn" type="button" id="sh-new">Newer</button>
+            <span id="sh-position" class="small"></span>
+            <button class="subtlebtn" type="button" id="sh-old">Older</button>
+          </div>
+          <p class="sh-pad small" id="sh-legend"></p>
+        </div>
+        <p class="sh-pad small" id="sh-choose" hidden>Select an aircraft to read its messages.</p>
+      </section>
+    </div>
+    <details class="sh-help" id="sh-help">
+      <summary>Shared data and privacy</summary>
+      <p>Open a .radio.gz file from another receiver or use a local feed. Aircraft messages can include positions. Shared traffic does not count toward this station's records.</p>
+    </details>
+    <details class="sh-help">
+      <summary>How to open a shared recording</summary>
+      <p>Ask the owner to choose a minute in Playback and select <b>Download radio recording</b>. Choose <b>Open recording</b> here and select their <b>.radio.gz</b> file. Your browser reads it locally and clears it when you switch sources or reload the page.</p>
+    </details>
   </section>
   <section id="page-replay" class="page" hidden>
     <section class="panel replay-player">
@@ -212,9 +308,10 @@
           <canvas tabindex="0" role="group" aria-roledescription="interactive map" aria-label="Recorded aircraft" aria-describedby="replay-map-keys"></canvas>
           <span id="replay-map-keys" hidden>Arrow keys pan. Plus and minus zoom. Home resets the view. Select an aircraft in the list for details. Gray marks indicate estimated positions.</span>
         </div>
-        <div class="replay-mapfoot"><span id="replay-mapcount">0 positioned</span><span id="replay-motion-note">Icons show relative aircraft size. Gray aircraft are estimated for up to 90 s within 250 NM.</span><span>Map · Natural Earth</span></div>
+        <div class="replay-mapfoot"><span id="replay-mapcount">0 positioned</span><span id="replay-motion-note">Icons show relative aircraft size. Gray aircraft are estimated for up to 90 s within 250 NM.</span><span id="replay-credit">Station coordinate grid</span></div>
         <section class="replay-detail" aria-labelledby="replay-selection">
           <strong id="replay-selection">Aircraft details</strong>
+          <button type="button" id="sky-addwatch" hidden>Watch aircraft</button>
           <span id="replay-detail">Select an aircraft on the map or in the list.</span>
           <p id="replay-detail-note" hidden></p>
           <div id="replay-detail-fields" hidden></div>
@@ -248,7 +345,18 @@
     </section>
     <p id="replay-archive-info" class="footnote"></p>
   </section>
+  <section id="page-spotting" class="page" hidden>
+    <div class="sky-note" id="sky-note-spotting" role="status" hidden></div>
+    <div id="sky-cards"></div>
+  </section>
+  <section id="page-records" class="page" hidden>
+    <div class="sky-note" id="sky-note-records" role="status" hidden></div>
+    <div id="sky-records"></div>
+    <div id="sky-daily"></div>
+  </section>
   <section id="page-coverage" class="page" hidden>
+    <div class="sky-note" id="sky-note-coverage" role="status" hidden></div>
+    <div id="sky-heat"></div>
     <div class="coverage-grid">
       <section class="panel"><div class="panelhead"><h2>Range comparison</h2></div>
         <div class="pad" id="coverage-controls" hidden><label for="coverage-mode" class="sr-only">Coverage comparison</label><select id="coverage-mode"><option value="site">Today / station baseline</option><option value="antenna">Before / after antenna change</option><option value="low">Before / after · low altitude</option></select></div>
@@ -283,8 +391,10 @@
       <div class="panelhead"><h2 id="station-check-heading">Station checks</h2><span class="miniunit" id="station-check-count"></span></div>
       <div class="pad" id="station-checks"></div>
     </section>
+    <div class="sky-note" id="sky-note-system" role="status" hidden></div>
+    <div id="sky-feeders"></div>
     <section class="panel"><div class="panelhead"><h2>Feeder diagnostics</h2></div><div id="feeder-details"></div></section>
-    <div class="sys-grid lower"><section class="panel"><div class="panelhead"><h2>Raspberry Pi health</h2></div><div class="pad" id="health"></div></section><section class="panel"><div class="panelhead"><h2>Core utilization &amp; frequency</h2></div><div class="pad" id="cores-system"></div></section></div>
+    <div class="sys-grid lower"><section class="panel"><div class="panelhead"><h2>System health</h2></div><div class="pad" id="health"></div></section><section class="panel"><div class="panelhead"><h2>Core utilization &amp; frequency</h2></div><div class="pad" id="cores-system"></div></section></div>
     <section class="panel lower"><div class="panelhead"><h2>Recent events</h2></div><div id="events"></div></section>
   </section>
   <section id="page-links" class="page" hidden>
@@ -319,7 +429,7 @@
     <section class="panel" aria-labelledby="export-history-heading">
       <div class="panelhead"><h2 id="export-history-heading">Minute history</h2></div>
       <div class="pad">
-        <p>Download receiver, Pi and fan metrics together. CSV includes station and UTC time. Blank cells indicate unavailable readings. JSON also includes recorded fan starts and cooling events.</p>
+        <p>Download receiver, system and fan metrics together. CSV includes station and UTC time. Blank cells indicate unavailable readings. JSON also includes recorded fan starts and cooling events.</p>
         <div class="trendcontrols">
           <div class="selectfield"><label for="export-window">Time range</label>
             <select id="export-window"><option value="1">Last hour</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option></select>

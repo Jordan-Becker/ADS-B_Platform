@@ -1,0 +1,32 @@
+[Unit]
+Description=Check local receiver samples and reboot recovery
+After=readsb.service
+ConditionPathExists=/etc/adsb-platform/configured
+
+[Service]
+Type=simple
+User=adsb-reception
+Group=adsb-reception
+ExecStart=/usr/bin/python3 -I -B /opt/adsb-platform/source/image/watch_reception.py
+StateDirectory=adsb-reception
+StateDirectoryMode=0700
+RuntimeDirectory=adsb-reception
+RuntimeDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=10
+Nice=10
+MemoryMax=96M
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/etc/adsb-platform/station.json -/etc/adsb-platform/readsb.env -/var/lib/adsb-setup -/opt/adsb-platform/current
+
+[Install]
+WantedBy=multi-user.target

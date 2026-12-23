@@ -1,0 +1,169 @@
+name: Beta 4.3 · Linux and WSL test
+
+on:
+  push:
+    branches: [beta4-linux-test]
+    paths:
+      - '.github/workflows/beta4.yml'
+      - '.github/ubuntu-deps.sh'
+      - 'linux/**'
+      - 'source/**'
+      - 'tests/**'
+      - 'tools/**'
+      - 'image/receiver/pins.sh'
+      - 'docs/feeding.md'
+      - 'docs/component-licenses.md'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  receiver:
+    name: Ubuntu 24.04 / ${{ matrix.cpu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cpu: x86-64
+            runner: ubuntu-24.04
+          - cpu: ARM64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - name: Fetch public source at this exact revision
+        run: |
+          git init --quiet
+          git fetch --quiet --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach "$GITHUB_SHA"
+      - name: Check shared code and Pi compatibility
+        run: |
+          for suite in tests linux image/setup image/tests; do
+            python3 -B -m unittest discover -s "$suite" -v
+          done
+          node tests/test_plane_icons.js
+          node tests/test_metadata_families.js
+          node tests/test_dashboard.js
+          python3 -B tools/build.py station.example.json "$RUNNER_TEMP/adsb-stage"
+          find "$RUNNER_TEMP/adsb-stage" -type f -name '*.js' -print0 | xargs -0 -n 1 node --check
+      - name: Check all 12 pages and flight export in headless Chrome
+        if: matrix.cpu == 'x86-64'
+        run: python3 -B tests/browser.py --demo --chrome google-chrome
+      - name: Build the native Linux and Windows WSL packages
+        run: python3 -I -B linux/package.py dist
+      - name: Test demo, recording, replay, privacy, restart and uninstall
+        run: python3 -I -B linux/verify.py dist
+      - name: Test the existing receiver path and simultaneous local feeders
+        run: python3 -I -B linux/verify_existing.py dist
+      - name: Compile readsb and feed it eight aircraft over loopback
+        run: |
+          bash .github/ubuntu-deps.sh ca-certificates git gcc make libc6-dev libusb-1.0-0-dev librtlsdr-dev libncurses-dev zlib1g-dev libzstd-dev pkg-config
+          python3 -I -B linux/verify.py dist --native
+
+  portable:
+    name: Offline Beta 4.3 / ${{ matrix.cpu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cpu: x86-64
+            runner: ubuntu-22.04
+          - cpu: ARM64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - name: Check out the exact public revision
+        run: |
+          git init --quiet
+          git fetch --quiet --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach "$GITHUB_SHA"
+      - name: Build and verify pinned readsb plus corresponding source
+        run: |
+          bash .github/ubuntu-deps.sh git make gcc libc6-dev zlib1g-dev libzstd-dev binutils
+          bash linux/portable/build.sh portable-out
+      - name: Package the offline installer
+        run: python3 -I -B linux/package.py dist --offline portable-out
+      - name: Verify the bundled decoder, timed trial and automatic recovery
+        run: |
+          if [ "$(cat /proc/1/comm)" = systemd ]; then
+            sudo systemctl start "user@$(id -u).service"
+            export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+            python3 -I -B linux/verify_stress.py dist --require-service
+          else
+            python3 -I -B linux/verify_stress.py dist
+          fi
+      - name: Name the checked packages for field testing
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          for f in cmd py; do mv "ADS-B-Beta4.$f" "ADS-B-Beta4-3.$f"; done
+          sha256sum ADS-B-Beta4-3.{cmd,py} > SHA256SUMS
+      - name: Upload tested candidate with decoder and corresponding source
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ADS-B-Beta4-3-${{ matrix.cpu }}
+          path: dist/
+          retention-days: 30
+          if-no-files-found: error
+
+  windows:
+    name: Windows CMD routing (simulated WSL)
+    runs-on: windows-2022
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: Fetch exact revision with LF source files
+        run: |
+          git init --quiet
+          git config core.autocrlf false
+          git fetch --quiet --depth=1 --no-tags "https://github.com/$env:GITHUB_REPOSITORY.git" "$env:GITHUB_SHA"
+          git checkout --quiet --detach "$env:GITHUB_SHA"
+      - name: Package the command file
+        run: python -I -B linux/package.py dist
+      - name: Test routing with a local stand-in for wsl.exe
+        run: ./linux/test_launcher.ps1 -Dist dist
+  distributions:
+    needs: portable
+    permissions:
+      actions: read
+      contents: read
+    name: Linux package / ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12-slim', 'debian:13-slim', 'fedora:44']
+    timeout-minutes: 10
+    steps:
+      - name: Fetch this run's verified x86-64 artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n ADS-B-Beta4-3-x86-64 -D dist
+          (cd dist && sha256sum -c SHA256SUMS)
+      - name: Prepare a fresh system with only the runtime packages
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker build --pull --build-arg BASE="$IMAGE" -t adsb-rc-check - <<'EOF'
+          ARG BASE
+          FROM ${BASE}
+          RUN if command -v apt-get >/dev/null; then \
+                apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 tzdata zlib1g libzstd1; \
+              else \
+                dnf install -y python3 tzdata zlib-ng-compat libzstd; \
+              fi
+          RUN mkdir /home/adsb && chown 10001:10001 /home/adsb
+          ENV HOME=/home/adsb
+          WORKDIR /home/adsb
+          USER 10001:10001
+          EOF
+      - name: Run batch test as an unprivileged user with only loopback
+        run: |
+          docker run --rm --network=none --mount "type=bind,source=$PWD/dist,target=/dist,readonly" adsb-rc-check \
+            python3 -I -B -u /dist/ADS-B-Beta4-3.py quick --batch --duration 100

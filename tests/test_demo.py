@@ -22,6 +22,8 @@ class TestDemo(unittest.TestCase):
 
     def test_flight(self):
         web = self.root / "dashboard"
+        records=json.loads((web/"spotter-data/records.json").read_bytes())
+        self.assertEqual({row["type"] for row in records["aircraft"]},{"B738","A320"})
         self.assertIn("Synthetic data", (web / "index.html").read_text(encoding="utf8"))
         self.assertEqual(len(json.loads((web / "aircraft-events/tracks/1.json").read_bytes())["samples"]), 13)
         day = web / "replay-archive/2026-12-10"

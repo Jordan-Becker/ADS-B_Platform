@@ -43,7 +43,7 @@ assert airplanes_status.STATION_NAME=='DEMO-ONLY'
 """
         subprocess.run([sys.executable,'-B','-c',code],cwd=main,check=True)
         web=main/'web'
-        self.assertNotIn('DEMO-ONLY',''.join(p.read_text(encoding='utf8') for p in web.glob('*') if p.is_file()))
+        self.assertNotIn(b'DEMO-ONLY',b''.join(p.read_bytes() for p in web.glob('*') if p.is_file()))
         self.assertIn('Pacific/Auckland',(web/'flight-assets.js').read_text(encoding='utf8'))
         self.assertIn('Pacific/Auckland',(web/'station.js').read_text(encoding='utf8'))
         self.assertIn('Pacific/Auckland',(web/'index.html').read_text(encoding='utf8'))
@@ -57,8 +57,8 @@ assert airplanes_status.STATION_NAME=='DEMO-ONLY'
         app=build.stage(self.site,out)
         web=app/'web'
         html=(web/'index.html').read_text(encoding='utf8')
-        self.assertEqual(len(re.findall(r'<section id="page-',html)),9)
-        for name in re.findall(r'(?:src|href|data-worker)="([^/?" ]+\.(?:css|js))',html):
+        self.assertEqual(len(re.findall(r'<section id="page-',html)),12)
+        for name in re.findall(r'(?:src|href|data-worker)="([^/?" ]+\.(?:css|js|svg|png))',html):
             self.assertTrue((web/name).is_file(),name)
         self.assertEqual(len(json.loads((out/'runtime-links.json').read_bytes())),6)
         units=list((out/'etc/systemd/system').glob('*.service'))
