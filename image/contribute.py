@@ -1,13 +1,16 @@
 """Opt-out at setup or run sudo adsb-sharing off to stop.
 
-One 15-second sample at a time. HTTPS carries only a stream of 22-byte
+One 15-second sample at a time. The HTTPS body is a stream of 22-byte
 records: unsigned 64-bit big-endian UTC microseconds at local socket read,
-then the actual 14-byte aircraft frame. No station fields or stable ID.
+then the actual 14-byte aircraft frame. Labeled senders include the chosen
+username and a temporary session value in the headers of both requests.
 """
 import hashlib
 import http.client
+import os
 from pathlib import Path
 import re
+import secrets
 import socket
 import struct
 import sys
@@ -18,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "source" / "recordi
 from radio import BeastFrames
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from relay_identity import RelayConnection, load
+from relay_identity import RelayConnection, load, valid_username
 HOST, CERTIFICATE = load()
 PATH = '/v1/submit'
 CONFIG = Path('/etc/adsb-platform')
@@ -26,6 +29,22 @@ SOURCE = ('127.0.0.1', 30005)
 PERIOD = 15
 LIMIT = 1024
 RECORD = struct.Struct('>Q14s')
+SESSION = secrets.token_hex(8)
+
+
+def username_at(folder):
+    flag = folder / 'share-enabled'
+    if flag.is_symlink() or not flag.is_file():
+        raise ValueError('Missing Community Sharing setting')
+    with flag.open('rb') as stream:
+        value = stream.read(26)
+    # Previously approved cards have an empty flag or a single 1.
+    if value in (b'', b'1', b'1\n'):
+        return None
+    username = value.removesuffix(b'\n').decode('ascii')
+    if not valid_username(username):
+        raise ValueError('Invalid Community Sharing username')
+    return username
 
 
 def enabled():
@@ -92,14 +111,21 @@ class Sampler:
 def submit(body):
     if not available() or not enabled() or not body:
         return False
-    # No ambient HTTP proxy, authentication, cookies or redirects. A new
-    # connection for each batch also avoids storing a per-station session.
+    # Only an explicitly chosen nickname may leave the receiver.
+    try:
+        username = username_at(Path(os.environ.get('CREDENTIALS_DIRECTORY', CONFIG)))
+    except (OSError, ValueError):
+        return False
+    # No ambient HTTP proxy, authentication, cookies or redirects.
     conn = RelayConnection(HOST, CERTIFICATE, timeout=6)
     try:
         conn.connect()
         if not enabled():
             return False
         headers = {'Content-Type': 'application/octet-stream'}
+        if username:
+            headers['X-Airspace-Username'] = username
+            headers['X-Airspace-Session'] = SESSION
         conn.request('POST', '/v1/ticket', hashlib.sha256(body).digest(), headers)
         with conn.getresponse() as response:
             if response.status != 200:

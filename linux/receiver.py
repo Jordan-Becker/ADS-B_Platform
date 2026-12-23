@@ -125,16 +125,18 @@ def configure():
     print('Station saved.')
     feeders.run(BASE,receiver=sys.modules[__name__])
 
-def consent(on):
+def consent(on, username=''):
     if on:
         if not SITE.is_file(): raise ValueError('Set a location with setup first.')
+        if not feeders.valid_username(username): raise ValueError('Choose a valid Community username.')
         # Old sample-only approvals cannot enable the new sender.
-        for marker in ('configured','share-enabled','share-full-v2'):
+        for marker in ('configured','share-enabled'):
             save(BASE/marker, {})
+        save(BASE/'share-full-v2', dict(username=username))
     else:
         for marker in ('share-full-v2','share-enabled'):
             (BASE/marker).unlink(missing_ok=True)
-    save(BASE/'sharing-choice.json', dict(yes=on))
+    save(BASE/'sharing-choice.json', dict(yes=True, username=username) if on else dict(yes=False))
 
 def spotter_command(main, profile, files, simulated):
     # Each receiver mode has its own recordings, derived history and station.
@@ -614,6 +616,8 @@ def main():
                 feeders.run(BASE,receiver=sys.modules[__name__])
         if args.setting=='off': consent(False)
         print('Live sharing preference = '+('on' if sharing('rtl') else 'off'))
+        if sharing('rtl'):
+            print('Community username = '+(feeders.active_username(BASE) or 'Unlabeled'))
         return
     if args.action=='autostart':
         if args.setting not in ('on','off'): p.error('Use autostart on or off.')

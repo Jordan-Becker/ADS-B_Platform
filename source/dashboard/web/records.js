@@ -41,7 +41,7 @@
   const checked=measures.slice(0,3);
   const preference='adsb-platform.records.hidden.v1.'+(AdsbStation.simulated?'demo':'live');
   let exclusions=new Set(), temporary=false, reviewing='fastest', report=null, reviewSignature;
-  let root, api, parts, days, years, year, quarter, selected, compact, observer, signature;
+  let rankings=[], root, api, parts, days, years, year, quarter, selected, compact, observer, signature;
   function el(tag, cls='', text) {
     const n = document.createElement(tag);
     if(cls) n.className = 'sr-'+cls;
@@ -76,6 +76,7 @@
 
   function mount(node, hooks={}) {
     if(observer) observer.disconnect();
+    for(const panel of rankings)panel.cancel();
     root=node;
     api=hooks;
     selected=year=quarter=signature=null;
@@ -121,7 +122,7 @@
         <summary>How these records work</summary>
         <p>The calendar and busiest periods count distinct aircraft addresses in saved snapshots, using station time. Missing minutes can lower the count. A blank day has no indexed snapshots. Colors compare each day with the busiest day of its year.</p>
         <p>Speed is ground speed. Altitudes are airborne barometric readings. Closest uses the horizontal distance from the station to a fresh, direct ADS-B position. Select a record to open the matching recording if it is still available.</p>
-        <p>A 15-minute gap separates visits. Aircraft rows open the latest sighting. Airline names are estimates from callsigns starting with three letters and a digit. Other operators can use similar callsigns. Unrecognized prefixes appear as codes.</p>
+        <p>The lists rank all indexed visits. A 15-minute gap starts a new visit. Search keeps the original ranks. Aircraft rows show the latest callsign and open the latest sighting. Airline names are estimates from callsigns starting with three letters and a digit. Other operators can use similar callsigns. Unrecognized prefixes appear as codes.</p>
       </details>`;
     parts=Object.fromEntries(['peaks','extremes','pager','heat','readout','aircraft','airlines','status','options','entries','hint','restore'].map(s=>[s,root.querySelector('.sr-'+s)]));
     for(const [key,title] of checked) {
@@ -137,21 +138,7 @@
         parts.options.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
       }
     });
-    for(const key of ['aircraft','airlines']) {
-      const head=el('div','top');
-      const list=el('ol','list');
-      const more=btn('more','',()=>{
-        const expanded=more.getAttribute('aria-expanded')!=='true';
-        more.setAttribute('aria-expanded',String(expanded));
-        parts[key].classList.toggle('sr-expanded',expanded);
-        more.textContent=expanded?'Show fewer':'Show all';
-      });
-      more.setAttribute('aria-expanded','false');
-      more.textContent='Show all';
-      more.hidden=true;
-      head.append(el('h2','',key==='aircraft'?'Frequent aircraft':'Airlines by callsign'),el('span','muted','Visits'));
-      parts[key].append(head,list,more);
-    }
+    rankings=['aircraft','airlines'].map(ranking);
     if(typeof ResizeObserver!=='undefined') {
       observer=new ResizeObserver(([entry])=>{
         const width=entry.contentRect.width;
@@ -281,18 +268,201 @@
       parts.extremes.append(card);
     }
   }
-  function renderRank(key, rows) {
-    const box=parts[key], list=box.querySelector('ol');
-    const top=rows?.slice(0,20)||[];
-    const max=Math.max(1,...top.map(r=>r.visits||0));
+  // Reuse the existing spotting export. Only retain fields used in this view,
+  // discarding per-visit history instead of parsing it a second time.
+  function aircraftList(doc) {
+    if(!Array.isArray(doc?.rows) || !isStamp(doc.now)) throw Error('Missing aircraft data');
+    const rows=doc.rows;
+    let n=0;
+    for(const [hex,type,reg,flight,,last,visits,,days] of rows) {
+      if(!Number.isSafeInteger(visits) || visits<1)continue;
+      rows[n++]={hex,type,reg,flight,last,visits,days};
+    }
+    rows.length=n;
+    // Match the SQLite preview exactly, including deterministic tie breaks.
+    rows.sort((a,b)=>b.visits-a.visits || b.days-a.days || b.last-a.last ||
+      (a.hex<b.hex?-1:a.hex>b.hex?1:0));
+    rows.forEach((r,i)=>{r.rank=i+1;});
+    return {rows,revision:doc.now};
+  }
+  function ranking(key) {
+    const box=parts[key], plane=key==='aircraft';
+    const title=plane?'Frequent aircraft':'Airlines by callsign';
+    let expanded=false, summary=[], digest, total=0, revision=0, full=null, page=1, pending=null, failed=false;
+    const head=el('div','top');
+    head.append(el('h2','',title),el('span','muted','Visits'));
+    const list=el('ol','list');
+    list.setAttribute('aria-label',title);
+    const browse=btn('more','',()=>{
+      expanded=true;
+      if(plane && total>summary.length)load();
+      else render();
+      close.focus({preventScroll:true});
+      reveal();
+    });
+    browse.setAttribute('aria-expanded','false');
+    const close=btn('return','',()=>{
+      cancel();
+      full=null; failed=false; expanded=false; page=1; search.value='';
+      render();
+      browse.focus({preventScroll:true});
+      reveal();
+    });
+    close.textContent='Show top 5';
+    const tools=el('div','rank-tools');
+    const sub=el('div','top');
+    sub.append(el('span','muted','All indexed history'),close);
+    const filter=el('div','rank-filter');
+    const search=el('input','rank-search');
+    search.type='search'; search.maxLength=48; search.autocomplete='off';
+    search.placeholder=plane?'Registration, hex, type or callsign':'Airline name or code';
+    search.setAttribute('aria-label','Search by '+search.placeholder.toLowerCase());
+    search.oninput=()=>{page=1; render();};
+    const size=el('select','rank-size');
+    size.setAttribute('aria-label',key+' rows per page');
+    for(const n of [10,25,50,100])size.add(new Option(n+' rows',n));
+    size.value='25';
+    size.onchange=()=>{page=1; render();};
+    filter.append(search,size);
+    const notice=el('div','rank-notice');
+    const message=el('span','muted');
+    message.setAttribute('role','status');
+    const refresh=btn('return','',load);
+    notice.append(message,refresh);
+    const nav=el('div','rank-nav');
+    const range=el('span','muted');
+    range.setAttribute('role','status');
+    const stepper=el('div','rank-step');
+    const jump=el('input','rank-jump');
+    jump.type='number'; jump.inputMode='numeric'; jump.min='1'; jump.step='1';
+    jump.setAttribute('aria-label','Go to '+key+' page');
+    jump.onchange=()=>{if(Number.isFinite(jump.valueAsNumber))page=Math.trunc(jump.valueAsNumber);render();};
+    jump.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();jump.blur();}};
+    const pages=el('span','muted');
+    function direction(delta,footer) {
+      const b=btn('arrow',(delta<0?'Previous':'Next')+' '+key+' page',()=>{
+        page+=delta; render();
+        if(footer || b.disabled) {
+          const target=delta<0?prev:next;
+          (target.disabled?(delta<0?next:prev):target).focus({preventScroll:true});
+        }
+        if(footer)reveal();
+      });
+      b.append(icon(delta<0?'back':'next'));
+      return b;
+    }
+    const prev=direction(-1), next=direction(1);
+    stepper.append(prev,jump,pages,next);
+    nav.append(range,stepper);
+    tools.append(sub,filter,notice,nav);
+    const foot=el('div','rank-nav');
+    const footPrev=direction(-1,true), footNext=direction(1,true);
+    const footRange=el('span','muted');
+    foot.append(footPrev,footRange,footNext);
+    box.append(head,tools,list,browse,foot);
+    tools.hidden=browse.hidden=foot.hidden=true;
+
+    function reveal() {
+      if(box.getBoundingClientRect().top<0)box.scrollIntoView({block:'start'});
+    }
+    function cancel() {
+      pending?.abort();
+      pending=null;
+    }
+    async function load() {
+      if(pending)return;
+      const controller=pending=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),40000);
+      failed=false;
+      render();
+      try {
+        const res=await fetch('./spotter-data/cards.json',{
+          mode:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal
+        });
+        if(!res.ok)throw Error('Aircraft export unavailable');
+        const doc=await res.json();
+        if(pending===controller)full=aircraftList(doc);
+      } catch {
+        if(pending===controller)failed=true;
+      } finally {
+        clearTimeout(timer);
+        if(pending===controller){pending=null; render();}
+      }
+    }
+    function showNotice() {
+      // Keep an open aircraft list stable while the receiver publishes new
+      // data. Never re-download a full export on the automatic polling timer.
+      const stale=full && full.revision<revision;
+      notice.hidden=!(pending || failed || stale);
+      refresh.hidden=!!pending;
+      refresh.textContent=failed?'Retry':'Refresh list';
+      message.textContent=failed?(full?'Refresh failed. Showing the previous list.':'Could not load the aircraft list.'):
+        pending?'Loading all aircraft…':stale?'Newer data available.':'';
+    }
+    function render() {
+      browse.hidden=expanded || total<=5;
+      browse.setAttribute('aria-expanded',String(expanded));
+      browse.textContent='Browse all '+fmt(total)+' '+key;
+      tools.hidden=!expanded;
+      foot.hidden=true;
+      if(!expanded) {
+        drawRank(key,summary.slice(0,5),summary[0]?.visits);
+        return;
+      }
+      showNotice();
+      const waiting=plane && !full && total>summary.length;
+      nav.hidden=waiting;
+      if(waiting) {
+        list.replaceChildren();
+        return;
+      }
+      const rows=full?.rows || summary;
+      const q=search.value.trim().toUpperCase();
+      const matches=q?rows.filter(r=>plane ?
+        [r.hex,r.reg,r.type,r.flight].some(v=>v && v.toUpperCase().includes(q)):
+        r.code.includes(q) || names[r.code]?.toUpperCase().includes(q)):rows;
+      const count=matches.length, limit=+size.value;
+      const last=Math.max(1,Math.ceil(count/limit));
+      page=Math.min(last,Math.max(1,page));
+      const start=(page-1)*limit, end=Math.min(start+limit,count);
+      range.textContent=footRange.textContent=count?fmt(start+1)+'–'+fmt(end)+' of '+fmt(count):'0 results';
+      stepper.hidden=foot.hidden=last===1;
+      prev.disabled=footPrev.disabled=page===1;
+      next.disabled=footNext.disabled=page===last;
+      jump.max=String(last); jump.value=String(page);
+      pages.textContent='of '+fmt(last);
+      drawRank(key,matches.slice(start,end),rows[0]?.visits,!!q);
+    }
+    return {cancel,update(data) {
+      const info=data.ranking;
+      const rows=data[key]||[];
+      const count=plane && info?.version===1?info.aircraft:rows.length;
+      revision=info?.revision||0;
+      const nextDigest=JSON.stringify([count,rows]);
+      if(digest===nextDigest) {
+        if(full)showNotice();
+        return;
+      }
+      digest=nextDigest;
+      summary=rows.map((row,i)=>({...row,rank:i+1}));
+      total=count;
+      if(full)showNotice();
+      else render();
+    }};
+  }
+
+  function drawRank(key, rows, top, filtered=false) {
+    const list=parts[key].querySelector('ol');
+    const max=Math.max(1,top||0);
     list.replaceChildren();
-    box.querySelector('button.sr-more').hidden=top.length<=5;
-    if(!top.length) {
-      list.append(el('li','placeholder',key==='aircraft'?'No aircraft yet':'No matching callsigns yet'));
+    if(!rows.length) {
+      list.append(el('li','placeholder',filtered?'No matches. Try another search.':key==='aircraft'?'No aircraft yet':'No matching callsigns yet'));
       return;
     }
-    for(const [i,row] of top.entries()) {
+    list.style.setProperty('--sr-digits',Math.max(2,fmt(rows[rows.length-1].rank).length)+'ch');
+    for(const [i,row] of rows.entries()) {
       const item=el('li','rank');
+      item.value=row.rank||i+1;
       const isAircraft=key==='aircraft';
       const id=isAircraft ? (row.reg || row.hex || '').toUpperCase() : (row.code||'').toUpperCase();
       const rowNode=isAircraft ? playLink(row,id,'row') : el('div','row');
@@ -307,7 +477,7 @@
       fill.style.width=(100*Math.max(0,row.visits||0)/max)+'%';
       rail.append(fill);
       heading.append(label,rail);
-      rowNode.append(el('span','order',i+1),heading,el('b','total',fmt(row.visits)));
+      rowNode.append(el('span','order',fmt(row.rank||i+1)),heading,el('b','total',fmt(row.visits)));
       if(rowNode.tagName==='BUTTON') rowNode.append(icon('play'));
       item.append(rowNode);list.append(item);
     }
@@ -422,7 +592,8 @@
     if(!root || !data) return;
     report=data;
     renderChecked();
-    const digest=JSON.stringify([data.peaks,data.records,data.aircraft,data.airlines,data.days]);
+    for(const panel of rankings)panel.update(data);
+    const digest=JSON.stringify([data.peaks,data.days]);
     if(signature===digest) {
       if(selected && (api.available && api.available(selected))!==!!parts.readout.querySelector('button') && typeof api.day==='function') chooseDate(selected);
       return;
@@ -430,8 +601,6 @@
     const focused=root.contains(document.activeElement)?document.activeElement:null;
     const focusKey=focused?.dataset?.date;
     renderPeaks(data.peaks);
-    renderRank('aircraft',data.aircraft);
-    renderRank('airlines',data.airlines);
     const items=(data.days||[]).filter(v=>datePattern.test(v.date) && Number.isFinite(toMS(v.date)) && Number.isFinite(v.count))
       .slice().sort((a,b)=>a.date.localeCompare(b.date));
     days=new Map(items.map(v=>[v.date,v]));

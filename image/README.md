@@ -1,13 +1,13 @@
 # Raspberry Pi 3 B+ hardware test
 
-This branch builds an experimental 64-bit Raspberry Pi OS Lite Bookworm card for one RTL-SDR. Use a **spare** microSD card and a trusted network. The dashboard, map and setup use HTTP and show the exact antenna position to local clients. Avoid port forwarding.
+Beta 4.3 includes an experimental 64-bit Raspberry Pi OS Lite Bookworm image for one RTL-SDR. Hardware testing is still pending. Use a **spare** microSD card and a trusted network. The dashboard, map and setup use HTTP and show the exact antenna position to local clients. Avoid port forwarding.
 
-In **Feeder networks**, choose any combination or clear all boxes for local use. Only [Community Sharing](COMMUNITY.md) is preselected on first boot. Clear it before saving to decline. No aircraft data is sent before you save. No relay runs on this card.
+In **Feeder networks**, choose any combination or clear all boxes for local use. Only [Community Sharing](COMMUNITY.md) is preselected on first boot. Pick a nickname for the maintainer’s private dashboard or clear the box to decline. No aircraft data is sent before you save. No relay runs on this card.
 
 ## Try the test image
 
-1. Sign in to GitHub, open the successful [test workflow](https://github.com/Jordan-Becker/ADS-B_Platform/actions/workflows/pi3-test.yml), download the artifact and extract its ZIP. Artifacts expire after 14 days.
-2. Check the compressed image against the included SHA-256 and the build log. On Windows run `certutil -hashfile ADS-B-Platform-Pi3-v0.1.0-beta.4.3-test01.img.xz SHA256` from the extracted folder.
+1. Open the [Beta 4.3 release](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.3). Download the Pi 3 `.img.xz` image, `SHA256SUMS`, `First-boot.txt` and, if using Windows, `Prepare-Card.cmd`. Keep the image compressed.
+2. On Windows run `certutil -hashfile ADS-B-Platform-Pi3-v0.1.0-beta.4.3-test01.img.xz SHA256` in the download folder. On Linux run `sha256sum -c --ignore-missing SHA256SUMS`. Check that the image digest matches the corresponding line in `SHA256SUMS` before flashing.
 3. Follow [First-boot.txt](card/First-boot.txt). Use Raspberry Pi Imager with the compressed file and keep your working card safely aside. Choose Ethernet for this first hardware test. Use your own OS login. No login or feeder credentials are provided.
 4. Confirm live traffic, replay, events and export. Reboot and check that setup stays closed, history survives, and the decoder starts without intervention. Record the board model, RTL-SDR model, power supply and pass/fail results. Keep locations, setup codes and private logs out of public issues.
 
@@ -22,13 +22,13 @@ On the Pi, run `sudo adsb-check`. Look for real reception, then let the Pi run c
 First boot offers FlightAware, Flightradar24, ADS-B Exchange, AirNav RadarBox, Plane Finder, Airplanes.Live and Community Sharing in one list.
 
 - **Networks 1–6** give you instructions and links after you save. Install and enroll each client separately, using the existing Beast stream at `127.0.0.1:30005`. Enter keys only in the provider's client. Verify uploads on the provider's dashboard.
-- **Community Sharing (7)** uses the built-in sender. If selected, it sends up to two raw messages per aircraft every 15 seconds with UTC reception times to the maintainer's private dashboard. Run `sudo adsb-sharing status`, `sudo adsb-sharing off` or `sudo adsb-sharing on` to check or change it.
+- **Community Sharing (7)** sends your chosen username, a random label for each sender session and up to two raw messages per aircraft every 15 seconds with UTC reception times to the maintainer's private dashboard. Run `sudo adsb-sharing status` to check your choice, `sudo adsb-sharing off` to stop or `sudo adsb-sharing on` to set or change your nickname.
 
 Run `adsb-feeders status` as a regular user to review your plan and instructions. The initial list of external provider IDs is readable by local accounts at `/etc/adsb-platform/feeder-plan.json`. It contains no keys, location or sharing permission. Run `adsb-feeders` to save a personal checklist. Editing it leaves the built-in sender and any installed clients running as configured.
 
 ## Test bundle
 
-Keep `Receiver-source-and-notices.tar.xz` with the image. It contains the original readsb and tar1090 sources, license texts and receiver build scripts. `OS-packages.tsv` lists the installed package names, versions and matching source package versions. `Build.txt` identifies the exact project commit and upstream OS image. Verify the bundle in an extracted directory on Linux with `sha256sum -c SHA256SUMS`. Review operating system and third-party source obligations before redistributing a complete card.
+Keep `Receiver-source-and-notices.tar.xz` with the image. It contains the original readsb and tar1090 sources, license texts and receiver build scripts. `OS-packages.tsv` lists the installed package names, versions and matching source package versions. `Build.txt` identifies the exact project commit and upstream OS image. Review operating system and third-party source obligations before redistributing a complete card.
 
 ## Build on a disposable ARM64 Linux host
 

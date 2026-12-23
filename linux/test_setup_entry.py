@@ -46,7 +46,7 @@ class TestStart(unittest.TestCase):
                 with subprocess.Popen(args + ['prepare', '--port', '0'], env=env, text=True,
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
                     try:
-                        proc.stdin.write('40\n-105\n5000\n20\n1\n\n\n1\n')
+                        proc.stdin.write('40\n-105\n5000\n20\n1\n\n\nHill-7\n1\n')
                         proc.stdin.close()
                         await_ready(proc, (base/'runtime').exists, 18)
                         url = json.loads((base/'runtime').read_text())['url']
@@ -83,7 +83,7 @@ class TestStart(unittest.TestCase):
             for name in ('share-enabled','configured'):
                 (Path(tmp)/name).touch()
             self.assertFalse(receiver.sharing('rtl'))
-            receiver.consent(True)
+            receiver.consent(True, 'Hill-7')
             self.assertTrue(receiver.sharing('rtl'))
             for mode in ('existing','waiting','demo','stress'):
                 self.assertFalse(receiver.sharing(mode))

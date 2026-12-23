@@ -53,14 +53,18 @@ def report(db,out,now,station):
     s=ix.state(db)
     today=datetime.fromtimestamp(now,station.local).date()
     aircraft='SELECT hex,type,reg,flight,first,last,visits,CAST(seen_ms/1000 AS INTEGER) seconds,days FROM planes'
-    leaders=[dict(row) for row in db.execute(aircraft+' ORDER BY visits DESC,days DESC,last DESC LIMIT 20')]
-    lines=[dict(row) for row in db.execute('SELECT code,visits FROM lines ORDER BY visits DESC,code LIMIT 20')]
+    # Keep the preview small. The full list already ships in cards.json, which
+    # the Records page fetches only when someone opens the aircraft list.
+    leaders=[dict(row) for row in db.execute(aircraft+' WHERE visits>0 ORDER BY visits DESC,days DESC,last DESC,hex LIMIT 5')]
+    total=db.execute('SELECT count(*) FROM planes WHERE visits>0').fetchone()[0]
+    ranking=dict(version=1,aircraft=total,revision=int(now*1000))
+    lines=[dict(row) for row in db.execute('SELECT code,visits FROM lines WHERE visits>0 ORDER BY visits DESC,code')]
     days=[dict(row) for row in db.execute('SELECT * FROM days ORDER BY date')]
     records,validation=ix.verified_report(db,s['records'])
-    emit(out,'records',dict(aircraft=leaders,airlines=lines,days=days,today=today.isoformat(),
-                            peaks=s['peaks'],records=records,validation=validation))
     # Stream the address list rather than building one Python object per aircraft.
-    emit(out,'cards',dict(now=int(now*1000)),db.execute(aircraft.replace(' FROM planes',',history FROM planes')+' ORDER BY last DESC,hex'))
+    emit(out,'cards',dict(now=ranking['revision']),db.execute(aircraft.replace(' FROM planes',',history FROM planes')+' ORDER BY last DESC,hex'))
+    emit(out,'records',dict(aircraft=leaders,airlines=lines,ranking=ranking,days=days,today=today.isoformat(),
+                            peaks=s['peaks'],records=records,validation=validation))
     # Each cell appears once with three independent time-window counts.
     fmt=lambda n:(today-timedelta(days=n-1)).isoformat()
     rows=db.execute("""SELECT x,y,band,SUM(CASE WHEN date=? THEN n ELSE 0 END),

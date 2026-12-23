@@ -14,6 +14,8 @@ Beta 4.3 puts all seven choices on one screen. Community Sharing is built in. Th
 | `7` | Community Sharing alone |
 | `0` | No feeders selected |
 
+**Community username.** If you select **7**, choose a nickname with 3–24 letters A–Z or a–z, digits, underscores or hyphens. Start with a letter or digit. Use a nickname you are comfortable showing the project maintainer. A name can link your uploads across restarts. No password is needed.
+
 Community Sharing uses [direct USB radio data](../linux/README.md#community-sharing). The app cannot verify the source of an existing readsb feed, so option 7 is unavailable in that mode. Waiting saves your choice for review at USB setup. No practice or timed test uploads to the project.
 
 **Pi 3 B+ test image.** Check the same networks on the [first-boot page](../image/README.md). This image uses [sampled Community Sharing](../image/COMMUNITY.md). Uncheck its box before saving to decline. Later, run `adsb-feeders` as your regular user for client guides. Use `sudo adsb-sharing off` or `sudo adsb-sharing on` to change the Pi system sender.

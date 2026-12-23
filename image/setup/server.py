@@ -19,6 +19,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 sys.path.insert(0, str(HERE.parents[1] / "tools"))
 from build import validate
 from linux.feeders import GUIDES
+from image.relay_identity import valid_username
 
 STATE = Path("/var/lib/adsb-setup")
 NETWORKS = tuple(map(IPv4Network, (
@@ -29,7 +30,7 @@ ZONES = {"UTC", "GMT"} | {
 }
 FIELDS = ("lat", "lon", "elev_ft", "agl_ft")
 REQUIRED = {*FIELDS, "tz", "code", "csrf"}
-OPTIONS = {*GUIDES, "share"}
+OPTIONS = {*GUIDES, "share", "username"}
 CODE = re.compile(r"[A-Za-z0-9_-]{12,128}")
 HOST = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.local)?", re.I)
 DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
@@ -143,6 +144,8 @@ class SetupHandler(BaseHTTPRequestHandler):
         # Preselect sharing on a fresh form only. Never infer consent from a missing POST field.
         selected = status == 200 or (values or {}).get("share") == "yes"
         page = page.replace("{{yes}}", "checked" if selected else "")
+        username = (values or {}).get("username")
+        page = page.replace("{{username}}", username if selected and valid_username(username) else "")
         page = page.replace("{{networks}}", network_options(values or {}))
         page = page.replace("{{guides_state}}", "" if providers else "hidden")
         page = page.replace("{{guides}}", setup_guides(providers))
@@ -220,7 +223,10 @@ class SetupHandler(BaseHTTPRequestHandler):
                 return self.page(400, "Check the four numbers and their limits, then re-enter your code.", fields)
             sharing = fields.get("share") == "yes"
             if sharing:
+                if not valid_username(fields.get("username")):
+                    return self.page(400, "Choose a Community Sharing username of 3–24 characters or clear option 7, then re-enter your code.", fields)
                 site["share"] = True
+                site["username"] = fields["username"]
             providers = [key for key in GUIDES if key in fields]
             if providers:
                 site["providers"] = providers

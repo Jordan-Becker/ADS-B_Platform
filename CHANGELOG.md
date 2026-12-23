@@ -1,6 +1,9 @@
 # Changelog
 
-## Beta 4.3 · In development
+## v0.1.0-beta.4.3
+
+- Browse all indexed aircraft and airlines in Records. Filter, change page size or jump to a rank. Search aircraft cards by a recent callsign, registration or hex address.
+- Choose a Community username during setup if sharing. It identifies reports on the maintainer’s dashboard. A temporary label distinguishes active sessions with the same name. Unreviewed legacy senders can continue without a username.
 
 - Choose Community Sharing alongside six other networks during Linux, WSL or Pi first-boot setup. Community Sharing stays checked on new USB setups. Existing opt-outs stay off.
 - Review the whole list before saving. The Linux receiver panel shows the selected networks, and the feeder guides explain how to set up and verify external clients.

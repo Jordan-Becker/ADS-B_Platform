@@ -8,8 +8,9 @@ local network. Setup and the dashboard use unencrypted HTTP.
 In Feeder networks, Community Sharing is preselected. Clear it before
 saving to decline. If enabled, the receiver sends sampled aircraft frames
 and UTC times to adsbplatform.duckdns.org over HTTPS on TCP 48479. The
-project maintainer can see the traffic and the connection IP. Aircraft
-tracks may suggest a coverage area. No inbound router changes are needed.
+maintainer sees your chosen nickname, a random sender label that changes
+on restart, the traffic and the connection IP. Aircraft tracks may suggest
+a coverage area. No inbound router changes are needed.
 
 1. Flash the spare card
 
@@ -71,8 +72,11 @@ tracks may suggest a coverage area. No inbound router changes are needed.
    to keep data local. Networks 1-6 give you setup instructions after
    saving. Install each client separately. Enter keys only there.
 
-   Community Sharing (7) is built in and preselected. If checked when
-   you save, it sends up to two direct messages per aircraft every 15
+   Community Sharing (7) is preselected. Clear it to skip this step.
+   To share, pick a nickname for the maintainer's private dashboard.
+   Use 3-24 letters (A-Z, a-z), digits, underscores or hyphens. Start
+   with a letter or digit. Avoid your login, password and location.
+   The Pi sends up to two direct messages per aircraft every 15
    seconds with UTC reception times to the maintainer's private
    dashboard. The feed excludes your antenna settings and coordinates.
    Aircraft messages can include aircraft positions, and traffic

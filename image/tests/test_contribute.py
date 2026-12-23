@@ -1,6 +1,7 @@
 """Synthetic frame and mocked connection checks. No network or actual service changes."""
 import hashlib
 import http.client
+import os
 from pathlib import Path
 import runpy
 import ssl
@@ -79,6 +80,7 @@ class Outbound(unittest.TestCase):
         self.flag.touch()
         self.body = struct.pack('>Q14s', STAMP, ID)
         self.enterContext(patch.object(sender, 'CONFIG', self.config))
+        self.enterContext(patch.dict(os.environ, CREDENTIALS_DIRECTORY=str(self.config)))
         self.enterContext(patch.object(sender, 'HOST', 'relay.example.com'))
         self.enterContext(patch.object(sender, 'CERTIFICATE', 'fixture-pem'))
         self.connection = self.enterContext(patch.object(sender, 'RelayConnection'))
@@ -123,6 +125,31 @@ class Outbound(unittest.TestCase):
             self.assertFalse(sender.submit(self.body))
         self.assertTrue(all(c.args[1] == '/v1/ticket' for c in self.connection.return_value.request.call_args_list))
 
+    def test_named_sender_and_legacy_flags(self):
+        self.response.status = 200
+        self.response.read.return_value = b'09ad' * 16
+        conn = self.connection.return_value
+        self.flag.write_text('1\n')
+        self.assertTrue(sender.submit(self.body))
+        self.assertNotIn('X-Airspace-Username', conn.request.call_args.args[3])
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, CREDENTIALS_DIRECTORY=d):
+            flag = Path(d)/'share-enabled'
+            self.assertFalse(sender.submit(self.body))
+            for bad in (b'user\r\nExtra', b'!', b'e'*25, b'bad name', b'\xff00'):
+                flag.write_bytes(bad)
+                self.assertFalse(sender.submit(self.body))
+            self.assertEqual(conn.request.call_count, 2)
+            flag.write_text('9Upper-a_'+'X'*15+'\n')
+            for _ in range(2):
+                self.assertTrue(sender.submit(self.body))
+            self.assertRegex(sender.SESSION, '^[0-9a-f]{16}$')
+            for request in conn.request.call_args_list[2:]:
+                self.assertEqual(request.args[3]['X-Airspace-Username'], '9Upper-a_'+'X'*15)
+                self.assertEqual(request.args[3]['X-Airspace-Session'], sender.SESSION)
+            self.assertEqual(conn.request.call_args.args[2], self.body)
+            self.flag.unlink()
+            self.assertFalse(sender.submit(self.body))
+
     def test_withdrawal_after_ticket(self):
         self.response.status = 200
         self.response.read.side_effect = lambda n: self.flag.unlink() or b'2'*64
@@ -152,9 +179,15 @@ class Outbound(unittest.TestCase):
             with patch('builtins.input', return_value=''):
                 command('on')
             self.assertFalse(sender.enabled())
-            with patch('builtins.input', return_value='SHARE'):
+            with patch('builtins.input', side_effect=['Sky-7','']):
+                command('on')
+            self.assertFalse(sender.enabled())
+            with patch('builtins.input', side_effect=['Sky-7','SHARE']):
                 command('on')
             self.assertTrue(sender.enabled())
+            self.assertEqual(sender.username_at(self.config),'Sky-7')
+            self.assertEqual(self.flag.stat().st_mode & 0o777, 0o600)
+            command('status')
             command('off')
             self.assertFalse(sender.enabled())
 

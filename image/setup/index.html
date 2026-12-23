@@ -37,6 +37,8 @@ code { display:block; margin-top:6px; color:var(--heading); font:14px/1.45 Conso
 .share { padding:14px 17px }
 .share p { margin:0 0 8px }
 .share code, .change code { display:inline; margin:0 }
+#sharing-user { margin-bottom:16px }
+#username { max-width:25em }
 .options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:14px 0 }
 .options label { display:flex; align-items:center; gap:10px; padding:11px;
   border:1px solid var(--rule); cursor:pointer; background:var(--bg) }
@@ -112,7 +114,12 @@ button:hover,.actions a:hover { background:#ffd795 }
           {{networks}}
           <label><input type="checkbox" id="share" name="share" value="yes" {{yes}} aria-describedby="share-details share-privacy">7. Community Sharing</label>
         </div>
-        <p id="share-details"><strong>Community Sharing</strong> is built in. If checked when you save, this Pi will send up to two raw messages per aircraft every 15 seconds, with UTC reception times, to the ADS-B Platform maintainer’s private dashboard via adsbplatform.duckdns.org (HTTPS, port 48479).</p>
+        <div id="sharing-user">
+          <label for="username">Community username <span>· Required for option 7</span></label>
+          <input type="text" id="username" name="username" minlength="3" maxlength="24" placeholder="Skywatch_7" value="{{username}}" autocapitalize="off" autocomplete="off" spellcheck="false" aria-describedby="username-help">
+          <small id="username-help">Choose a nickname for the maintainer’s private dashboard. Use 3–24 letters (A–Z, a–z), numbers, underscores or hyphens. Start with a letter or number. Avoid your login, password and location.</small>
+        </div>
+        <p id="share-details"><strong>Community Sharing</strong> is built in. If checked when you save, this Pi will send your chosen username, a random label that changes on sender restart, and up to two raw messages per aircraft every 15 seconds, with UTC reception times, to the ADS-B Platform maintainer’s private dashboard via adsbplatform.duckdns.org (HTTPS, port 48479).</p>
         <p id="share-privacy">The feed excludes your antenna coordinates and station settings. Aircraft messages can include aircraft positions, which may reveal your general coverage area. The maintainer’s relay can see your IP address. It holds recent samples in memory for up to 90 seconds after the last report.</p>
         <small>To stop Community Sharing later, run <code>sudo adsb-sharing off</code> on the Pi.</small>
       </div>
@@ -182,6 +189,19 @@ if (form && !form.closest('[hidden]')) {
   }
   if (message.textContent.trim()) rememberChoices();
   choices.forEach(box => box.addEventListener('change', rememberChoices));
+  const share = document.getElementById('share');
+  const username = document.getElementById('username');
+  function showUsername() {
+    document.getElementById('sharing-user').hidden = !share.checked;
+    username.disabled = !share.checked;
+    username.required = share.checked;
+  }
+  username.addEventListener('input', () => username.setCustomValidity(
+    !username.value || /^[A-Za-z0-9][A-Za-z0-9_-]{2,23}$/.test(username.value) ? '' :
+    'Use 3–24 characters. Start with a letter or number. Only A–Z, a–z, 0–9, _ and - are allowed.'));
+  share.addEventListener('change', showUsername);
+  window.addEventListener('pageshow', showUsername);
+  showUsername();
 } else {
   try { sessionStorage.removeItem(key); } catch {}
 }

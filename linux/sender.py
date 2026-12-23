@@ -8,6 +8,7 @@ import hashlib
 import http.client
 from pathlib import Path
 import re
+import secrets
 import socket
 import stat
 import struct
@@ -15,7 +16,9 @@ import sys
 import threading
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'image'))
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / 'image')]
+import feeders
 import contribute
 from relay_identity import RelayConnection
 
@@ -26,6 +29,7 @@ PERIOD = 3
 LIMIT = 4096
 PENDING = 4
 MAX_WAIT = 9
+SESSION = secrets.token_hex(8)
 
 
 def enabled():
@@ -53,15 +57,26 @@ def submit(body, deadline=None):
     # Monotonic time can pause during system suspend. Never send an old
     # batch on wake even if its queue deadline has not elapsed.
     expires = RECORD.unpack_from(body)[0] + (PERIOD + MAX_WAIT) * 1_000_000
+    if not enabled():
+        return False
+    try:
+        username = feeders.active_username(BASE)
+    except (OSError, ValueError):
+        return False
 
     def allowed():
-        return (enabled() and (deadline is None or time.monotonic() < deadline)
-                and time.time_ns() // 1000 < expires)
+        try:
+            return (enabled() and (deadline is None or time.monotonic() < deadline)
+                    and time.time_ns() // 1000 < expires and feeders.active_username(BASE) == username)
+        except (OSError, ValueError):
+            return False
 
     if not allowed():
         return False
     conn = RelayConnection(HOST, CERTIFICATE, timeout=6)
     headers = {'Content-Type': 'application/octet-stream'}
+    if username:
+        headers.update({'X-Airspace-Username': username, 'X-Airspace-Session': SESSION})
     try:
         conn.connect()
         if not allowed():

@@ -60,18 +60,31 @@ class SetupTest(unittest.TestCase):
     def test_sharing_enabled_separate_from_site(self):
         self.prepare()
         clients = ['flightaware','adsbx','planefinder']
-        (self.state/'station.json').write_text(json.dumps(dict(self.site,share=True,providers=clients)))
+        (self.state/'station.json').write_text(json.dumps(dict(self.site,share=True,username='Sky-A_2',providers=clients)))
         configure.apply(self.root)
         flag = self.config/'share-enabled'
-        self.assertEqual(flag.read_text(), '1\n')
-        self.assertEqual(flag.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(flag.read_text(), 'Sky-A_2\n')
+        self.assertEqual(flag.stat().st_mode & 0o777, 0o600)
         plan = self.config/'feeder-plan.json'
         self.assertEqual(json.loads(plan.read_text()), {'version':1, 'providers':clients})
         self.assertEqual(plan.stat().st_mode & 0o777, 0o644)
         self.assertEqual(json.loads((self.config/'station.json').read_text()),self.site)
         web = (self.root/'opt/adsb-platform/current/web/station.js').read_text()
         self.assertNotIn('"share"', web)
+        self.assertNotIn('Sky-A_2', web)
         self.assertNotIn('providers', web)
+    def test_invalid_names(self):
+        self.prepare()
+        for invalid in (None, 1, 'A', '_test', 'space x', 'a'*25, {}, [], 'Case\n'):
+            (self.state/'station.json').write_text(json.dumps(dict(self.site,share=True,username=invalid)))
+            with self.assertRaises(ValueError):
+                configure.apply(self.root)
+            self.assertFalse((self.config/'share-enabled').exists())
+        for choice in (dict(share=True),dict(share=False,username='Accidental')):
+            (self.state/'station.json').write_text(json.dumps(dict(self.site,**choice)))
+            with self.assertRaises(ValueError):
+                configure.apply(self.root)
+            self.assertFalse((self.config/'configured').exists())
     def test_providers_without_sharing(self):
         self.prepare()
         clients = ['fr24','radarbox','airplaneslive']
@@ -85,7 +98,7 @@ class SetupTest(unittest.TestCase):
         self.prepare()
         for invalid in (None, True, 'fr24', {}, ['fr24','fr24'], [None], [{}], [[]],
                         ['share'], ['community'], ['unknown'], ['fr24','key']):
-            (self.state/'station.json').write_text(json.dumps(dict(self.site,share=True,providers=invalid)))
+            (self.state/'station.json').write_text(json.dumps(dict(self.site,share=True,username='Skywatch',providers=invalid)))
             with self.assertRaises(ValueError):
                 configure.apply(self.root)
             for path in ['share-enabled','feeder-plan.json','configured']:

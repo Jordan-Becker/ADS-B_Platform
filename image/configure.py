@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools'))
 import build
 from linux.feeders import GUIDES, PLAN
+from image.relay_identity import valid_username
 
 def write(path, data, mode=0o600, owner=None):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -75,6 +76,9 @@ def apply(root):
     if not isinstance(settings, dict):
         raise ValueError("Unexpected settings")
     share = settings.pop('share', False)
+    username = settings.pop('username', None) if share is True else None
+    if share is True and not valid_username(username):
+        raise ValueError("Missing or invalid Community Sharing username")
     providers = settings.pop('providers', [])
     if (not isinstance(providers, list) or
             not all(isinstance(key, str) and key in GUIDES for key in providers) or
@@ -103,7 +107,8 @@ def apply(root):
     else:
         (conf/PLAN).unlink(missing_ok=True)
     if share:
-        write(conf/'share-enabled', '1\n', 0o644)
+        # systemd passes only this setting to the sender via LoadCredential.
+        write(conf/'share-enabled', username+'\n')
     else:
         (conf/'share-enabled').unlink(missing_ok=True)
     os.sync()

@@ -108,19 +108,23 @@ class TestSetup(unittest.TestCase):
                       'adsbplatform.duckdns.org', '48479', 'two raw messages per aircraft every 15 seconds'):
             self.assertIn(words, page)
         self.assertFalse(self.path.exists())
-        status, _, page = self.submit(dict(self.form(), share="yes"))
+        self.assertIn('name="username"', page)
+        self.assertIn('random label', page)
+        status, _, page = self.submit(dict(self.form(), share="yes", username="Sky-A_2"))
         self.assertEqual(status, 201)
         self.assertIn('Community Sharing is enabled.', page)
         pending = json.loads(self.path.read_text())
         self.assertIs(pending['share'], True)
+        self.assertEqual(pending['username'], 'Sky-A_2')
         self.assertNotIn('providers', pending)
         self.assertNotIn('href="https://', page)
 
     def test_all_networks_together(self):
-        form = dict(self.form(), share="yes", **dict.fromkeys(reversed(CLIENTS), "yes"))
+        form = dict(self.form(), share="yes", username="7aB", **dict.fromkeys(reversed(CLIENTS), "yes"))
         status, _, page = self.submit(dict(form, lat=91))
         self.assertEqual(status, 400)
         self.assertEqual(checked(page), [*CLIENTS, "share"])
+        self.assertIn('value="7aB"', page)
         self.assertFalse(self.path.exists())
         status, _, page = self.submit(form)
         self.assertEqual(status, 201)
@@ -132,6 +136,20 @@ class TestSetup(unittest.TestCase):
         self.assertNotIn(self.code, page)
         self.assertNotIn(form['csrf'], page)
         self.assertNotIn(form['lon'], page)
+
+    def test_name_required_only_for_community(self):
+        form = dict(self.form(), share="yes")
+        self.assertEqual(self.submit(form)[0], 400)
+        for value in ("", "ab", "e"*25, "foo bar", "7\r\nX-Header", "ü123", "-test", "_test", '"><script>'):
+            status, _, page = self.submit(dict(form, username=value))
+            self.assertEqual(status, 400)
+            self.assertIn('Choose a Community Sharing username', page)
+            self.assertNotIn('"><script>', page)
+            self.assertFalse(self.path.exists())
+        self.assertEqual(self.submit(list(form.items()) + [("username","One"), ("username","Two")])[0], 400)
+        # Even without browser scripting, clearing the option discards a typed name.
+        self.assertEqual(self.submit(dict(form, share="no", username="OldName"))[0], 201)
+        self.assertNotIn('username', json.loads(self.path.read_text()))
 
     def test_clients_only_survive_retry_without_enabling_sharing(self):
         form = dict(self.form(), fr24="yes", airplaneslive="yes")

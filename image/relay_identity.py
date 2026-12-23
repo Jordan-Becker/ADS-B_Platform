@@ -12,6 +12,11 @@ PORT = 48479
 SETTINGS = Path(__file__).with_name('relay-public.json')
 
 
+def valid_username(name):
+    """A user-chosen display name, never a machine or login identifier."""
+    return isinstance(name, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{2,23}', name) is not None
+
+
 def load(path=SETTINGS):
     if not path.exists():
         return '', ''

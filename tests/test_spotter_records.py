@@ -71,6 +71,24 @@ class TestSpotterIndex(unittest.TestCase):
     def disk(self):
         return {str(f):hashlib.sha256(f.read_bytes()).hexdigest() for f in self.archive.rglob('*') if f.is_file()}
 
+    def test_full_rankings_and_stable_preview(self):
+        self.reopen()
+        self.assertEqual(self.as_json()['ranking']['aircraft'],0)
+        with self.db:
+            self.db.executemany(
+                'INSERT INTO planes(hex,visits,days,last) VALUES (?,?,?,?)',
+                [(f'{i:06x}',i%30,i%2,T+i%5) for i in reversed(range(1000))])
+            self.db.executemany('INSERT INTO lines VALUES (?,?)',
+                [('X'+chr(65+i//26)+chr(65+i%26),i) for i in range(64)])
+        records=self.as_json()
+        cards=json.loads((self.root/'cards.json').read_bytes())
+        self.assertEqual(len(cards['rows']),1000)
+        expected=sorted((r for r in cards['rows'] if r[6]),
+                        key=lambda r:(-r[6],-r[8],-r[5],r[0]))
+        self.assertEqual(records['ranking'],dict(version=1,aircraft=966,revision=cards['now']))
+        self.assertEqual([a['hex'] for a in records['aircraft']],[row[0] for row in expected[:5]])
+        self.assertEqual([c['visits'] for c in records['airlines']],list(range(63,0,-1)))
+
     def test_backfill_and_restart(self):
         self.segment(T,[[row(i=i),row('b00002',i,4500,390)] for i in range(6)])
         self.segment(T+ix.M,[[row('a00003',i,29000,450)] for i in range(6)])

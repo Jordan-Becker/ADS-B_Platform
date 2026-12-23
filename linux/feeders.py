@@ -2,7 +2,9 @@
 import json
 import os
 from pathlib import Path
+import re
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -141,6 +143,59 @@ NAMES = {key: details[0] for key, details in GUIDES.items()}
 NAMES[COMMUNITY] = 'Community Sharing'
 
 
+def valid_username(value):
+    return isinstance(value, str) and bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{2,23}', value))
+
+
+def _private_json(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return {}
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 1024:
+        raise ValueError('Invalid sharing settings.')
+    raw = path.read_bytes()
+    if not raw:
+        return {}
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError('Invalid sharing settings.')
+    return data
+
+
+def saved_username(base):
+    pref = _private_json(base / 'sharing-choice.json')
+    name = pref.get('username')
+    return name if pref.get('yes') is True and valid_username(name) else ''
+
+
+def active_username(base):
+    # Only an approved live profile may label uploads. An empty v2 marker
+    # belongs to an older installation whose owner did not provide a name.
+    marker = _private_json(base / 'share-full-v2')
+    if not marker:
+        return ''
+    if set(marker) != {'username'} or not valid_username(marker['username']):
+        raise ValueError('Invalid Community username. Review feeder settings.')
+    return marker['username']
+
+
+def choose_username(ask, say, previous=''):
+    say('Choose a nickname for the relay operator’s dashboard. A username links your uploads across restarts.')
+    say('Use 3–24 letters (A–Z, a–z), digits, underscores or hyphens. Start with a letter or digit.')
+    say('Keep passwords, contact details and locations out of the name.')
+    prompt = 'Community username' + (f' [Enter keeps {previous}]' if previous else '') + ' (Q cancels) '
+    while True:
+        value = ask(prompt).strip()
+        if value.lower() == 'q':
+            raise EOFError
+        if not value and previous:
+            return previous
+        if valid_username(value):
+            return value
+        say('Enter 3–24 characters. Start with a letter or digit and use only A–Z, a–z, 0–9, _ or -.')
+
+
 def selection(base, receiver=None):
     """Read old client plans and USB choices without granting upload permission."""
     ids = _read(base)
@@ -150,10 +205,8 @@ def selection(base, receiver=None):
     if pref.is_symlink():
         raise ValueError('Refusing a linked sharing choice.')
     if pref.exists():
-        if not pref.is_file() or pref.stat().st_size > 1024:
-            raise ValueError('Invalid saved sharing choice.')
         # Only a literal boolean counts. A saved choice still requires review in setup.
-        data = json.loads(pref.read_bytes())
+        data = _private_json(pref)
         selected = isinstance(data, dict) and data.get('yes') is True
     else:
         selected = receiver.sharing('rtl')
@@ -224,7 +277,7 @@ def _choose(ask, say, current=(), *, community=False, wizard=False, existing=Fal
         say('Choose listed numbers or 0 by itself. Never enter keys here.')
 
 
-def review(ids, say, *, usb=True, waiting=False):
+def review(ids, say, *, usb=True, waiting=False, username=''):
     say('Feeders    ' + (', '.join(NAMES[k] for k in ids) or 'None selected'))
     if any(key in GUIDES for key in ids):
         say('Install and enroll each external client separately. A provider may request your antenna location.')
@@ -232,18 +285,22 @@ def review(ids, say, *, usb=True, waiting=False):
             say('Live USB opens 127.0.0.1:30005. Any local client can use it, including '
                 'previously installed feeders that may upload automatically.')
     if usb and COMMUNITY in ids:
+        say('Community username   ' + username)
         say('Community Sharing sends every valid direct ADS-B message, UTC time and signal level')
         say('to the project maintainer at adsbplatform.duckdns.org during live USB reception.')
-        say('No receiver coordinates, ID or hardware clock. The relay sees your IP and may infer coverage.')
+        say('The operator sees your username and a random sender label that changes on restart.')
+        say('No receiver coordinates or hardware clock. The relay sees your IP and may infer coverage.')
         say('At 1,000 messages/s expect about 2 GB/day plus network overhead.')
         if waiting:
             say('Preference only. Confirm again during live USB setup.')
 
 
-def apply(base, ids, receiver=None, *, pending=False, pi=False):
+def apply(base, ids, receiver=None, *, pending=False, pi=False, username=''):
     """Keep the v1 plan for external clients. It can never authorize a sender."""
     clients = [k for k in ids if k in GUIDES]
     share = COMMUNITY in ids
+    if receiver is not None and share and not valid_username(username):
+        raise ValueError('Choose a valid Community username before saving.')
     path = base / PLAN
     if receiver is not None and not share:
         receiver.consent(False)
@@ -261,9 +318,9 @@ def apply(base, ids, receiver=None, *, pending=False, pi=False):
         os.replace(f.name, path)
     if receiver is not None and share:
         if pending:
-            receiver.save(base / 'sharing-choice.json', dict(yes=True))
+            receiver.save(base / 'sharing-choice.json', dict(yes=True, username=username))
         else:
-            receiver.consent(True)
+            receiver.consent(True, username)
 
 
 def run(base, setting=None, *, ask=input, say=print, pi=False, receiver=None):
@@ -298,6 +355,12 @@ def run(base, setting=None, *, ask=input, say=print, pi=False, receiver=None):
                 state = ('enabled for live USB' if receiver.sharing('rtl')
                          else 'pending live USB setup')
                 say('Community Sharing — ' + state + '. Delivery is unverified.')
+                current = active_username(base) if receiver.sharing('rtl') else ''
+                pending = saved_username(base)
+                if receiver.sharing('rtl'):
+                    say('Community username   ' + (current or 'Unlabeled. Run feeders to choose a username.'))
+                if pending and pending != current:
+                    say('Pending username   ' + pending + ' (confirm in live USB setup)')
             return
         if setting is not None:
             raise ValueError('Use feeders, feeders status or feeders off.')
@@ -305,7 +368,9 @@ def run(base, setting=None, *, ask=input, say=print, pi=False, receiver=None):
         planned = _choose(ask, say, current, community=receiver is not None or pi, pi=pi)
         if planned is not None:
             pending = receiver is not None and not receiver.SITE.is_file()
-            review(planned, say, usb=not pi, waiting=pending)
+            username = (choose_username(ask, say, saved_username(base))
+                        if receiver is not None and COMMUNITY in planned else '')
+            review(planned, say, usb=not pi, waiting=pending, username=username)
             if pi:
                 _pi_change(COMMUNITY in planned, COMMUNITY in ids, say)
             elif COMMUNITY in ids and COMMUNITY not in planned:
@@ -314,7 +379,7 @@ def run(base, setting=None, *, ask=input, say=print, pi=False, receiver=None):
             if clients:
                 _guide(clients, say)
             if ask('Type SAVE to replace the local plan or press Enter to cancel. ').strip() == 'SAVE':
-                apply(base, planned, receiver, pending=pending, pi=pi)
+                apply(base, planned, receiver, pending=pending, pi=pi, username=username)
                 say('Plan saved. Run adsb-feeders status to check the receiver.' if pi else
                     'Plan saved. Restart live USB mode if used, then run feeders status.')
                 return
@@ -329,7 +394,7 @@ def exercise():
     selected = _choose(lambda _: next(replies), lambda _: None, community=True)
     if selected != ['flightaware', 'fr24', COMMUNITY]:
         raise RuntimeError('Feeder selection check failed.')
-    review(selected, lambda _: None)
+    review(selected, lambda _: None, username='Practice')
     _guide([k for k in selected if k in GUIDES], lambda _: None)
     return True
 

@@ -2,7 +2,7 @@
 
 ## Guided installation
 
-[Download the ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/archive/refs/heads/beta4-linux-test.zip) and extract it to a local drive. Keep the extracted files together. The installer stores the app, station settings and recordings in the selected Linux account. Starting setup does not start a simulator.
+[Download the ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.3/ADS-B-Platform-Beta-4.3-Setup.zip) and extract it to a local drive. Keep the extracted files together. The installer stores the app, station settings and recordings in the selected Linux account. Starting setup does not start a simulator.
 
 - **Windows 11** — Double-click **Setup-Windows.cmd** from the extracted folder. Select a WSL 2 installation by number. If needed, accept the Ubuntu 24.04 installation, restart if Windows requests it and create a regular Linux username and password. Reopen the installer after a restart.
 - **Linux** — Choose **Run in Terminal** for **Setup-Linux.sh**. On a headless system run `sh Setup-Linux.sh` from the extracted directory as a regular user. The wizard offers USB, local readsb, diagnostics, feeder planning and optional practice.
@@ -11,6 +11,8 @@
 Choose a local receiver and enter the antenna position. Choose **1** at the decoder prompt for guided build dependencies on Ubuntu or Debian. This step needs internet and a Linux password.
 
 At **Feeder networks**, press Enter to keep the checked choices, type a complete list such as `1,2,7` for FlightAware, Flightradar24 and Community Sharing, or type `0` for none. On a new USB setup only **7** is checked. The six external networks need their own clients and accounts. [Read the setup steps](../docs/feeding.md).
+
+If you keep **7**, choose a **Community username**. Use a nickname such as `Hill_7`. The relay operator sees it beside your aircraft reports. Use 3–24 English letters, digits, underscores or hyphens, starting with a letter or digit. Keep your location and personal details out of the name. No password or account is required.
 
 At the [receiver startup prompt](#running-the-receiver), press **Enter** for the recommended option or type a different number. Native Linux defaults to **4** when boot startup is available. WSL defaults to **1**. Review the settings and press **1** to apply. Pressing Enter at this final confirmation cancels setup.
 
@@ -144,7 +146,9 @@ Community Sharing is **7** in the feeder list. Review the selected networks and 
 
 With sharing on, the live USB decoder sends every valid direct ADS-B frame it receives (DF17 and DF18 control fields 0 or 1), including repeats, to the project maintainer at `adsbplatform.duckdns.org` over certificate-pinned HTTPS. Each 23-byte record contains the 14-byte aircraft message, the receiver computer's UTC timestamp at socket read in microseconds and the original signal byte (0–255). Messages read together can have the same timestamp. Signal indicates relative strength. It does not measure calibrated power.
 
-There are **no receiver coordinates, station identifiers, hardware clock values or antenna details** in a record. The aircraft messages may include aircraft positions. The relay sees your IP during the connection, and traffic and signal patterns can suggest your coverage area.
+Each upload includes your chosen username and a random session label. The label changes when the sender restarts. Your username stays the same until you change it and can link your contributions across restarts. The operator can distinguish two receivers using the same name. Usernames are unverified. Your computer login, receiver coordinates, hardware clock and antenna details stay local. Aircraft messages may include aircraft positions. The relay sees your IP during the connection, and traffic and signal patterns can suggest your coverage area.
+
+**Changing your name.** Stop live reception and reopen the setup wizard. Keep **7** selected. Type a new name or press Enter to keep the saved one. Review and confirm the settings. A name entered while waiting for a receiver stays pending until you approve live USB sharing. Existing approved senders without a username keep sending unlabeled reports until you make that choice.
 
 At 1,000 valid messages per second, expect about **2 GB/day** of uploads plus network overhead. The sender batches for up to three seconds or 4,096 messages. The relay must support version 2. When the link is down or overloaded, the sender drops batches instead of building a disk backlog. Local recording continues. To stop uploads, reopen setup after stopping the receiver and leave 7 out of your list, or use the sharing command below.
 

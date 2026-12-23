@@ -23,11 +23,13 @@ class Plan:
     original: dict | None = None
     waiting: bool = False
     previous: tuple[str, ...] = ()
+    username: str = ''
+    previous_username: str = ''
 
 
 def _ask(prompt):
     answer = input(prompt + ' ').strip()
-    if answer.lower() in ('q', 'quit'):
+    if answer.lower() == 'q' or (answer.lower() == 'quit' and not prompt.startswith('Community username')):
         raise EOFError
     return answer
 
@@ -220,6 +222,8 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
     if picked is None:
         return None
     networks = tuple(picked)
+    old_name = feeders.saved_username(r.BASE) if usb and not rehearsal else ''
+    username = feeders.choose_username(ask, say, old_name) if feeders.COMMUNITY in networks else ''
     startup = 'LATER'
     if ready:
         boot_available = service and (rehearsal or r.startup.boot_available())
@@ -232,7 +236,7 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
     if usb:
         same = 'Use installed decoder' if binary else 'Skip for now'
         say('Decoder    ' + {'': same, 'BUILD': 'Compile readsb', 'APT': 'Install packages with sudo and compile readsb'}[build])
-    feeders.review(networks, say, usb=usb, waiting=not ready)
+    feeders.review(networks, say, usb=usb, waiting=not ready, username=username)
     if usb and feeders.COMMUNITY not in networks:
         say('Community Sharing will be disabled.')
     if ready:
@@ -245,19 +249,20 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
     if not _choice(ask, say, 'Type 1 or APPLY to confirm, or press Enter to cancel.', ('1', 'APPLY', '')):
         return None
     return Plan(mode, station, build, networks, startup in ('START', 'BOOT'),
-                startup == 'BOOT', startup == 'NOW', saved, not ready, previous)
+                startup == 'BOOT', startup == 'NOW', saved, not ready, previous, username, old_name)
 
 
 def _exercise(r):
     # Replay both branches including rejected latitude, time zone, and sharing default.
     station = dict(lat=40., lon=-105., elev_ft=5000., agl_ft=20., tz='UTC')
-    for mode, options in [('live', ['BUILD', '', 'START']), ('existing', ['', 'BOOT']), ('existing', ['1,2', '1'])]:
+    for mode, options in [('live', ['BUILD', '', 'Practice', 'START']), ('existing', ['', 'BOOT']), ('existing', ['1,2', '1'])]:
         answers = iter(['91', '40', '-105', '5000', '20', 'Invalid_Time_Zone', '', *options, 'APPLY'])
         plan = _plan(r, mode, lambda _: next(answers), lambda _: None, rehearsal=True)
         networks = (feeders.COMMUNITY,) if mode == 'live' else (() if 'BOOT' in options else ('flightaware', 'fr24'))
         expected = Plan(mode, station, 'BUILD' if mode == 'live' else '', networks,
                         mode == 'live' or 'BOOT' in options, 'BOOT' in options, options[-1] == '1',
-                        previous=(feeders.COMMUNITY,) if mode == 'live' else ())
+                        previous=(feeders.COMMUNITY,) if mode == 'live' else (),
+                        username='Practice' if mode == 'live' else '')
         if plan != expected or next(answers, None) is not None:
             raise RuntimeError('Station wizard practice check failed.')
     return True
@@ -342,10 +347,11 @@ def run(receiver_module, *, practice=False, port=None, source=None):
             raise ValueError('Station settings changed while building. Reopen setup.')
         usb = plan.mode == 'live'
         owner = r if usb else None
-        if feeders.defaults(r.BASE, owner) != plan.previous:
+        if (feeders.defaults(r.BASE, owner) != plan.previous or
+                (usb and feeders.saved_username(r.BASE) != plan.previous_username)):
             raise ValueError('Feeder settings changed during setup. Review your choices again.')
         _save_station(r, plan)
-        feeders.apply(r.BASE, plan.networks, owner, pending=plan.waiting)
+        feeders.apply(r.BASE, plan.networks, owner, pending=plan.waiting, username=plan.username)
     print('Station settings saved.')
     clients = [key for key in plan.networks if key in feeders.GUIDES]
     if clients:

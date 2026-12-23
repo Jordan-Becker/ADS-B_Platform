@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 CONFIG = Path('/etc/adsb-platform')
 SERVICE = 'adsb-contribute.service'
@@ -15,8 +16,17 @@ def system(*args):
 
 def main(action):
     flag = CONFIG / 'share-enabled'
+    sys.path.insert(0, '/opt/adsb-platform/source/image')
     if action == 'status':
-        print('Sharing enabled.' if flag.is_file() and not flag.is_symlink() else 'Sharing disabled.')
+        active = flag.is_file() and not flag.is_symlink()
+        print('Sharing enabled.' if active else 'Sharing disabled.')
+        if active and os.geteuid() == 0:
+            from contribute import username_at
+            try:
+                name = username_at(CONFIG)
+                print('Community username:', name or 'Unlabeled. Use sudo adsb-sharing on to choose a nickname.')
+            except (ValueError, OSError):
+                print('Check the Community Sharing setting. Run sudo adsb-sharing on to reset it.')
         print('Sender running.' if system('is-active', '--quiet') else 'Sender stopped.')
         return
     if os.geteuid() != 0:
@@ -30,21 +40,39 @@ def main(action):
         return
     if not (CONFIG / 'configured').is_file():
         sys.exit('Finish receiver setup before enabling sharing.')
-    sys.path.insert(0, '/opt/adsb-platform/source/image')
-    from contribute import HOST, available
+    from contribute import HOST, available, valid_username
     if not available():
         sys.exit('No relay is configured in this build.')
     print(f'''This sends sampled aircraft radio messages and UTC times to the
 ADS-B Platform maintainer’s private dashboard through https://{HOST}:48479.
 Every 15 seconds the sender selects up to two messages per aircraft.
-No antenna coordinates or station ID are sent. Aircraft messages can
+The maintainer sees your chosen username and a random label that changes
+on restart. Your antenna coordinates stay local. Aircraft messages can
 contain aircraft positions. Reception patterns may suggest your area.
 The relay receives your network address. Sharing continues after a reboot.
 Use sudo adsb-sharing off at any time to stop.''')
-    if not sys.stdin.isatty() or input('Type SHARE to enable or press Enter to cancel: ').strip() != 'SHARE':
+    if not sys.stdin.isatty():
+        sys.exit('Run sudo adsb-sharing on in a terminal to review your choice.')
+    print('Pick a nickname. Avoid your login, password and location.')
+    print('Use 3-24 letters (A-Z, a-z), digits, _ or -. Start with a letter or digit.')
+    username = input('Community username (Enter cancels): ')
+    if not username:
         print('No changes made.')
         return
-    flag.touch(mode=0o644)
+    if not valid_username(username):
+        sys.exit('Invalid nickname. No changes made.')
+    if input('Type SHARE to send as ' + username + ' or press Enter to cancel: ').strip() != 'SHARE':
+        print('No changes made.')
+        return
+    with tempfile.NamedTemporaryFile(dir=CONFIG, delete=False) as out:
+        temp = Path(out.name)
+        try:
+            out.write((username + '\n').encode('ascii'))
+            out.flush()
+            os.fsync(out.fileno())
+            os.replace(temp, flag)
+        finally:
+            temp.unlink(missing_ok=True)
     os.sync()
     if not system('restart') or not system('is-active', '--quiet'):
         flag.unlink(missing_ok=True)

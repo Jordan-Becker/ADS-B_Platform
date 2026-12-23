@@ -7,4 +7,4 @@ The Beta 4.3 workflows on `beta4-linux-test` use read-only repository permission
 
 Hardware verification remains separate. Read [the test guide](../../README.md) before using either build.
 
-The [source workflow](source.yml) checks project-structure and main. Its old publishing step is restricted to the original beta transition.
+The [source workflow](source.yml) checks project-structure and main. Its one-time Beta 4.3 job requires a matching test tree and successful Linux and Pi runs. It publishes the setup ZIP and verified Pi assets together with their sources and checksums.

@@ -74,7 +74,7 @@ class TestWizard(unittest.TestCase):
 
     def test_bound_radio_cannot_select_autostart(self):
         self.hw.update(rtl_bound=1, usb_advice='Check the driver.')
-        self.assertTrue(self.setup_inputs('1', '', *self.coordinates, 'BUILD', '', 'APPLY'))
+        self.assertTrue(self.setup_inputs('1', '', *self.coordinates, 'BUILD', '', 'Hill-7', 'APPLY'))
         self.r.startup.configure.assert_not_called()
 
     def test_feeder_menu_leaves_station_unchanged(self):
@@ -89,7 +89,7 @@ class TestWizard(unittest.TestCase):
             self.assertTrue(wizard.run(SimpleNamespace(build=build), practice=True))
 
     def test_manual_practice_cannot_apply_or_probe(self):
-        self.assertTrue(self.setup_inputs('3', *self.coordinates, 'APT', '1,2,7', 'START', 'APPLY'))
+        self.assertTrue(self.setup_inputs('3', *self.coordinates, 'APT', '1,2,7', 'Hill-7', 'START', 'APPLY'))
         self.assertFalse(self.r.SITE.exists())
         self.r.decoder.probe.assert_not_called()
         self.r.decoder.build_decoder.assert_not_called()
@@ -97,7 +97,7 @@ class TestWizard(unittest.TestCase):
         self.r.startup.configure.assert_not_called()
 
     def test_cancel_after_all_choices(self):
-        self.assertFalse(self.setup_inputs('1', *self.coordinates, 'APT', '1,2,7', 'START', ''))
+        self.assertFalse(self.setup_inputs('1', *self.coordinates, 'APT', '1,2,7', 'Hill-7', 'START', ''))
         self.assertFalse(self.setup_inputs('1', 'Q'))
         self.assertFalse(self.r.SITE.exists())
         self.r.decoder.build_decoder.assert_not_called()
@@ -107,7 +107,7 @@ class TestWizard(unittest.TestCase):
     def test_no_hardware_save_only_validation(self):
         self.hw['rtl_count'] = self.hw['rtl_accessible'] = 0
         self.assertTrue(self.setup_inputs('1', '', 'nan', '-91', '40', '-181', '-105', 'inf',
-                                          '5000', '-1', '20', 'Bogus_Zone', '7', '1', '', '', 'APPLY'))
+                                          '5000', '-1', '20', 'Bogus_Zone', '7', '1', '', '', 'Hill-7', 'APPLY'))
         self.assertEqual(self.r.read(self.r.SITE), self.station)
         self.r.wait_for_receiver.assert_called_once_with(None)
         self.r.decoder.build_decoder.assert_not_called()
@@ -123,16 +123,16 @@ class TestWizard(unittest.TestCase):
             self.start_service(r, enabled, mode)
 
         self.r.startup.configure.side_effect = enable
-        self.assertTrue(self.setup_inputs('1', *self.coordinates, 'BUILD', '1,2,7', 'START', 'APPLY'))
+        self.assertTrue(self.setup_inputs('1', *self.coordinates, 'BUILD', '1,2,7', 'Hill-7', 'START', 'APPLY'))
         self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, False)
-        self.r.consent.assert_called_once_with(True)
+        self.r.consent.assert_called_once_with(True, 'Hill-7')
         self.assertEqual(feeders._read(self.r.BASE), ['flightaware', 'fr24'])
         self.r.startup.configure.assert_called_once()
 
     def test_build_failure_leaves_station_untouched(self):
         self.r.decoder.build_decoder.side_effect = RuntimeError('Build error')
         with self.assertRaisesRegex(RuntimeError, 'Build error'):
-            self.setup_inputs('1', *self.coordinates, 'APT', '1,2,7', 'START', 'APPLY')
+            self.setup_inputs('1', *self.coordinates, 'APT', '1,2,7', 'Hill-7', 'START', 'APPLY')
         self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, True)
         self.assertFalse(self.r.SITE.exists())
         self.r.consent.assert_not_called()
@@ -140,7 +140,7 @@ class TestWizard(unittest.TestCase):
 
     def test_manual_dependencies_when_apt_is_unavailable(self):
         self.r.decoder.apt_supported.return_value = False
-        self.assertTrue(self.setup_inputs('1', *self.coordinates, 'APT', 'BUILD', '', '2', 'APPLY'))
+        self.assertTrue(self.setup_inputs('1', *self.coordinates, 'APT', 'BUILD', '', 'Hill-7', '2', 'APPLY'))
         self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, False)
         self.r.startup.configure.assert_not_called()
 
@@ -227,12 +227,12 @@ class TestWizard(unittest.TestCase):
             self.assertEqual((mode, port), ('rtl', 4567))
             self.assertEqual(self.r.read(self.r.SITE), self.station)
         self.r.launch.side_effect = foreground
-        self.assertTrue(self.setup_inputs('1', *self.coordinates, '1', '', '', '1', port=4567))
+        self.assertTrue(self.setup_inputs('1', *self.coordinates, '1', '', 'Hill-7', '', '1', port=4567))
         self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, True)
         self.r.launch.assert_called_once()
         self.r.startup.boot_available.assert_not_called()
         self.r.wait_for_receiver.assert_not_called()
-        self.r.consent.assert_called_once_with(True)
+        self.r.consent.assert_called_once_with(True, 'Hill-7')
         self.r.startup.configure.assert_not_called()
 
     def test_windows_source_live_retry_and_reuse(self):
@@ -249,7 +249,7 @@ class TestWizard(unittest.TestCase):
 
     def test_missing_usb_never_starts(self):
         self.hw['rtl_count'] = self.hw['rtl_accessible'] = 0
-        self.assertTrue(self.setup_inputs('', *self.coordinates, '1', '', '1', source='1'))
+        self.assertTrue(self.setup_inputs('', *self.coordinates, '1', '', 'Hill-7', '1', source='1'))
         self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, True)
         self.r.consent.assert_not_called()
         self.r.launch.assert_not_called()
@@ -258,7 +258,7 @@ class TestWizard(unittest.TestCase):
     def test_prepare_ignores_ready_radio_and_preserves_sharing(self):
         enabled = self.r.BASE / 'share-enabled'
         enabled.touch()
-        self.assertTrue(self.setup_inputs(*self.coordinates, '1', '7', '1', source='prepare'))
+        self.assertTrue(self.setup_inputs(*self.coordinates, '1', '7', 'Hill-7', '1', source='prepare'))
         self.assertTrue(enabled.exists())
         self.assertEqual(self.r.read(self.r.SITE), self.station)
         self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, True)
@@ -273,7 +273,7 @@ class TestWizard(unittest.TestCase):
         exe = self.r.BASE / 'bin/readsb'
         exe.parent.mkdir()
         exe.touch(mode=0o700)
-        self.assertTrue(self.setup_inputs('', '1,2,7', 'START', 'APPLY', source='prepare'))
+        self.assertTrue(self.setup_inputs('', '1,2,7', 'Hill-7', 'START', 'APPLY', source='prepare'))
         self.r.decoder.build_decoder.assert_not_called()
         self.r.decoder.probe.assert_not_called()
         self.r.consent.assert_not_called()
@@ -290,16 +290,16 @@ class TestWizard(unittest.TestCase):
         self.r.decoder.build_decoder.assert_not_called()
 
     def test_no_decoder_no_launch(self):
-        self.assertTrue(self.setup_inputs('1', *self.coordinates, '', '', '1'))
+        self.assertTrue(self.setup_inputs('1', *self.coordinates, '', '', 'Hill-7', '1'))
         self.r.launch.assert_not_called()
         self.r.decoder.build_decoder.assert_not_called()
         self.r.startup.configure.assert_not_called()
 
     def test_waiting_default_cannot_enable_uploads(self):
-        self.assertTrue(self.setup_inputs('6', *self.coordinates, '', '', '1', port=0))
+        self.assertTrue(self.setup_inputs('6', *self.coordinates, '', '', 'Hill-7', '1', port=0))
         self.r.wait_for_receiver.assert_called_once_with(0)
         self.r.consent.assert_not_called()
-        self.assertEqual(self.r.read(self.r.BASE/'sharing-choice.json'), dict(yes=True))
+        self.assertEqual(self.r.read(self.r.BASE/'sharing-choice.json'), dict(yes=True, username='Hill-7'))
         self.assertFalse((self.r.BASE/'share-full-v2').exists())
         self.r.decoder.probe.assert_not_called()
         self.r.launch.assert_not_called()
@@ -321,7 +321,7 @@ class TestWizard(unittest.TestCase):
     def test_unified_menu_preselection_and_explicit_replacement(self):
         for answer, expected in [('', True), ('0', False), ('1,2', False), ('1,7', True)]:
             with self.subTest(answer=answer):
-                inputs = iter([*self.coordinates, 'BUILD', answer, '2', '1'])
+                inputs = iter([*self.coordinates, 'BUILD', answer, *(['Hill-7'] if expected else []), '2', '1'])
                 lines = []
                 plan = wizard._plan(self.r, 'live', lambda _: next(inputs), lines.append)
                 self.assertIn('7  [x] Community Sharing (built in, live USB only)', lines)
@@ -335,21 +335,21 @@ class TestWizard(unittest.TestCase):
         self.r.SITE.write_text(json.dumps(self.station))
         feeders.apply(self.r.BASE, ['fr24'])
         self.r.sharing.return_value = True
-        self.assertTrue(self.setup_inputs('1', '', 'BUILD', '', '2', '1'))
+        self.assertTrue(self.setup_inputs('1', '', 'BUILD', '', 'Hill-7', '2', '1'))
         self.assertEqual(feeders._read(self.r.BASE), ['fr24'])
-        self.r.consent.assert_called_once_with(True)
+        self.r.consent.assert_called_once_with(True, 'Hill-7')
 
     def test_stale_wizard_cannot_overwrite_a_new_decline(self):
         self.r.decoder.build_decoder.side_effect = lambda *_: (self.r.BASE / 'sharing-choice.json').write_text(json.dumps(dict(yes=False)))
         with self.assertRaisesRegex(ValueError, 'Feeder settings changed'):
-            self.setup_inputs('1', *self.coordinates, 'BUILD', '1,7', '2', 'APPLY')
+            self.setup_inputs('1', *self.coordinates, 'BUILD', '1,7', 'Hill-7', '2', 'APPLY')
         self.assertFalse(self.r.SITE.exists())
         self.r.consent.assert_not_called()
         self.assertFalse(self.r.read(self.r.BASE / 'sharing-choice.json')['yes'])
 
     def test_cancel_default_never_simulates(self):
         self.assertFalse(self.setup_inputs(''))
-        self.assertFalse(self.setup_inputs('1', *self.coordinates, '1', '', '', ''))
+        self.assertFalse(self.setup_inputs('1', *self.coordinates, '1', '', 'Hill-7', '', ''))
         self.assertFalse(self.r.SITE.exists())
         self.r.decoder.build_decoder.assert_not_called()
         self.r.launch.assert_not_called()
@@ -359,7 +359,7 @@ class TestWizard(unittest.TestCase):
         blocked = dict(self.hw, rtl_accessible=0, usb_can_fix=True)
         self.r.usb_setup = Mock()
         self.r.decoder.probe.side_effect = [blocked, blocked, self.hw]
-        self.assertTrue(self.setup_inputs('1', '4', *self.coordinates, '2', '', '1', '1'))
+        self.assertTrue(self.setup_inputs('1', '4', *self.coordinates, '2', '', 'Hill-7', '1', '1'))
         self.assertEqual([c.args[0] for c in self.r.usb_setup.run.call_args_list], ['status', 'on'])
         self.r.launch.assert_called_once_with('rtl', None)
 
@@ -375,10 +375,10 @@ class TestWizard(unittest.TestCase):
     def test_change_prepared_zone_with_backup_and_confirmation(self):
         self.r.SITE.write_text(json.dumps(self.station))
         old = self.r.SITE.read_bytes()
-        self.assertFalse(self.setup_inputs('7','3','','7','',source='prepare'))
+        self.assertFalse(self.setup_inputs('7','3','','7','Hill-7','',source='prepare'))
         self.assertEqual(self.r.SITE.read_bytes(),old)
         self.assertFalse(list(self.r.BASE.glob('before-time-zone-*')))
-        self.assertTrue(self.setup_inputs('7','3','','7','1',source='prepare'))
+        self.assertTrue(self.setup_inputs('7','3','','7','Hill-7','1',source='prepare'))
         new = dict(self.station,tz='America/Indiana/Indianapolis')
         self.assertEqual(self.r.read(self.r.SITE),new)
         self.assertEqual([p.read_bytes() for p in self.r.BASE.glob('before-time-zone-*')],[old])

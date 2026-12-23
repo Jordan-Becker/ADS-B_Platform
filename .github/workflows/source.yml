@@ -1,4 +1,4 @@
-name: Source checks and initial beta
+name: Source checks and Beta 4.3 release
 
 on:
   push:
@@ -25,35 +25,64 @@ jobs:
           python3 -B tools/build.py station.example.json "$RUNNER_TEMP/adsb-stage"
           find "$RUNNER_TEMP/adsb-stage" -type f -name '*.js' -print0 | xargs -0 -n 1 node --check
 
-  publish-beta-1:
+  publish-beta-43:
     needs: test
-    # Only the original transition from the project skeleton can publish this beta.
+    # Only the reviewed transition from the Beta 4.2 homepage can publish this tag.
     if: >-
       github.repository == 'Jordan-Becker/ADS-B_Platform' &&
-      github.ref == 'refs/heads/project-structure' &&
-      github.event.before == '7fb14bbded8992f8548013316445de2d7280bb38'
+      github.ref == 'refs/heads/main' &&
+      github.event.before == 'a483f52d6d71a538ceb3468bd9110295a224040c'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
+      actions: read
       contents: write
     env:
-      TAG: v0.1.0-beta.1
+      TAG: v0.1.0-beta.4.3
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Archive the tested commit without executing project code
+      - name: Match the exact tested tree and successful Linux and Pi runs
+        shell: bash
         run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          gh api "$api/commits/$GITHUB_SHA" > merge.json
+          jq -e '.parents | length == 2' merge.json
+          tested=$(jq -r '.parents[1].sha' merge.json)
+          [[ $(jq -r '.commit.tree.sha' merge.json) == "$(gh api "$api/commits/$tested" --jq .commit.tree.sha)" ]]
+          for wf in beta4 pi3-test; do
+            run=$(gh api "$api/actions/workflows/$wf.yml/runs?branch=beta4-linux-test&event=push&head_sha=$tested&per_page=10" \
+              | jq -er --arg sha "$tested" '[.workflow_runs[] | select(.head_sha==$sha and .conclusion=="success")][0].id // empty')
+            [[ "$run" =~ ^[0-9]+$ ]]
+            echo "$wf passed in run $run"
+            if [[ "$wf" == pi3-test ]]; then
+              gh run download "$run" --repo "$GITHUB_REPOSITORY" --name ADS-B-Platform-Pi3-v0.1.0-beta.4.3-test01 --dir assets
+            fi
+          done
+          cd assets
+          grep -Fx "Source $tested" Build.txt
+          sha256sum -c SHA256SUMS
+          test -s Receiver-source-and-notices.tar.xz
+          test -s OS-packages.tsv
+      - name: Create the setup ZIP and publish the checked files as a prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
           git init -q
-          git fetch --quiet --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          archive="ADS-B-Platform-$TAG-source.zip"
-          git archive --format=zip --prefix="ADS-B-Platform-$TAG/" -o "$archive" "$GITHUB_SHA"
-          unzip -tq "$archive"
-          sha256sum "$archive" > "$archive.sha256"
-          git show "$GITHUB_SHA:docs/beta-1.md" > notes.md
-      - name: Publish the source prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          archive="ADS-B-Platform-$TAG-source.zip"
-          gh release create "$TAG" "$archive" "$archive.sha256" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "ADS-B Platform $TAG · Source beta" --notes-file notes.md \
-            --prerelease --latest=false
+          git fetch -q --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/beta4-3.md" > notes.md
+          zip=ADS-B-Platform-Beta-4.3-Setup.zip
+          git archive --format=zip --prefix=ADS-B-Platform-Beta-4.3/ -o "assets/$zip" "$GITHUB_SHA"
+          cd assets
+          unzip -tq "$zip"
+          unzip -Z1 "$zip" > ../files.txt
+          for entry in Setup-Windows.cmd Setup-Linux.sh linux/install.py; do
+            grep -Fx "ADS-B-Platform-Beta-4.3/$entry" ../files.txt
+          done
+          sha256sum "$zip" >> SHA256SUMS
+          sha256sum -c SHA256SUMS
+          image=ADS-B-Platform-Pi3-v0.1.0-beta.4.3-test01.img.xz
+          gh release create "$TAG" "$zip" "$image" "$image.sha256" First-boot.txt Prepare-Card.cmd \
+            Receiver-source-and-notices.tar.xz OS-packages.tsv Build.txt SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ADS-B Platform Beta 4.3" \
+            --notes-file ../notes.md --prerelease --latest=false

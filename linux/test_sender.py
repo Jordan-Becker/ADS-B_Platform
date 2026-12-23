@@ -1,5 +1,6 @@
 """USB sharing tests with synthetic Beast input and a mock relay. No sockets."""
 import hashlib
+import json
 from pathlib import Path
 import socket
 import struct
@@ -119,6 +120,43 @@ class Sharing(unittest.TestCase):
             self.reply.status, self.reply.read.return_value = status, token
             self.assertFalse(sender.submit(BODY))
         self.assertEqual([a.args[1] for a in self.conn.request.call_args_list], ['/v2/ticket'] * 4)
+
+    def test_name_and_session_are_on_both_requests_without_changing_the_body(self):
+        approved = {'username': 'Hill_7-ABC'}
+        self.flags[-1].write_text(json.dumps(approved))
+        (sender.BASE/'sharing-choice.json').write_text(json.dumps({'yes': True, 'username': 'Pending'}))
+        self.assertRegex(sender.SESSION, r'^[a-f0-9]{16}$')
+        for _ in range(2):
+            self.assertTrue(sender.submit(BODY))
+            request, upload = self.conn.request.call_args_list[-2:]
+            self.assertEqual(request.args[2], hashlib.sha256(BODY).digest())
+            self.assertEqual(upload.args[2], BODY)
+            for headers in (request.args[3], upload.args[3]):
+                self.assertEqual(headers['X-Airspace-Session'], sender.SESSION)
+                self.assertEqual(headers['X-Airspace-Username'], approved['username'])
+
+    def test_bad_label_cannot_open_a_connection_or_inject_headers(self):
+        for name in [None, False, '-aB', 'A'*25, 'bad\r\nHeader', 'βeta', '']:
+            self.flags[-1].write_text(json.dumps({'username': name}))
+            self.assertFalse(sender.submit(BODY))
+        self.relay.assert_not_called()
+
+    def test_legacy_marker_stays_unlabeled_even_with_a_pending_name(self):
+        self.flags[-1].write_text('{}')
+        (sender.BASE/'sharing-choice.json').write_text(json.dumps({'yes': True, 'username': 'Pending'}))
+        self.assertTrue(sender.submit(BODY))
+        for request in self.conn.request.call_args_list:
+            self.assertNotIn('X-Airspace-Username', request.args[3])
+            self.assertNotIn('X-Airspace-Session', request.args[3])
+
+    def test_name_change_after_ticket_aborts_upload(self):
+        self.flags[-1].write_text(json.dumps({'username': 'First'}))
+        def rename(limit):
+            self.flags[-1].write_text(json.dumps({'username': 'Second'}))
+            return b'aa' * 32
+        self.reply.read.side_effect = rename
+        self.assertFalse(sender.submit(BODY))
+        self.assertEqual(self.conn.request.call_count, 1)
 
     def test_withdraw_consent_after_connect_and_after_ticket(self):
         flag = self.flags[-1]

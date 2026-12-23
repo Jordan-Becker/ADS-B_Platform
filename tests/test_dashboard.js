@@ -23,6 +23,7 @@ class Node {
   set textContent(s){this.children=[];this.text=String(s)}
   get textContent(){return this.text+this.children.map(c=>typeof c==='string'?c:c.textContent).join('')}
   contains(obj){return obj===this || this.children.some(e=>e?.contains?.(obj))}
+  getBoundingClientRect(){return {top:0}}
   focus(){document.activeElement=this}
   append(...children){this.children.push(...children)}
   replaceChildren(...children){this.children=children}
@@ -168,3 +169,62 @@ control('filters').children[6].click();
 assert.ok(control('peak').disabled);
 assert.equal(control('total').textContent,'0 direct samples · 0 cells');
 console.log('PASS heatmap aggregation, altitude, date, peak and empty bands');
+
+// A compact report keeps browsing optional. Verify ranks and Playback past row 20.
+async function checkRankings() {
+  const rows=Array.from({length:87},(_,i)=>[
+    (0xaa0000+i).toString(16),'B748','N'+i,'TST'+i,ms,ms+i,i+1,30,1,'[]'
+  ]);
+  const ranked={...fixture,ranking:{version:1,revision:ms,aircraft:87},
+    aircraft:rows.slice(-5).reverse().map(r=>({hex:r[0],last:r[5],visits:r[6]})),
+    airlines:Array.from({length:26},(_,i)=>({code:i===25?'UAL':'XX'+String.fromCharCode(65+i),visits:26-i}))};
+  const aircraft=part('aircraft'), airlines=part('airlines');
+  const list=panel=>panel.querySelector('ol').children;
+  const search=(panel,q)=>{
+    const field=panel.querySelector('.sr-rank-search');
+    field.value=q;
+    field.oninput();
+  };
+  let requests=0;
+  global.fetch=async(url,options)=>{
+    assert.equal(url,'./spotter-data/cards.json');
+    assert.equal(options.mode,'same-origin');
+    return {ok:++requests>1,json:async()=>({now:ms,rows:rows.slice()})};
+  };
+  update(ranked);
+  assert.equal(list(aircraft).length,5);
+  airlines.querySelector('.sr-more').click();
+  assert.equal(list(airlines).length,25);
+  search(airlines,'united');
+  assert.equal(list(airlines)[0].value,26);
+  assert.equal(requests,0);
+  aircraft.querySelector('.sr-more').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  const notice=aircraft.querySelector('.sr-rank-notice');
+  assert.match(notice.textContent,/Retry/);
+  notice.querySelector('button').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(list(aircraft).length,25);
+  const jump=aircraft.querySelector('.sr-rank-jump');
+  jump.valueAsNumber=4;
+  jump.onchange();
+  assert.equal(list(aircraft).length,12);
+  assert.equal(list(aircraft)[0].value,76);
+  search(aircraft,'tst0');
+  assert.equal(list(aircraft).length,1);
+  assert.equal(list(aircraft)[0].value,87);
+  list(aircraft)[0].querySelector('button').click();
+  assert.deepEqual(last,['aa0000',ms]);
+  search(aircraft,'');
+  const size=aircraft.querySelector('.sr-rank-size');
+  size.value='100';
+  size.onchange();
+  assert.equal(list(aircraft).length,87);
+  update({...ranked,ranking:{...ranked.ranking,revision:ms+1}});
+  assert.match(notice.textContent,/Newer data/);
+  assert.equal(requests,2);
+  aircraft.querySelector('.sr-return').click();
+  assert.equal(list(aircraft).length,5);
+  console.log('PASS all indexed rankings, search, paging, retry, manual refresh and Playback');
+}
+checkRankings().catch(err=>{console.error(err);process.exitCode=1;});

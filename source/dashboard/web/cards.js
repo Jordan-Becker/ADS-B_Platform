@@ -252,30 +252,55 @@
     }
     panel.replaceChildren(direction(-1,'prev','Previous'),dots,span('pagecount',(current+1)+' / '+total),direction(1,'next','Next'));
   }
+  let searchRows=null;
   function visibleModels() {
     const q=cap(controls.search.value), filter=controls.filter.value;
+    const matched=new Set();
+    let unknown='';
+    if(q){
+      // Resolve callsigns to recorded aircraft only. A search never changes the type totals.
+      if(!searchRows)searchRows=aircraft.map(row=>{
+        const visits=Array.isArray(row.history)?row.history.map(v=>v?.[2]):[];
+        const values=[row.flight,row.hex,row.reg,...visits].map(cap).filter(Boolean);
+        return {type:cap(row.type),values};
+      });
+      for(const row of searchRows){
+        const hit=row.values.find(v=>v.includes(q));
+        if(!hit)continue;
+        if(stats.has(row.type))matched.add(row.type);
+        else if(!unknown||hit===q)unknown=hit;
+      }
+    }
     let list;
     if(mode==='rare'){
       list=[...stats.values()].filter(s=>s.aircraft>0&&s.aircraft<=2&&s.visits>0&&s.visits<=3)
         .sort((a,b)=>b.last-a.last||a.type.localeCompare(b.type)).map(s=>identify(s.type));
-    }else list=[...catalog.values()];
-    return list.filter(m=>{
-      if(q&&!cap([m.type,m.maker,m.name].join(' ')).includes(q))return false;
+    }else{
+      list=[...catalog.values()];
+      // Show identified local models outside the target deck for relevant searches.
+      if(q)for(const type of stats.keys())if(!catalog.has(type)&&(matched.has(type)||type.includes(q)))list.push(identify(type));
+    }
+    const models=list.filter(m=>{
+      if(q&&!matched.has(m.type)&&!cap([m.type,m.maker,m.name].join(' ')).includes(q))return false;
       if(mode==='rare')return true;
       const found=count(stats.get(m.type)?.aircraft)>0;
       return filter==='all'||(filter==='found'&&found)||(filter==='unseen'&&!found)||(filter==='watch'&&rules.has(keyFor('type',m.type)));
     });
+    const hint=matched.size?
+      (mode==='rare'?'Saved flight outside the rare list. Try Collection.':'Saved flight outside this filter. Try All cards.'):
+      unknown?'Saved flight '+unknown+' · Aircraft type unavailable. Try the Watchlist.':'';
+    return {models,hint};
   }
   function showCards() {
     const size=smallScreen?.matches?2:6;
-    const c=controls, models=visibleModels(), total=Math.ceil(models.length/size),rare=mode==='rare';
+    const c=controls, {models,hint}=visibleModels(), total=Math.ceil(models.length/size),rare=mode==='rare';
     page=Math.min(Math.max(0,total-1),page);
     const found=[...catalog.keys()].filter(type=>stats.get(type)?.aircraft>0).length;
     c.counter.textContent=rare?'Up to 2 aircraft · 3 visits':ready?found+' of '+catalog.size+' found':catalog.size+' targets';
     c.filter.hidden=rare;
     c.grid.replaceChildren(...models.slice(page*size,(page+1)*size).map(card));
     if(!models.length){
-      const empty=!ready?'Waiting for the first archive scan.':rare&&!c.search.value?'No rare types in the index yet.':c.filter.value==='watch'&&!c.search.value?'Star a card to follow that type.':'No matching cards.';
+      const empty=!ready?'Waiting for the first archive scan.':rare&&!c.search.value?'No rare types in the index yet.':c.filter.value==='watch'&&!c.search.value?'Star a card to follow that type.':hint||'No matching cards.';
       c.grid.append(div('empty',empty));
     }
     pager(c.pages,page,total,i=>{page=i; render(); if(c.deck.getBoundingClientRect().top<-100)c.deck.scrollIntoView({block:'start'});},'cards');
@@ -354,8 +379,8 @@
     const watchCount=span('watchcount','0');
     modes.watch.append(watchCount);
     const search=getNode('input','search');
-    search.type='search';search.placeholder='Search types';search.maxLength=50;
-    search.setAttribute('aria-label','Search by type, aircraft model or manufacturer');
+    search.type='search';search.placeholder='Type, callsign, hex or reg';search.maxLength=50;
+    search.setAttribute('aria-label','Search by callsign, hex, registration, type, model or manufacturer');
     const filter=select('Collection filter',[['all','All cards'],['unseen','Unseen'],['found','Found'],['watch','Watching']]);
     search.oninput=filter.onchange=()=>{page=0;render();};
     const counter=span('counter');
@@ -390,6 +415,7 @@
     for(const text of [
       'Cards count distinct ICAO addresses, visits and time seen in indexed station recordings. Only observations within 30 seconds of each other add time. A gap of 15 minutes starts another visit. Replay opens the latest indexed sighting.',
       AdsbStation.simulated ? 'Sample aircraft use synthetic model and registration data. Your watchlist here stays separate from live traffic.' : 'Types and registrations come from the decoder or a local aircraft database. You can still watch an address or callsign when type data is missing.',
+      'Search checks callsigns from recent visits, registrations and hex addresses. A flight needs a recorded type to match a card. Card totals and Replay cover the entire type.',
       'Type codes can cover several models. The illustrations and model names are examples. Unseen means no identified match in the index. Some aircraft transmit too little data to identify.',
       'Rare here includes identified types with up to two aircraft and three visits in this index. This changes as more recordings are processed.',
       'Each type earns 500 XP per aircraft, 100 per visit and 10 per full minute observed. Tier thresholds in XP are '+tiers.slice(1).map(([xp,label])=>label+' '+number(xp)).join(' · ')+'.',
@@ -408,6 +434,7 @@
       const type=cap(s.type);
       stats.set(type,{...s,type});
     }
+    searchRows=null;
     aircraft=data.aircraft.filter(a=>a&&typeof a.hex==='string');
     render();
   }

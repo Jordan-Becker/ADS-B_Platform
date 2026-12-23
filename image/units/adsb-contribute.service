@@ -8,6 +8,7 @@ PartOf=readsb.service
 [Service]
 Type=simple
 DynamicUser=yes
+LoadCredential=share-enabled:/etc/adsb-platform/share-enabled
 ExecStart=/usr/bin/python3 -I -B -u /opt/adsb-platform/source/image/contribute.py
 Restart=on-failure
 RestartSec=30
