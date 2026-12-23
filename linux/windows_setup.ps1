@@ -138,7 +138,7 @@ function Initialize-ReceiverLinux([string]$Distro) {
 
 function Start-ReceiverSetup {
     Write-Host ''
-    Write-Host 'ADS-B Platform   |   Beta 4.2   |   Receiver setup' -ForegroundColor Cyan
+    Write-Host 'ADS-B Platform   |   Beta 4.3   |   Receiver setup' -ForegroundColor Cyan
     Write-Host 'Set up real reception on this PC. No sample traffic will start.'
     Write-Host ''
     if (!(Test-Path -LiteralPath $script:WslExe -PathType Leaf)) {

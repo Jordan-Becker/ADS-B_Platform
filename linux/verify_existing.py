@@ -79,7 +79,7 @@ def test_existing(folder, home):
         # Choose foreground explicitly, including on a host that supports boot startup.
         proc = subprocess.Popen([*command, 'wizard', '--source', '2', '--port', '0'],
                                 env=env, stdin=subprocess.PIPE)
-        proc.stdin.write(b'\n1\n1\n')
+        proc.stdin.write(b'\n\n1\n1\n')
         proc.stdin.close()
         try:
             await_ready(proc, runtime.exists, 50)
@@ -98,6 +98,7 @@ def test_existing(folder, home):
             def recorded():
                 report = json.loads(get(url, '/beta4/status.json'))
                 assert report['mode'] == 'existing' and not report['sharing']
+                assert report['networks'] == ['FlightAware', 'Flightradar24']
                 assert not {'decoder', 'simulator', 'sender'} & report['processes'].keys()
                 rx = report['reception']
                 assert rx['state'] == 'external'

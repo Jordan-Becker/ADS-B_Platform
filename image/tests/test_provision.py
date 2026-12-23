@@ -46,6 +46,7 @@ class SetupTest(unittest.TestCase):
         self.assertFalse(self.code.exists() or pending.exists())
         self.assertTrue((self.config/'configured').exists())
         self.assertFalse((self.config/'share-enabled').exists())
+        self.assertFalse((self.config/'feeder-plan.json').exists())
         self.assertEqual((self.config/'readsb.env').read_text(),'LAT=12.50000000\nLON=-1.50000000\n')
         web = self.root/'opt/adsb-platform/current/web'
         self.assertEqual(sum(f.is_symlink() for f in web.rglob('*')),7)
@@ -58,20 +59,46 @@ class SetupTest(unittest.TestCase):
         self.assertFalse((self.root/'run/issue.d/90-adsb.issue').exists())
     def test_sharing_enabled_separate_from_site(self):
         self.prepare()
-        (self.state/'station.json').write_text(json.dumps(dict(self.site,share=True)))
+        clients = ['flightaware','adsbx','planefinder']
+        (self.state/'station.json').write_text(json.dumps(dict(self.site,share=True,providers=clients)))
         configure.apply(self.root)
         flag = self.config/'share-enabled'
         self.assertEqual(flag.read_text(), '1\n')
         self.assertEqual(flag.stat().st_mode & 0o777, 0o644)
+        plan = self.config/'feeder-plan.json'
+        self.assertEqual(json.loads(plan.read_text()), {'version':1, 'providers':clients})
+        self.assertEqual(plan.stat().st_mode & 0o777, 0o644)
         self.assertEqual(json.loads((self.config/'station.json').read_text()),self.site)
-        self.assertNotIn('"share"', (self.root/'opt/adsb-platform/current/web/station.js').read_text())
+        web = (self.root/'opt/adsb-platform/current/web/station.js').read_text()
+        self.assertNotIn('"share"', web)
+        self.assertNotIn('providers', web)
+    def test_providers_without_sharing(self):
+        self.prepare()
+        clients = ['fr24','radarbox','airplaneslive']
+        (self.state/'station.json').write_text(json.dumps(dict(self.site, providers=clients)))
+        configure.apply(self.root)
+        self.assertEqual(json.loads((self.config/'feeder-plan.json').read_text()),
+                         {'version':1, 'providers':clients})
+        self.assertFalse((self.config/'share-enabled').exists())
+        self.assertTrue((self.config/'configured').exists())
+    def test_invalid_providers_never_authorize_sharing(self):
+        self.prepare()
+        for invalid in (None, True, 'fr24', {}, ['fr24','fr24'], [None], [{}], [[]],
+                        ['share'], ['community'], ['unknown'], ['fr24','key']):
+            (self.state/'station.json').write_text(json.dumps(dict(self.site,share=True,providers=invalid)))
+            with self.assertRaises(ValueError):
+                configure.apply(self.root)
+            for path in ['share-enabled','feeder-plan.json','configured']:
+                self.assertFalse((self.config/path).exists())
     def test_sharing_disabled_after_interrupted_apply(self):
         self.prepare()
         self.config.mkdir(parents=True)
         (self.config/'share-enabled').write_text('1\n')
+        (self.config/'feeder-plan.json').write_text('{"version":1,"providers":["fr24"]}')
         (self.state/'station.json').write_text(json.dumps(dict(self.site,share=False)))
         configure.apply(self.root)
         self.assertFalse((self.config/'share-enabled').exists())
+        self.assertFalse((self.config/'feeder-plan.json').exists())
         self.assertTrue((self.config/'configured').exists())
     def test_sharing_invalid_types(self):
         self.prepare()

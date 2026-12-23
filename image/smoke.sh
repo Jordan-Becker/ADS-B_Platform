@@ -10,12 +10,16 @@ import json
 from pathlib import Path
 demo=json.loads(Path('station.example.json').read_bytes())
 site={k:demo[k] for k in ['lat','lon','agl_ft','elev_ft','tz']}
+site['providers']=['fr24']
 Path('/var/lib/adsb-setup/station.json').write_text(json.dumps(site))
 PY
 python3 -I -B image/configure.py apply
 test ! -e /etc/adsb-platform/share-enabled
 test -x /usr/local/sbin/adsb-sharing
 /usr/local/bin/adsb-feeders --help >/dev/null
+# A first-boot client choice is available to a regular account without starting a sender.
+runuser -u adsb-platform -- /usr/local/bin/adsb-feeders status > /run/test-feeders
+grep -Fxq 'Flightradar24' /run/test-feeders
 cd /opt/adsb-platform/current
 runuser -u adsb-platform -- python3 -B -c 'import collector,feeders,insights_backend'
 runuser -u adsb-platform-events -- python3 -B -c 'import observer,event_core'
@@ -133,5 +137,5 @@ trap - EXIT
 cd /
 rm -rf /opt/adsb-platform/current /opt/adsb-platform-replay /var/lib/adsb-setup /var/lib/readsb
 rm -rf /var/lib/adsb-platform{,-events,-replay} /var/lib/adsb-spotter /var/lib/adsb-reception
-rm -f /etc/adsb-platform/{readsb.env,configured,station.json} /var/log/lighttpd/*.log
+rm -f /etc/adsb-platform/{readsb.env,configured,station.json,feeder-plan.json} /var/log/lighttpd/*.log
 echo 'ARM test with simulated location and no SDR passed. Sample configuration removed.'

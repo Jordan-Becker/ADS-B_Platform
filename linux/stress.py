@@ -360,7 +360,7 @@ def export_windows(doc):
     try:
         for n in range(1000):
             suffix = f'-{n}' if n else ''
-            path = Path(directory) / ('ADS-B-Beta4-2-' + system + '-check' + suffix + '.json')
+            path = Path(directory) / ('ADS-B-Beta4-3-' + system + '-check' + suffix + '.json')
             try:
                 with path.open('x', encoding='utf-8') as f:
                     print(json.dumps(doc, indent=2), file=f)

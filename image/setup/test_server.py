@@ -17,6 +17,19 @@ from urllib.parse import urlencode
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import server
 
+CLIENTS = {
+    "flightaware": "FlightAware",
+    "fr24": "Flightradar24",
+    "adsbx": "ADS-B Exchange",
+    "radarbox": "AirNav RadarBox",
+    "planefinder": "Plane Finder",
+    "airplaneslive": "Airplanes.Live",
+}
+
+
+def checked(page):
+    return re.findall(r'<input type="checkbox"[^>]*name="([^"]+)"[^>]*\bchecked\b', page)
+
 
 class TestSetup(unittest.TestCase):
     def setUp(self):
@@ -82,16 +95,73 @@ class TestSetup(unittest.TestCase):
 
     def test_visible_choice_and_on(self):
         page = self.request()[2]
-        self.assertIn('name="share" value="yes" required checked', page)
-        self.assertNotIn('name="share" value="no" required checked', page)
-        for words in ('Save and share aircraft messages', 'Save and keep local',
-                      'private dashboard', 'IP address', 'sudo adsb-sharing off'):
+        self.assertNotIn('type="radio"', page)
+        options = re.search(r'<div class="options" role="group"[^>]*>(.*?)</div>', page, re.S)[1]
+        self.assertEqual(re.findall(r'<input type="checkbox"[^>]*name="([^"]+)"', options),
+                         [*CLIENTS, "share"])
+        self.assertNotIn("required", options)
+        self.assertEqual(checked(page), ["share"])
+        for number, name in enumerate([*CLIENTS.values(), "Community Sharing"], 1):
+            self.assertIn(f'{number}. {name}', options)
+        for words in ('Save and enable Community Sharing', 'Save and keep local',
+                      'private dashboard', 'IP address', 'sudo adsb-sharing off', 'UTC reception times',
+                      'adsbplatform.duckdns.org', '48479', 'two raw messages per aircraft every 15 seconds'):
             self.assertIn(words, page)
         self.assertFalse(self.path.exists())
         status, _, page = self.submit(dict(self.form(), share="yes"))
         self.assertEqual(status, 201)
-        self.assertIn('Aircraft message sharing is enabled.', page)
-        self.assertIs(json.loads(self.path.read_text())['share'], True)
+        self.assertIn('Community Sharing is enabled.', page)
+        pending = json.loads(self.path.read_text())
+        self.assertIs(pending['share'], True)
+        self.assertNotIn('providers', pending)
+        self.assertNotIn('href="https://', page)
+
+    def test_all_networks_together(self):
+        form = dict(self.form(), share="yes", **dict.fromkeys(reversed(CLIENTS), "yes"))
+        status, _, page = self.submit(dict(form, lat=91))
+        self.assertEqual(status, 400)
+        self.assertEqual(checked(page), [*CLIENTS, "share"])
+        self.assertFalse(self.path.exists())
+        status, _, page = self.submit(form)
+        self.assertEqual(status, 201)
+        self.assertIn('Community Sharing is enabled.', page)
+        pending = json.loads(self.path.read_text())
+        self.assertIs(pending['share'], True)
+        self.assertEqual(pending['providers'], list(CLIENTS))
+        self.assertEqual(page.count('href="https://'), len(CLIENTS))
+        self.assertNotIn(self.code, page)
+        self.assertNotIn(form['csrf'], page)
+        self.assertNotIn(form['lon'], page)
+
+    def test_clients_only_survive_retry_without_enabling_sharing(self):
+        form = dict(self.form(), fr24="yes", airplaneslive="yes")
+        for changes, expected in ((dict(lat=-100), 400), (dict(tz="bad"), 400),
+                                  (dict(code="incorrect"), 403)):
+            status, _, page = self.submit(dict(form, **changes))
+            self.assertEqual(status, expected)
+            self.assertEqual(checked(page), ["fr24", "airplaneslive"])
+            self.assertNotIn('href="https://', page)
+            self.assertNotIn(self.code, page)
+            self.assertFalse(self.path.exists())
+        status, _, page = self.submit(form)
+        self.assertEqual(status, 201)
+        self.assertIn('Community Sharing is off.', page)
+        self.assertIn('127.0.0.1:30005', page)
+        self.assertIn('adsb-feeders status', page)
+        self.assertIn('href="https://www.flightradar24.com/share-your-data"', page)
+        self.assertIn('href="https://airplanes.live/how-to-feed/"', page)
+        self.assertEqual(page.count('href="https://'), 2)
+        pending = json.loads(self.path.read_text())
+        self.assertEqual(pending["providers"], ["fr24", "airplaneslive"])
+        self.assertNotIn("share", pending)
+
+    def test_invalid_clients(self):
+        form = self.form()
+        for extra in ([("unknown", "yes")], [("fr24", "yes"), ("fr24", "yes")],
+                      [("fr24", "no")], [("fr24", "key")], [("providers", "fr24")],
+                      [("community", "yes")], [("share", "yes"), ("flightaware", "")]):
+            self.assertEqual(self.submit(list(form.items()) + extra)[0], 400)
+        self.assertFalse(self.path.exists())
 
     def test_keep_local_survives_retry(self):
         form = dict(self.form(), share="no")
@@ -99,13 +169,12 @@ class TestSetup(unittest.TestCase):
                                   (dict(code="incorrect"), 403)):
             status, _, page = self.submit(dict(form, **changes))
             self.assertEqual(status, expected)
-            self.assertIn('name="share" value="no" required checked', page)
-            self.assertNotIn('name="share" value="yes" required checked', page)
+            self.assertEqual(checked(page), [])
             self.assertNotIn(self.code, page)
             self.assertFalse(self.path.exists())
         status, _, page = self.submit(form)
         self.assertEqual(status, 201)
-        self.assertIn('Aircraft message sharing is off.', page)
+        self.assertIn('Community Sharing is off.', page)
         self.assertNotIn("share", json.loads(self.path.read_text()))
         self.assertEqual(self.submit(dict(form, share="yes"))[0], 409)
         self.assertNotIn("share", json.loads(self.path.read_text()))
@@ -119,7 +188,7 @@ class TestSetup(unittest.TestCase):
         self.assertFalse(self.path.exists())
         status, _, page = self.submit(form)
         self.assertEqual(status, 201)
-        self.assertIn('Aircraft message sharing is off.', page)
+        self.assertIn('Community Sharing is off.', page)
         self.assertNotIn("share", json.loads(self.path.read_text()))
 
     def test_invalid_values(self):

@@ -14,7 +14,7 @@ header { background:#222220; border-bottom:2px solid var(--amber) }
 header div,main { width:min(100%,820px); padding-inline:clamp(16px,4vw,32px); margin:auto }
 header div { padding-block:15px; display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:0 24px }
 header strong { font-size:clamp(23px,3vw,28px); line-height:1.25; color:var(--heading) }
-header span,p,small,footer { color:var(--muted) }
+header span,p,small { color:var(--muted) }
 header span { font-size:14px }
 main { padding-block:clamp(18px,4vw,34px) 38px }
 h1 { font-size:clamp(24px,4vw,28px); margin:0; line-height:1.25; color:var(--heading) }
@@ -37,28 +37,30 @@ code { display:block; margin-top:6px; color:var(--heading); font:14px/1.45 Conso
 .share { padding:14px 17px }
 .share p { margin:0 0 8px }
 .share code, .change code { display:inline; margin:0 }
-.options { display:flex; flex-wrap:wrap; align-items:stretch; gap:10px; margin:14px 0 10px }
-.options label { display:flex; align-items:center; gap:10px; flex:1 1 240px; padding:11px;
+.options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:14px 0 }
+.options label { display:flex; align-items:center; gap:10px; padding:11px;
   border:1px solid var(--rule); cursor:pointer; background:var(--bg) }
 .options input { margin:0; padding:0; flex:none; width:18px; height:18px; accent-color:var(--amber) }
 .options label:has(:checked) { border-color:var(--amber) }
 .change { font-size:14px }
 .share-save, .local-save { display:none }
 @supports selector(form:has(:checked)) {
-  form:has(input[name="share"]:checked) .generic-save { display:none }
-  form:has(#share-yes:checked) .share-save, form:has(#share-no:checked) .local-save { display:inline }
+  form:has(#share:checked) .generic-save, form:not(:has(.options :checked)) .generic-save { display:none }
+  form:has(#share:checked) .share-save, form:not(:has(.options :checked)) .local-save { display:inline }
 }
 #code { font-family:Consolas,monospace }
 #message:not(:empty) { margin:16px 0 0; color:#ffc6bf; background:#382623; padding:12px 14px; border-left:4px solid #ffa197 }
 .actions { display:flex; align-items:center; gap:14px 20px; flex-wrap:wrap; margin:20px 0 }
 .actions p { font-size:14px; margin:0; flex:1 1 235px }
-button,a { display:inline-block; background:var(--amber); border:1px solid #ffd197; color:#241b11;
+button,.actions a { display:inline-block; background:var(--amber); border:1px solid #ffd197; color:#241b11;
   font:bold 16px/1.4 Arial,Helvetica,sans-serif; padding:11px 19px; cursor:pointer; text-decoration:none }
-button:hover,a:hover { background:#ffd795 }
-footer { padding-top:16px; border-top:1px solid var(--rule); font-size:14px }
-footer strong { color:var(--text) }
+button:hover,.actions a:hover { background:#ffd795 }
+.guides { padding:0; margin:14px 0 0; list-style:none }
+.guides li + li { border-top:1px solid var(--rule); margin-top:12px; padding-top:12px }
+.guides a { color:var(--amber); font-weight:700; display:block; width:fit-content; margin-bottom:4px }
 @media (max-width:620px) {
   .grid,.code,.share { grid-template-columns:minmax(0,1fr); padding:14px }
+  .options { grid-template-columns:minmax(0,1fr) }
   h2 { padding-inline:14px }
   .actions { display:block }
   .actions p { margin-bottom:14px }
@@ -102,15 +104,17 @@ footer strong { color:var(--text) }
       </div>
     </section>
     <section aria-labelledby="sharing">
-      <h2 id="sharing">Share aircraft messages <span>· Optional</span></h2>
+      <h2 id="sharing">Feeder networks <span>· Optional</span></h2>
       <div class="share">
-        <p id="share-details">If you share, this Pi will send up to two raw messages per aircraft every 15 seconds, with UTC reception times, over the internet to the ADS-B Platform maintainer’s private dashboard. The relay is adsbplatform.duckdns.org (HTTPS, port 48479).</p>
-        <p id="share-privacy">The feed excludes your antenna coordinates and station settings. Aircraft messages can include aircraft positions, which may reveal your general coverage area. The maintainer’s relay can see your IP address. It holds recent samples in memory for up to 90 seconds after the last report.</p>
-        <div class="options" role="radiogroup" aria-labelledby="sharing" aria-describedby="share-details share-privacy">
-          <label><input type="radio" id="share-yes" name="share" value="yes" required {{yes}}>Share aircraft messages</label>
-          <label><input type="radio" id="share-no" name="share" value="no" required {{no}}>Keep my data local</label>
+        <p id="network-help">Choose any combination or clear all boxes to keep your data local. All local features work either way.</p>
+        <p id="client-help">For networks 1–6, the Pi saves a checklist visible to local users and shows you setup instructions. Install each client separately and enter any keys there.</p>
+        <div class="options" role="group" aria-labelledby="sharing" aria-describedby="network-help client-help">
+          {{networks}}
+          <label><input type="checkbox" id="share" name="share" value="yes" {{yes}} aria-describedby="share-details share-privacy">7. Community Sharing</label>
         </div>
-        <small>Both options keep all local features. Sharing starts only after you save. To change this later, run <code>sudo adsb-sharing off</code> or <code>sudo adsb-sharing on</code> on the Pi.</small>
+        <p id="share-details"><strong>Community Sharing</strong> is built in. If checked when you save, this Pi will send up to two raw messages per aircraft every 15 seconds, with UTC reception times, to the ADS-B Platform maintainer’s private dashboard via adsbplatform.duckdns.org (HTTPS, port 48479).</p>
+        <p id="share-privacy">The feed excludes your antenna coordinates and station settings. Aircraft messages can include aircraft positions, which may reveal your general coverage area. The maintainer’s relay can see your IP address. It holds recent samples in memory for up to 90 seconds after the last report.</p>
+        <small>To stop Community Sharing later, run <code>sudo adsb-sharing off</code> on the Pi.</small>
       </div>
     </section>
     <section aria-labelledby="confirm">
@@ -126,19 +130,25 @@ footer strong { color:var(--text) }
     </section>
     <div class="actions">
       <p>This page uses HTTP. Set up the receiver only on a trusted local network. Saving closes this setup page.</p>
-      <button type="submit"><span class="share-save">Save and share aircraft messages</span><span class="local-save">Save and keep local</span><span class="generic-save">Save station and sharing choice</span></button>
+      <button type="submit"><span class="share-save">Save and enable Community Sharing</span><span class="local-save">Save and keep local</span><span class="generic-save">Save station and feeder choices</span></button>
     </div>
   </form>
 </div>
 <div {{done_state}}>
   <h1>Station settings saved</h1>
   <p><strong>{{result}}</strong></p>
-  <p class="change">You can change this on the Pi with <code>sudo adsb-sharing off</code> or <code>sudo adsb-sharing on</code>.</p>
+  <p class="change">Change Community Sharing on the Pi with <code>sudo adsb-sharing off</code> or <code>sudo adsb-sharing on</code>.</p>
   <p>Allow a minute for the receiver services to start. Then open the dashboard on this Pi at <strong>/dashboard/</strong> on port 80.</p>
   <div class="actions"><a href="{{dashboard}}">Open dashboard</a></div>
   <p>If the dashboard is still starting, wait a minute and reload it.</p>
+  <section {{guides_state}} aria-labelledby="guides">
+    <h2 id="guides">Finish setting up your selected networks</h2>
+    <div class="share">
+      <p>Install each client separately. Use the existing Beast stream at <code>127.0.0.1:30005</code>. Run <code>adsb-feeders status</code> on the Pi to see these instructions again.</p>
+      <ul class="guides">{{guides}}</ul>
+    </div>
+  </section>
 </div>
-<footer><strong>Other feeder networks</strong> &nbsp; You can feed multiple networks at once. Each needs its own feeder software and setup. This form collects no feeder keys.</footer>
 </main>
 <script nonce="{{nonce}}">
 const zone = document.getElementById('tz');
@@ -155,20 +165,23 @@ if (!zone.value) {
 }
 const message = document.getElementById('message');
 if (message.textContent.trim()) message.focus();
-// Keep the user's choice on refresh, without caching the setup code or antenna settings.
+// Remember only network names across refreshes. Server-rendered retries take precedence.
 const form = document.querySelector('form');
-const key = 'adsb-platform.setup.share';
+const key = 'adsb-platform.setup.networks';
 if (form && !form.closest('[hidden]')) {
+  const choices = Array.from(form.querySelectorAll('input[type="checkbox"]'));
   try {
-    if (!message.textContent.trim() && sessionStorage.getItem(key) === 'no') {
-      document.getElementById('share-no').checked = true;
+    const selected = JSON.parse(sessionStorage.getItem(key));
+    if (!message.textContent.trim() && Array.isArray(selected)) {
+      choices.forEach(box => { box.checked = selected.includes(box.name); });
     }
   } catch {}
-  form.addEventListener('change', event => {
-    if (event.target.name === 'share') {
-      try { sessionStorage.setItem(key, event.target.value); } catch {}
-    }
-  });
+  function rememberChoices() {
+    const selected = choices.filter(box => box.checked).map(box => box.name);
+    try { sessionStorage.setItem(key, JSON.stringify(selected)); } catch {}
+  }
+  if (message.textContent.trim()) rememberChoices();
+  choices.forEach(box => box.addEventListener('change', rememberChoices));
 } else {
   try { sessionStorage.removeItem(key); } catch {}
 }

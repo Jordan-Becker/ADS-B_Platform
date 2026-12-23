@@ -1,15 +1,15 @@
 ADS-B Platform
-Raspberry Pi 3 B+ Beta 4.2 test 01 | First boot
+Raspberry Pi 3 B+ Beta 4.3 test 01 | First boot
 
 Use a spare microSD card of 16 GB or larger. Flashing erases the selected
 card. Set your current working card aside. Connect the Pi only to a trusted
 local network. Setup and the dashboard use unencrypted HTTP.
 
-Sharing is preselected. Choose Keep my data local before saving to
-decline. If enabled, the receiver sends sampled aircraft frames and UTC
-times to adsbplatform.duckdns.org over HTTPS on TCP 48479. The project
-maintainer can see the traffic and the connection IP. Aircraft tracks
-may suggest a coverage area. No inbound router changes are needed.
+In Feeder networks, Community Sharing is preselected. Clear it before
+saving to decline. If enabled, the receiver sends sampled aircraft frames
+and UTC times to adsbplatform.duckdns.org over HTTPS on TCP 48479. The
+project maintainer can see the traffic and the connection IP. Aircraft
+tracks may suggest a coverage area. No inbound router changes are needed.
 
 1. Flash the spare card
 
@@ -67,17 +67,19 @@ may suggest a coverage area. No inbound router changes are needed.
    Antenna height is the distance above the ground in feet. Check the
    time zone and enter your one-time code.
 
-   Review aircraft sharing before you save. Sharing with the project
-   maintainer's private dashboard is preselected. Choose Keep local if
-   you want no contribution. Nothing is shared before the form is saved.
-   Sharing sends selected direct aircraft messages and UTC reception
-   times over HTTPS every 15 seconds. The server can see your network
-   address. The feed excludes your antenna settings and site coordinates.
-   Aircraft messages can include aircraft positions, and traffic patterns
-   can give an idea of your coverage area.
+   Under Feeder networks, choose any combination or clear all boxes
+   to keep data local. Networks 1-6 give you setup instructions after
+   saving. Install each client separately. Enter keys only there.
 
-   Change your choice later on the Pi with sudo adsb-sharing off or
-   sudo adsb-sharing on. Check it with sudo adsb-sharing status.
+   Community Sharing (7) is built in and preselected. If checked when
+   you save, it sends up to two direct messages per aircraft every 15
+   seconds with UTC reception times to the maintainer's private
+   dashboard. The feed excludes your antenna settings and coordinates.
+   Aircraft messages can include aircraft positions, and traffic
+   patterns can give an idea of your coverage area.
+
+   Change Community Sharing later on the Pi with sudo adsb-sharing off
+   or sudo adsb-sharing on. Check it with sudo adsb-sharing status.
    Your choice has no effect on local recording or third-party feeders.
 
    Anyone with access to the dashboard can see your precise receiver
@@ -107,8 +109,8 @@ may suggest a coverage area. No inbound router changes are needed.
 
 6. Optional feeder setup
 
-   Run adsb-feeders as your normal user to choose networks and see
-   provider instructions. Each needs a separate account or client.
-   Point them at the existing Beast source on 127.0.0.1 port 30005.
-   Run adsb-feeders status after setup. Confirm uploads with each
-   provider. No account keys are included.
+   Run adsb-feeders status as your normal user to review the saved
+   selections and setup instructions. Run adsb-feeders to edit your
+   own checklist. This leaves installed clients running as configured.
+   Point clients at the existing Beast source on 127.0.0.1 port 30005.
+   Confirm uploads with each provider. No account keys are included.

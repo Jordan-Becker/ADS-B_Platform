@@ -7,6 +7,7 @@ import time
 import tempfile
 
 import decoder
+import feeders
 import zone_menu
 
 
@@ -15,12 +16,13 @@ class Plan:
     mode: str
     station: dict
     build: str
-    share: bool | None
+    networks: tuple[str, ...]
     start: bool
     boot: bool = False
     foreground: bool = False
     original: dict | None = None
     waiting: bool = False
+    previous: tuple[str, ...] = ()
 
 
 def _ask(prompt):
@@ -178,19 +180,6 @@ def _startup(ask, say, service, boot_available):
     return options[_choice(ask, say, f'How should the receiver start? [{default}]', options)]
 
 
-def share_choice(ask, say, default):
-    say('Optional community sharing with the project maintainer at adsbplatform.duckdns.org')
-    say('During live USB reception, send every valid direct ADS-B message, its UTC time')
-    say('and signal level. At 1,000 messages/s this uses about 2 GB/day plus network overhead.')
-    say('No receiver location, ID or hardware clock is included. The relay sees your IP.')
-    say('Aircraft positions and signal levels can suggest your coverage area.')
-    say('1   Yes, share live messages')
-    say('2   No, keep my data local')
-    answer = _choice(ask, say, 'Share? [' + ('1 Yes' if default else '2 No') + ']',
-                     ('', '1', 'YES', 'Y', 'SHARE', '2', 'NO', 'N'))
-    return default if not answer else answer in ('1', 'YES', 'Y', 'SHARE')
-
-
 def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
     usb = mode == 'live'
     say('1. Open the dashboard without a receiver' if prepare else '1. Check the receiver')
@@ -223,20 +212,14 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
         else:
             build = _decoder(r, ask, say, rehearsal)
             ready = ready and bool(build)
-    share = None
-    if usb:
-        # A saved legacy station never silently moves from local or sampled
-        # operation to a full stream. A waiting session stores a suggestion only.
-        default = saved is None
-        if not rehearsal:
-            preference = r.BASE/'sharing-choice.json'
-            if preference.is_file() and not preference.is_symlink():
-                default = r.read(preference).get('yes') is True
-        if not ready:
-            say('Sharing is off while waiting. Review this preference again when connecting USB.')
-        share = share_choice(ask, say, default)
-    elif ready:
-        share = False
+    if rehearsal:
+        previous = (feeders.COMMUNITY,) if usb else ()
+    else:
+        previous = feeders.defaults(r.BASE, r if usb else None)
+    picked = feeders._choose(ask, say, previous, community=usb, wizard=True, existing=not usb)
+    if picked is None:
+        return None
+    networks = tuple(picked)
     startup = 'LATER'
     if ready:
         boot_available = service and (rehearsal or r.startup.boot_available())
@@ -249,11 +232,9 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
     if usb:
         same = 'Use installed decoder' if binary else 'Skip for now'
         say('Decoder    ' + {'': same, 'BUILD': 'Compile readsb', 'APT': 'Install packages with sudo and compile readsb'}[build])
-    if usb:
-        say(('Future USB ' if not ready else 'Sharing    ') +
-            ('Yes, full ADS-B messages, UTC times and signal levels' if share else 'No, keep local'))
-    else:
-        say('Sharing    Off for local readsb')
+    feeders.review(networks, say, usb=usb, waiting=not ready)
+    if usb and feeders.COMMUNITY not in networks:
+        say('Community Sharing will be disabled.')
     if ready:
         say('Startup    ' + {'NOW': 'Start now in this window', 'LATER': 'Save only',
                              'START': 'Start now and on login', 'BOOT': 'Start now and at Linux boot'}[startup])
@@ -263,17 +244,20 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
         say('Dashboard  Waiting for receiver. No recording, sharing or simulated aircraft.')
     if not _choice(ask, say, 'Type 1 or APPLY to confirm, or press Enter to cancel.', ('1', 'APPLY', '')):
         return None
-    return Plan(mode, station, build, share, startup in ('START', 'BOOT'), startup == 'BOOT', startup == 'NOW', saved, not ready)
+    return Plan(mode, station, build, networks, startup in ('START', 'BOOT'),
+                startup == 'BOOT', startup == 'NOW', saved, not ready, previous)
 
 
 def _exercise(r):
     # Replay both branches including rejected latitude, time zone, and sharing default.
     station = dict(lat=40., lon=-105., elev_ft=5000., agl_ft=20., tz='UTC')
-    for mode, options in [('live', ['BUILD', '', 'START']), ('existing', ['BOOT']), ('existing', ['1'])]:
+    for mode, options in [('live', ['BUILD', '', 'START']), ('existing', ['', 'BOOT']), ('existing', ['1,2', '1'])]:
         answers = iter(['91', '40', '-105', '5000', '20', 'Invalid_Time_Zone', '', *options, 'APPLY'])
         plan = _plan(r, mode, lambda _: next(answers), lambda _: None, rehearsal=True)
-        expected = Plan(mode, station, 'BUILD' if mode == 'live' else '', mode == 'live',
-                        mode == 'live' or 'BOOT' in options, 'BOOT' in options, options == ['1'])
+        networks = (feeders.COMMUNITY,) if mode == 'live' else (() if 'BOOT' in options else ('flightaware', 'fr24'))
+        expected = Plan(mode, station, 'BUILD' if mode == 'live' else '', networks,
+                        mode == 'live' or 'BOOT' in options, 'BOOT' in options, options[-1] == '1',
+                        previous=(feeders.COMMUNITY,) if mode == 'live' else ())
         if plan != expected or next(answers, None) is not None:
             raise RuntimeError('Station wizard practice check failed.')
     return True
@@ -329,7 +313,7 @@ def run(receiver_module, *, practice=False, port=None, source=None):
                 used_tools = True
             elif source == '5':
                 with r.locked():
-                    r.feeders.run(r.BASE)
+                    r.feeders.run(r.BASE, receiver=r)
                 used_tools = True
             elif not source:
                 raise EOFError
@@ -356,16 +340,16 @@ def run(receiver_module, *, practice=False, port=None, source=None):
             r.decoder.build_decoder(r.BASE, plan.build == 'APT')
         if _saved(r) != plan.original:
             raise ValueError('Station settings changed while building. Reopen setup.')
+        usb = plan.mode == 'live'
+        owner = r if usb else None
+        if feeders.defaults(r.BASE, owner) != plan.previous:
+            raise ValueError('Feeder settings changed during setup. Review your choices again.')
         _save_station(r, plan)
-        if plan.waiting and plan.share is not None:
-            # A pending Yes cannot start a sender. No also revokes old consent.
-            if not plan.share:
-                r.consent(False)
-            else:
-                r.save(r.BASE/'sharing-choice.json', dict(yes=True))
-        elif plan.share is not None:
-            r.consent(plan.share)
+        feeders.apply(r.BASE, plan.networks, owner, pending=plan.waiting)
     print('Station settings saved.')
+    clients = [key for key in plan.networks if key in feeders.GUIDES]
+    if clients:
+        feeders._guide(clients, print)
     mode = 'rtl' if plan.mode == 'live' else 'existing'
     if plan.start or plan.foreground:
         if mode == 'rtl':

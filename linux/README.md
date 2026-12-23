@@ -1,4 +1,4 @@
-# Linux and WSL · Beta 4.2
+# Linux and WSL · Beta 4.3
 
 ## Guided installation
 
@@ -6,15 +6,17 @@
 
 - **Windows 11** — Double-click **Setup-Windows.cmd** from the extracted folder. Select a WSL 2 installation by number. If needed, accept the Ubuntu 24.04 installation, restart if Windows requests it and create a regular Linux username and password. Reopen the installer after a restart.
 - **Linux** — Choose **Run in Terminal** for **Setup-Linux.sh**. On a headless system run `sh Setup-Linux.sh` from the extracted directory as a regular user. The wizard offers USB, local readsb, diagnostics, feeder planning and optional practice.
-- **Packaged downloads from Actions** — Double-click **ADS-B-Beta4-2.cmd** on Windows. On Linux use `python3 ADS-B-Beta4-2.py` from the extracted folder. Both open guided setup by default.
+- **Packaged downloads from Actions** — Double-click **ADS-B-Beta4-3.cmd** on Windows. On Linux use `python3 ADS-B-Beta4-3.py` from the extracted folder. Both open guided setup by default.
 
 Choose a local receiver and enter the antenna position. Choose **1** at the decoder prompt for guided build dependencies on Ubuntu or Debian. This step needs internet and a Linux password.
+
+At **Feeder networks**, press Enter to keep the checked choices, type a complete list such as `1,2,7` for FlightAware, Flightradar24 and Community Sharing, or type `0` for none. On a new USB setup only **7** is checked. The six external networks need their own clients and accounts. [Read the setup steps](../docs/feeding.md).
 
 At the [receiver startup prompt](#running-the-receiver), press **Enter** for the recommended option or type a different number. Native Linux defaults to **4** when boot startup is available. WSL defaults to **1**. Review the settings and press **1** to apply. Pressing Enter at this final confirmation cancels setup.
 
 The browser should open automatically on a desktop. You can also use the printed local address. Reopen the installer to reuse your station or open a running dashboard.
 
-**No receiver yet?** Choose **3** in the Windows source menu or **6** in the Linux menu. Enter your station settings. Press Enter to skip building the decoder, review the sharing preference and confirm with **1**. The dashboard opens with **Waiting for receiver**. You can explore all 12 tabs. This session has no aircraft, simulated data, recordings or uploads. It leaves previous flight history alone.
+**No receiver yet?** Choose **3** in the Windows source menu or **6** in the Linux menu. Enter your station settings. Press Enter to skip building the decoder, review the feeder list and confirm with **1**. The dashboard opens with **Waiting for receiver**. You can explore all 12 tabs. This session has no aircraft, simulated data, recordings or uploads. It leaves previous flight history alone.
 
 Keep setup open while browsing. When you have a radio, click **Stop dashboard** and reopen setup. Select USB or local readsb. Plugging in a stick alone does not start recording or sharing.
 
@@ -57,17 +59,17 @@ Sign in to GitHub. Open a successful [Linux and WSL test run](https://github.com
 **With both Ubuntu and Debian ready**, the following command runs both trials in sequence without using APT.
 
 ```cmd
-ADS-B-Beta4-2.cmd compare Ubuntu Debian
+ADS-B-Beta4-3.cmd compare Ubuntu Debian
 ```
 
 1. Run `wsl --list --verbose` to see installed distributions. Use WSL 2. List available downloads with `wsl --list --online`.
 2. To add Debian alongside Ubuntu, run `wsl --install -d Debian`. Finish setting up a regular Linux user, then enter `exit` to return to Command Prompt. If Debian is already installed, skip this step.
-3. With the Windows launcher and distributions named Ubuntu and Debian, run `ADS-B-Beta4-2.cmd test`. It installs Python and supporting packages in Debian through APT only if the library check fails. To skip automatic setup or specify other installed names, use `compare Ubuntu Debian` or `compare Ubuntu-24.04 Debian` instead.
+3. With the Windows launcher and distributions named Ubuntu and Debian, run `ADS-B-Beta4-3.cmd test`. It installs Python and supporting packages in Debian through APT only if the library check fails. To skip automatic setup or specify other installed names, use `compare Ubuntu Debian` or `compare Ubuntu-24.04 Debian` instead.
 4. Look for **PASS** beside both distributions and review the two JSON files saved beside the launcher. Each includes the distribution, release, CPU, Python version, systemd details, test results and any skipped service check.
 
-The comparison checks both distributions before starting. It runs two three-minute trials in sequence and closes their dashboards automatically. Each Linux account has its own installation and local history. The launcher leaves the default distribution unchanged. If Python or runtime packages are missing on Debian or Ubuntu, `ADS-B-Beta4-2.cmd deps Debian` explicitly updates APT indexes and installs Python 3, tzdata, zlib and Zstandard as root in the named distribution. That step needs Internet access. Repeat the comparison afterward.
+The comparison checks both distributions before starting. It runs two three-minute trials in sequence and closes their dashboards automatically. Each Linux account has its own installation and local history. The launcher leaves the default distribution unchanged. If Python or runtime packages are missing on Debian or Ubuntu, `ADS-B-Beta4-3.cmd deps Debian` explicitly updates APT indexes and installs Python 3, tzdata, zlib and Zstandard as root in the named distribution. That step needs Internet access. Repeat the comparison afterward.
 
-For one interactive run, use `ADS-B-Beta4-2.cmd quick Debian`. Other installed distributions can be selected the same way. Use the name from `wsl --list --verbose`. The launcher accepts names starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. For a custom name with spaces, run the Python package from inside the distribution. Omitting the name selects Ubuntu. With no arguments the launcher opens guided installation. Timed tests require an explicit command. WSL tests exercise Linux software. USB reception and actual startup on receiver hardware require separate checks.
+For one interactive run, use `ADS-B-Beta4-3.cmd quick Debian`. Other installed distributions can be selected the same way. Use the name from `wsl --list --verbose`. The launcher accepts names starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. For a custom name with spaces, run the Python package from inside the distribution. Omitting the name selects Ubuntu. With no arguments the launcher opens guided installation. Timed tests require an explicit command. WSL tests exercise Linux software. USB reception and actual startup on receiver hardware require separate checks.
 
 [Microsoft WSL commands](https://learn.microsoft.com/windows/wsl/basic-commands)
 
@@ -76,7 +78,7 @@ For one interactive run, use `ADS-B-Beta4-2.cmd quick Debian`. Other installed d
 Run this in the download or extracted folder as your normal account.
 
 ```sh
-python3 ADS-B-Beta4-2.py quick
+python3 ADS-B-Beta4-3.py quick
 ```
 
 Replace `quick` with `soak` for one hour. Add `--batch` to a timed Python command to close automatically. Exit code zero means the run passed. A stopped, failed or interrupted batch run returns a nonzero result. Without arguments, the Python installer opens guided setup.
@@ -105,7 +107,7 @@ The printed URL usually opens [the local dashboard](http://127.0.0.1:8764/dashbo
 * **Setup practice** checks both receiver configurations in memory, including invalid inputs. It makes no changes to a real station, never installs drivers and never shares data.
 * **Memory** is the summed resident memory of the supervisor and workers. Shared pages can appear more than once. The monitor samples about every five seconds and saves a minute-by-minute series. It flags sustained growth above 128 MiB over the warm baseline, data gaps, reported drops, storage errors, low throughput and unexpected worker exits. A passing run cannot rule out slower memory leaks.
 
-Use **Download test report** for a JSON summary of the machine type, versions, counts and test results. It excludes raw messages, coordinates, IPs and usernames. At completion or an early stop, the report is also saved as `~/.local/share/adsb-platform-beta4/last-test.json`. The Windows launcher writes a second copy beside itself, such as `ADS-B-Beta4-2-debian-13-check.json`, and numbers duplicates. A full run stops the simulated processes after flushing the archive. Leave the page open for review, then click **Stop test** to close the dashboard. An early stop cannot count as a pass.
+Use **Download test report** for a JSON summary of the machine type, versions, counts and test results. It excludes raw messages, coordinates, IPs and usernames. At completion or an early stop, the report is also saved as `~/.local/share/adsb-platform-beta4/last-test.json`. The Windows launcher writes a second copy beside itself, such as `ADS-B-Beta4-3-debian-13-check.json`, and numbers duplicates. A full run stops the simulated processes after flushing the archive. Leave the page open for review, then click **Stop test** to close the dashboard. An early stop cannot count as a pass.
 
 ## Dashboard and upgrades
 
@@ -119,12 +121,12 @@ Each receiver mode indexes its own local archive. The first run can take longer 
 
 ## Real receiver setup
 
-Run `python3 ADS-B-Beta4-2.py wizard` from the extracted folder or `ADS-B-Beta4-2.cmd wizard Ubuntu` in Windows Command Prompt. USB checks and feeder planning return to the main menu.
+Run `python3 ADS-B-Beta4-3.py wizard` from the extracted folder or `ADS-B-Beta4-3.cmd wizard Ubuntu` in Windows Command Prompt. USB checks and feeder planning return to the main menu.
 
 | Choice | What it does |
 | --- | --- |
 | 4 | Inspect a single RTL-SDR and review a scoped fix for Linux USB permissions or an attached DVB driver |
-| 5 | Plan [one or more feeders](../docs/feeding.md) before starting. Provider software and enrollment remain separate |
+| 5 | Edit [feeder networks](../docs/feeding.md) without changing the station. Type `SAVE` to confirm |
 | 1 | Connect the RTL-SDR directly. Choose APT on a fresh Debian or Ubuntu system to build the USB decoder |
 | 2 | Leave an existing local readsb in control of the stick |
 | 3 | Practice setup with fictional hardware |
@@ -138,13 +140,13 @@ For USB, BUILD downloads the pinned readsb source and compiles a separate USB-ca
 
 ### Community sharing
 
-Choose **1 Yes** or **2 No**. Yes is preselected for new USB stations. Review your choice and press **1** to apply it. A previous opt-out or older sample-only installation defaults to No. A choice made without a radio is a preference for the next USB setup. Confirm it again before going live. Waiting, existing readsb, demo and timed tests never upload.
+Community Sharing is **7** in the feeder list. Review the selected networks and press **1** at the final confirmation. Enter `0` at the network prompt or omit `7` from your list to decline. Previous opt-outs and older sample-only permissions stay off. A choice made while waiting is a preference for the next USB setup. Confirm it again before going live. Waiting, existing readsb, demo and timed tests never start the community sender.
 
 With sharing on, the live USB decoder sends every valid direct ADS-B frame it receives (DF17 and DF18 control fields 0 or 1), including repeats, to the project maintainer at `adsbplatform.duckdns.org` over certificate-pinned HTTPS. Each 23-byte record contains the 14-byte aircraft message, the receiver computer's UTC timestamp at socket read in microseconds and the original signal byte (0–255). Messages read together can have the same timestamp. Signal indicates relative strength. It does not measure calibrated power.
 
-There are **no receiver coordinates, station identifiers, hardware clock values or antenna details** in a record. The aircraft messages may include aircraft positions. The relay sees your IP during the connection, and traffic and signal patterns can suggest your coverage area. This is separate from other feeder networks.
+There are **no receiver coordinates, station identifiers, hardware clock values or antenna details** in a record. The aircraft messages may include aircraft positions. The relay sees your IP during the connection, and traffic and signal patterns can suggest your coverage area.
 
-At 1,000 valid messages per second, expect about **2 GB/day** of uploads plus network overhead. The sender batches for up to three seconds or 4,096 messages. The relay must support version 2. When the link is down or overloaded, the sender drops batches instead of building a disk backlog. Local recording continues. To stop uploads, reopen setup and choose No after stopping the receiver, or use the sharing command below.
+At 1,000 valid messages per second, expect about **2 GB/day** of uploads plus network overhead. The sender batches for up to three seconds or 4,096 messages. The relay must support version 2. When the link is down or overloaded, the sender drops batches instead of building a disk backlog. Local recording continues. To stop uploads, reopen setup after stopping the receiver and leave 7 out of your list, or use the sharing command below.
 
 ### Running the receiver
 

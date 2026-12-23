@@ -24,23 +24,25 @@
 <aside id="lab4" aria-label="Linux receiver checks">
   <div class="inner4">
     <div class="row4">
-      <strong>Beta 4.2 · %%MODE%%</strong>
+      <strong>Beta 4.3 · %%MODE%%</strong>
       <span id="progress4" class="grow4" role="status">Starting Linux services…</span>
       <a href="/beta4/report.json" download="ADS-B-Beta4-check.json">Download test report</a>
       <!-- demo --><button class="subtlebtn" id="stop4" type="button">Stop test</button><!-- end -->
     </div>
+    <p id="feeders4" hidden><span class="dim4">Selected feeders · </span><span id="networks4"></span></p>
     <details>
       <summary>Receiver checks</summary>
       <p id="hardware4" hidden></p>
       <div class="checks checks4" id="checks4"></div>
       <!-- demo --><p>Eight simulated aircraft. Open Events after 10 seconds for TEST124’s medical indication. Playback and radio messages appear after the minute rolls over. Times are UTC.</p><!-- end -->
-      <p>The report includes software versions, architecture, counts and test results. It excludes aircraft messages, usernames, addresses and station coordinates.</p>
+      <p>The report includes software versions, architecture, counts, test results and any selected feeders. It excludes aircraft messages, usernames, addresses and station coordinates.</p>
     </details>
   </div>
 </aside>
 <script>
 (()=>{
 const get=id=>document.getElementById(id),progress=get('progress4'),stop=get('stop4');
+const feeders=get('feeders4'),info=get('hardware4');
 let ended=false;
 async function poll(){
  if(ended)return;
@@ -49,21 +51,28 @@ async function poll(){
  const d=await r.json();if(ended)return;
  const checks=Object.entries(d.checks),n=checks.filter(([,v])=>v).length;
  progress.className='grow4'+(n===checks.length?' ready ready4':'');
- progress.textContent=(n===checks.length?'All checks passed':n+' of '+checks.length+' checks passed')+' · Sharing '+(d.sharing?'on':'off');
- if(d.reception){
-   const rx=d.reception,info=get('hardware4');
+ progress.textContent=n===checks.length?'All checks passed':n+' of '+checks.length+' checks passed';
+ const live=d.mode==='rtl'||d.mode==='existing';
+ feeders.hidden=!live||!Array.isArray(d.networks);
+ if(!feeders.hidden)get('networks4').textContent=d.networks.join(', ')||'None';
+ info.hidden=!live||!d.reception;
+ if(!info.hidden){
+   const rx=d.reception;
    const minutes=Math.floor(rx.continuous_s/60);
    const results=rx.state==='external'?[]:[
      rx.passed_24h?'24 hours completed':Math.floor(minutes/60)+' h '+minutes%60+' min of 24 h',
      rx.reboot_verified?'Reception on two Linux boots':'Second boot pending'
    ];
-   info.hidden=false;
-   info.textContent=[rx.message,...results,d.local_beast?'Feeder input configured on port 30005':'Private receiver output'].join(' · ');
+   info.textContent=[rx.message,...results,d.local_beast?'Local Beast output on port 30005':'Private Beast port'].join(' · ');
+   if(!feeders.hidden&&d.networks.length)info.textContent+='. Check each network separately to confirm delivery.';
    progress.textContent=(rx.state==='external'?'External decoder':rx.verified?'Direct ADS-B confirmed':rx.message)+' · '+n+' of '+checks.length+' checks';
  }
  get('checks4').replaceChildren(...checks.map(([k,v])=>{
  const el=document.createElement('span');el.textContent=k+(v?' ✓':' · waiting');if(v)el.className='ready ready4';return el;}));
- }catch{if(!ended){progress.className='grow4 error4';progress.textContent='Receiver offline · Retrying…'}}
+ }catch{if(!ended){
+   feeders.hidden=info.hidden=true;
+   progress.className='grow4 error4';progress.textContent='Receiver offline · Retrying…';
+ }}
  if(!ended)setTimeout(poll,2500);
 }
 if(stop)stop.onclick=async()=>{

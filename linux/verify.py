@@ -60,7 +60,7 @@ def get(url, path, status=200, method='GET', **headers):
 
 def check_dashboard(url, report, count):
     """Check the real, packaged reports, not only a running Python worker."""
-    assert report['version'] == '0.1.0-beta.4.2'
+    assert report['version'] == '0.1.0-beta.4.3'
     assert report['processes']['spotter'] and report['checks']['Spotting and records']
     html = get(url, '/dashboard/')
     for asset in ('airspace-jet.svg', 'airspace-jet.png', 'spotter.js', 'trails.js',

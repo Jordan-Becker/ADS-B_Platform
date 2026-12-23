@@ -15,8 +15,10 @@ from urllib.parse import parse_qsl
 from zoneinfo import available_timezones
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
 sys.path.insert(0, str(HERE.parents[1] / "tools"))
 from build import validate
+from linux.feeders import GUIDES
 
 STATE = Path("/var/lib/adsb-setup")
 NETWORKS = tuple(map(IPv4Network, (
@@ -26,6 +28,8 @@ ZONES = {"UTC", "GMT"} | {
     name for name in available_timezones() if "/" in name and not name.startswith(("posix/", "right/"))
 }
 FIELDS = ("lat", "lon", "elev_ft", "agl_ft")
+REQUIRED = {*FIELDS, "tz", "code", "csrf"}
+OPTIONS = {*GUIDES, "share"}
 CODE = re.compile(r"[A-Za-z0-9_-]{12,128}")
 HOST = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.local)?", re.I)
 DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
@@ -43,6 +47,25 @@ def station(values):
         raise ValueError("Unknown time zone")
     site, _, _ = validate(dict(numbers, tz=zone))
     return site
+
+
+def network_options(values):
+    labels = []
+    for number, key in enumerate(GUIDES, 1):
+        name = GUIDES[key][0]
+        checked = " checked" if values.get(key) == "yes" else ""
+        labels.append(f'<label><input type="checkbox" name="{escape(key)}" value="yes"{checked}>'
+                      f'{number}. {escape(name)}</label>')
+    return "".join(labels)
+
+
+def setup_guides(providers):
+    links = []
+    for key in providers:
+        name, _, hint, url = GUIDES[key]
+        links.append(f'<li><a href="{escape(url)}" target="_blank" rel="noopener noreferrer">'
+                     f'{escape(name)}</a> {escape(hint)}</li>')
+    return "".join(links)
 
 
 def save(path, site):
@@ -109,7 +132,7 @@ class SetupHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def page(self, status=200, message="", values=None, saved=False, sharing=None):
+    def page(self, status=200, message="", values=None, saved=False, sharing=None, providers=()):
         nonce = secrets.token_urlsafe(18)
         page = self.server.page.replace("{{nonce}}", nonce)
         page = page.replace("{{dashboard}}", f"http://{self.hostname}/dashboard/")
@@ -120,9 +143,11 @@ class SetupHandler(BaseHTTPRequestHandler):
         # Preselect sharing on a fresh form only. Never infer consent from a missing POST field.
         selected = status == 200 or (values or {}).get("share") == "yes"
         page = page.replace("{{yes}}", "checked" if selected else "")
-        page = page.replace("{{no}}", "" if selected else "checked")
-        result = {True: "Aircraft message sharing is enabled.",
-                  False: "Aircraft message sharing is off."}.get(sharing, "")
+        page = page.replace("{{networks}}", network_options(values or {}))
+        page = page.replace("{{guides_state}}", "" if providers else "hidden")
+        page = page.replace("{{guides}}", setup_guides(providers))
+        result = {True: "Community Sharing is enabled.",
+                  False: "Community Sharing is off."}.get(sharing, "")
         page = page.replace("{{result}}", result)
         for key in (*FIELDS, "tz"):
             value = (values or {}).get(key, "").strip()
@@ -166,11 +191,11 @@ class SetupHandler(BaseHTTPRequestHandler):
         try:
             raw = self.rfile.read(size)
             pairs = parse_qsl(raw.decode("ascii"), keep_blank_values=True, strict_parsing=True,
-                              max_num_fields=8, errors="strict")
+                              max_num_fields=len(REQUIRED) + len(OPTIONS), errors="strict")
             fields = dict(pairs)
-            required = {*FIELDS, "tz", "code", "csrf"}
-            if (len(raw) != size or len(fields) != len(pairs) or
-                    set(fields) - {"share"} != required or fields.get("share", "no") not in ("yes", "no")):
+            if (len(raw) != size or len(fields) != len(pairs) or set(fields) - OPTIONS != REQUIRED or
+                    fields.get("share", "no") not in ("yes", "no") or
+                    any(key in fields and fields[key] != "yes" for key in GUIDES)):
                 raise ValueError()
         except ValueError:
             return self.send_bytes(400, "Invalid form. Reload setup to try again.")
@@ -196,6 +221,9 @@ class SetupHandler(BaseHTTPRequestHandler):
             sharing = fields.get("share") == "yes"
             if sharing:
                 site["share"] = True
+            providers = [key for key in GUIDES if key in fields]
+            if providers:
+                site["providers"] = providers
             try:
                 save(self.server.path, site)
             except FileExistsError:
@@ -203,7 +231,7 @@ class SetupHandler(BaseHTTPRequestHandler):
             except OSError:
                 return self.send_bytes(500, "Could not save. Check storage and setup service permissions.")
             self.server.code = ""
-            self.page(201, saved=True, sharing=sharing)
+            self.page(201, saved=True, sharing=sharing, providers=providers)
 
 
 if __name__ == "__main__":

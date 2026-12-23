@@ -2,7 +2,7 @@
 # Start from a terminal or choose "Run in Terminal" on a Linux desktop.
 set -eu
 cd "$(dirname "$0")"
-printf '%s\n' 'ADS-B Platform  |  Beta 4.2  |  Receiver setup'
+printf '%s\n' 'ADS-B Platform  |  Beta 4.3  |  Receiver setup'
 if [ "$(id -u)" = 0 ]; then
     echo 'Open this installer as your regular Linux account.' >&2
     exit 1

@@ -10,6 +10,7 @@ import time
 
 PORT = 30005
 PLAN = 'feeder-plan.json'
+PI_CONFIG = Path('/etc/adsb-platform')
 GUIDES = {
     # Dashboard ID, display name, possible local units, existing-receiver setup, official guide.
     'flightaware': ('FlightAware', ('piaware',),
@@ -135,60 +136,185 @@ def _guide(ids, say, states=None):
     say('Verify data arrival with each provider. An active service only confirms a running client.')
 
 
-def _choose(ask, say):
-    for n, (name, *_) in enumerate(GUIDES.values(), 1):
-        say(f'{n}  {name}')
-    choices = {str(n): key for n, key in enumerate(GUIDES, 1)}
+COMMUNITY = 'community'
+NAMES = {key: details[0] for key, details in GUIDES.items()}
+NAMES[COMMUNITY] = 'Community Sharing'
+
+
+def selection(base, receiver=None):
+    """Read old client plans and USB choices without granting upload permission."""
+    ids = _read(base)
+    if receiver is None:
+        return tuple(ids)
+    pref = base / 'sharing-choice.json'
+    if pref.is_symlink():
+        raise ValueError('Refusing a linked sharing choice.')
+    if pref.exists():
+        if not pref.is_file() or pref.stat().st_size > 1024:
+            raise ValueError('Invalid saved sharing choice.')
+        # Only a literal boolean counts. A saved choice still requires review in setup.
+        data = json.loads(pref.read_bytes())
+        selected = isinstance(data, dict) and data.get('yes') is True
+    else:
+        selected = receiver.sharing('rtl')
+    return tuple(ids) + ((COMMUNITY,) if selected else ())
+
+
+def initial(base, ids):
+    """Preselect only for a new USB profile. Never upgrade a legacy grant."""
+    if ids or any((base / n).exists() or (base / n).is_symlink() for n in
+                  ('station.json', 'sharing-choice.json', 'share-enabled', 'share-full-v2', 'configured')):
+        return ids
+    return (COMMUNITY,)
+
+
+def defaults(base, receiver):
+    ids = selection(base, receiver)
+    return initial(base, ids) if receiver is not None else ids
+
+
+def _pi_selection(base):
+    # First-boot choices are system-wide until the user saves or clears a private list.
+    local = base / PLAN
+    source = base if local.is_symlink() or local.exists() or (base / '.local-plan').exists() else PI_CONFIG
+    flag = PI_CONFIG / 'share-enabled'
+    enabled = flag.is_file() and not flag.is_symlink()
+    return tuple(_read(source)) + ((COMMUNITY,) if enabled else ())
+
+
+def _pi_change(wanted, current, say):
+    if wanted != current:
+        cmd = 'on' if wanted else 'off'
+        say(f'To change Community Sharing on this Pi, run sudo adsb-sharing {cmd} separately.')
+        say('Saving this checklist alone leaves the system sender unchanged.')
+
+
+def _choose(ask, say, current=(), *, community=False, wizard=False, existing=False, pi=False):
+    say('Feeder networks  ·  Choose any combination')
+    choices = {}
+    for n, (key, name) in enumerate(NAMES.items(), 1):
+        if key == COMMUNITY and not community:
+            if existing:
+                say(f'{n}  [–] {name} (live USB only)')
+            continue
+        choices[str(n)] = key
+        note = ''
+        if key == COMMUNITY:
+            note = ' (Pi system service)' if pi else ' (built in, live USB only)'
+        mark = 'x' if key in current else ' '
+        say(f'{n}  [{mark}] {name}{note}')
+    say('0  None')
+    say('Networks 1–6 need their own clients and accounts. Enter keys only in those clients.')
+    if current:
+        say('Type the full list to replace the checked choices. Removing a client here does not stop its software.')
+    if community and not pi:
+        say('Include 7 to send direct ADS-B messages to the project (e.g. 1,2,7).')
+    prompt = 'Enter keeps the selection' if wizard else 'Enter cancels'
     while True:
-        raw = ask('Choose one or more numbers (e.g. 1,2,3) or Enter to cancel. ').strip()
-        if not raw or raw.lower() in ('q', 'quit'):
+        raw = ask(f'Network numbers (e.g. 1,2) · {prompt}. ').strip()
+        if not raw:
+            return list(current) if wizard else None
+        if raw.lower() in ('q', 'quit'):
+            return None
+        if raw == '0':
             return []
         words = raw.replace(',', ' ').split()
         if words and all(w in choices for w in words):
             return list(dict.fromkeys(choices[w] for w in words))
-        say('Enter only the numbers shown. Never enter keys here.')
+        say('Choose listed numbers or 0 by itself. Never enter keys here.')
 
 
-def run(base, setting=None, *, ask=input, say=print, pi=False):
-    """Save selections only after review. Never install or start an upload client."""
+def review(ids, say, *, usb=True, waiting=False):
+    say('Feeders    ' + (', '.join(NAMES[k] for k in ids) or 'None selected'))
+    if any(key in GUIDES for key in ids):
+        say('Install and enroll each external client separately. A provider may request your antenna location.')
+        if usb:
+            say('Live USB opens 127.0.0.1:30005. Any local client can use it, including '
+                'previously installed feeders that may upload automatically.')
+    if usb and COMMUNITY in ids:
+        say('Community Sharing sends every valid direct ADS-B message, UTC time and signal level')
+        say('to the project maintainer at adsbplatform.duckdns.org during live USB reception.')
+        say('No receiver coordinates, ID or hardware clock. The relay sees your IP and may infer coverage.')
+        say('At 1,000 messages/s expect about 2 GB/day plus network overhead.')
+        if waiting:
+            say('Preference only. Confirm again during live USB setup.')
+
+
+def apply(base, ids, receiver=None, *, pending=False, pi=False):
+    """Keep the v1 plan for external clients. It can never authorize a sender."""
+    clients = [k for k in ids if k in GUIDES]
+    share = COMMUNITY in ids
     path = base / PLAN
+    if receiver is not None and not share:
+        receiver.consent(False)
+    if pi:
+        base.mkdir(mode=0o700, parents=True, exist_ok=True)
+        override = base / '.local-plan'
+        if override.is_symlink():
+            raise ValueError('Refusing a linked plan marker.')
+        override.touch(mode=0o600)
+    if not clients:
+        path.unlink(missing_ok=True)
+    else:
+        with tempfile.NamedTemporaryFile('w', dir=base, delete=False) as f:
+            json.dump({'version': 1, 'providers': clients}, f)
+        os.replace(f.name, path)
+    if receiver is not None and share:
+        if pending:
+            receiver.save(base / 'sharing-choice.json', dict(yes=True))
+        else:
+            receiver.consent(True)
+
+
+def run(base, setting=None, *, ask=input, say=print, pi=False, receiver=None):
+    """Review choices before saving. Never install a provider client or contact a network."""
     try:
         if setting == 'off':
             say('Clearing the plan leaves external clients configured.')
-            if not pi:
-                say('Changes to live USB output take effect at its next start.')
+            if receiver is not None:
+                say('This also disables Community Sharing for live USB.')
+            if pi:
+                _pi_change(False, (PI_CONFIG / 'share-enabled').is_file(), say)
             if ask('Type CLEAR to remove the plan. ').strip() == 'CLEAR':
-                path.unlink(missing_ok=True)
+                apply(base, (), receiver, pi=pi)
                 say('Plan cleared. Stop any unwanted feeds in their respective clients.')
                 return
             say('Unchanged.')
             return
-        ids = _read(base)
+        ids = _pi_selection(base) if pi else selection(base, receiver)
         if setting == 'status':
             if not ids:
                 say('No feeder plan. Run adsb-feeders to choose providers.' if pi else
                     'No feeder plan. Run feeders to choose providers.')
                 return
-            say('Local source 127.0.0.1:30005 — ' + _stream())
-            _guide(ids, say, _services(ids))
+            clients = [k for k in ids if k in GUIDES]
+            if clients:
+                say('Local source 127.0.0.1:30005 — ' + _stream())
+                _guide(clients, say, _services(clients))
+            if pi:
+                say('Community Sharing — ' + ('enabled' if COMMUNITY in ids else 'off') +
+                    '. Run adsb-sharing status to check the Pi sender.')
+            elif COMMUNITY in ids:
+                state = ('enabled for live USB' if receiver.sharing('rtl')
+                         else 'pending live USB setup')
+                say('Community Sharing — ' + state + '. Delivery is unverified.')
             return
         if setting is not None:
             raise ValueError('Use feeders, feeders status or feeders off.')
-        say('Optional feeder setup. Install and enroll with each provider separately.')
-        say('A provider may request your exact antenna location. Enter keys only in its own client.')
-        if ids:
-            say('Current plan — ' + ', '.join(GUIDES[k][0] for k in ids))
-        planned = _choose(ask, say)
-        if planned:
-            _guide(planned, say)
-            if not pi:
-                say('At the next live USB start, any local client can read port 30005, including '
-                    'previously installed feeders that may upload automatically.')
-            say('Existing readsb, project sharing and provider settings stay unchanged.')
+        current = initial(base, ids) if receiver is not None else ids
+        planned = _choose(ask, say, current, community=receiver is not None or pi, pi=pi)
+        if planned is not None:
+            pending = receiver is not None and not receiver.SITE.is_file()
+            review(planned, say, usb=not pi, waiting=pending)
+            if pi:
+                _pi_change(COMMUNITY in planned, COMMUNITY in ids, say)
+            elif COMMUNITY in ids and COMMUNITY not in planned:
+                say('Community Sharing will be disabled.')
+            clients = [k for k in planned if k in GUIDES]
+            if clients:
+                _guide(clients, say)
             if ask('Type SAVE to replace the local plan or press Enter to cancel. ').strip() == 'SAVE':
-                with tempfile.NamedTemporaryFile('w', dir=base, delete=False) as f:
-                    json.dump({'version': 1, 'providers': planned}, f)
-                os.replace(f.name, path)
+                apply(base, planned, receiver, pending=pending, pi=pi)
                 say('Plan saved. Run adsb-feeders status to check the receiver.' if pi else
                     'Plan saved. Restart live USB mode if used, then run feeders status.')
                 return
@@ -199,11 +325,12 @@ def run(base, setting=None, *, ask=input, say=print, pi=False):
 
 def exercise():
     """In-memory practice, including invalid input. No profile, services or network."""
-    replies = iter(['9', '1,2,1'])
-    selected = _choose(lambda _: next(replies), lambda _: None)
-    if selected != ['flightaware', 'fr24']:
+    replies = iter(['9', '1,2,7,1'])
+    selected = _choose(lambda _: next(replies), lambda _: None, community=True)
+    if selected != ['flightaware', 'fr24', COMMUNITY]:
         raise RuntimeError('Feeder selection check failed.')
-    _guide(selected, lambda _: None)
+    review(selected, lambda _: None)
+    _guide([k for k in selected if k in GUIDES], lambda _: None)
     return True
 
 

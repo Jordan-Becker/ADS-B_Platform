@@ -34,7 +34,7 @@ import stress
 import wizard
 import waiting_data
 
-VERSION='0.1.0-beta.4.2'
+VERSION='0.1.0-beta.4.3'
 BASE=Path.home()/'.local/share/adsb-platform-beta4'
 EXISTING_SOURCE=Path('/run/readsb')
 EXISTING_PORT=30005
@@ -100,7 +100,7 @@ def locked():
         yield
 
 def sharing(mode):
-    if mode != 'rtl':
+    if mode != 'rtl' or not SITE.is_file() or SITE.is_symlink():
         return False
     try:
         for name in ('configured', 'share-enabled', 'share-full-v2'):
@@ -110,9 +110,6 @@ def sharing(mode):
     except OSError:
         return False
     return True
-
-def choose():
-    return wizard.share_choice(wizard._ask, print, sharing('rtl') or not SITE.exists())
 
 def configure():
     print('Local station setup. Decimal degrees, north and east positive. Use a minus sign for west.')
@@ -125,8 +122,8 @@ def configure():
     if old and old!=station:
         raise ValueError('This build keeps one live location. Use the same station settings to preserve range history.')
     save(SITE,station)
-    print('Station saved. Only live RTL mode can share. Run the sharing command to change the setting.')
-    consent(choose())
+    print('Station saved.')
+    feeders.run(BASE,receiver=sys.modules[__name__])
 
 def consent(on):
     if on:
@@ -138,7 +135,6 @@ def consent(on):
         for marker in ('share-full-v2','share-enabled'):
             (BASE/marker).unlink(missing_ok=True)
     save(BASE/'sharing-choice.json', dict(yes=on))
-    print('Live sharing '+('enabled for the next USB session.' if on else 'off.'))
 
 def spotter_command(main, profile, files, simulated):
     # Each receiver mode has its own recordings, derived history and station.
@@ -372,11 +368,13 @@ def launch(mode, port, duration=3600, count=500, batch=False):
         files['shared']=shared.prepare(tmp,profile,mode)
         web.enhance(files['web'],mode)
         monitor=reception.Monitor(source,profile,mode)
+        networks=[] if demo else [feeders.NAMES[key] for key in feeders._read(BASE)]
         def snapshot():
             doc=summary(mode,files,started,children,system_info)
             if not demo:
                 doc['reception']=monitor.status()
                 doc['local_beast']=mode=='existing' or beast==feeders.PORT
+                doc['networks']=networks+([feeders.NAMES[feeders.COMMUNITY]] if doc['sharing'] else [])
                 if mode=='rtl':
                     doc['checks']['Direct reception']=doc['reception']['verified']
                     doc['passed'] &= doc['reception']['verified']
@@ -457,7 +455,7 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                 trial.update(snapshot(),files,children)
             url=f'http://127.0.0.1:{server.server_port}/dashboard/'
             save(RUNTIME,dict(url=url,mode=mode))
-            print('ADS-B Platform Beta 4.2 started. Mode = '+mode,flush=True)
+            print('ADS-B Platform Beta 4.3 started. Mode = '+mode,flush=True)
             print('Open '+url,flush=True)
             if not demo and sys.stdin.isatty():
                 open_dashboard(url)
@@ -572,10 +570,10 @@ def main():
         return
     if args.action=='feeders':
         if args.setting=='status':
-            feeders.run(BASE,'status')
+            feeders.run(BASE,'status',receiver=sys.modules[__name__])
         else:
             with locked():
-                feeders.run(BASE,args.setting)
+                feeders.run(BASE,args.setting,receiver=sys.modules[__name__])
         return
     if args.action=='wizard':
         if not show_running():
@@ -611,7 +609,9 @@ def main():
         conn.close()
         return
     if args.action=='sharing':
-        if args.setting=='on': consent(choose())
+        if args.setting=='on':
+            with locked():
+                feeders.run(BASE,receiver=sys.modules[__name__])
         if args.setting=='off': consent(False)
         print('Live sharing preference = '+('on' if sharing('rtl') else 'off'))
         return

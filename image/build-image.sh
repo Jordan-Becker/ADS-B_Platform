@@ -74,7 +74,8 @@ done
 rm -f "$root"/etc/ssh/ssh_host_* "$root"/var/lib/systemd/random-seed "$root/var/lib/dbus/machine-id"
 : >"$root/etc/machine-id"
 ln -s /etc/machine-id "$root/var/lib/dbus/machine-id"
-for f in etc/adsb-platform/share-enabled etc/adsb-platform/configured etc/adsb-platform/station.json etc/adsb-platform/readsb.env \
+for f in etc/adsb-platform/share-enabled etc/adsb-platform/feeder-plan.json \
+         etc/adsb-platform/configured etc/adsb-platform/station.json etc/adsb-platform/readsb.env \
          opt/adsb-platform/current var/lib/adsb-setup var/lib/readsb var/lib/adsb-platform \
          var/lib/adsb-platform-events var/lib/adsb-spotter var/lib/adsb-reception var/lib/adsb-platform-replay boot/firmware/adsb-code.txt boot/firmware/ssh; do
     [[ ! -e "$root/$f" ]] || { echo "Unexpected $f"; exit 1; }
@@ -95,10 +96,10 @@ e2fsck -fn "${loop}p2"
 fsck.vfat -n "${loop}p1"
 losetup -d "$loop"
 loop=
-name=ADS-B-Platform-Pi3-v0.1.0-beta.4.2-test01.img.xz
+name=ADS-B-Platform-Pi3-v0.1.0-beta.4.3-test01.img.xz
 xz -T3 -2 -c "$disk" > "$out/$name"
 cp image/card/{Prepare-Card.cmd,First-boot.txt} "$out/"
-printf 'ADS-B Platform Pi 3 B+ Beta 4.2 test 01\nSource %s\nBase %s\nOS SHA256 %s\n' "$(git -c safe.directory="$src" rev-parse HEAD)" "$base" "$hash" > "$out/Build.txt"
+printf 'ADS-B Platform Pi 3 B+ Beta 4.3 test 01\nSource %s\nBase %s\nOS SHA256 %s\n' "$(git -c safe.directory="$src" rev-parse HEAD)" "$base" "$hash" > "$out/Build.txt"
 cd "$out"
 xz -t "$name"
 sha256sum "$name" | tee "$name.sha256"

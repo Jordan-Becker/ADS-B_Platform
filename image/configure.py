@@ -10,8 +10,11 @@ import stat
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'tools'))
 import build
+from linux.feeders import GUIDES, PLAN
 
 def write(path, data, mode=0o600, owner=None):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -72,6 +75,11 @@ def apply(root):
     if not isinstance(settings, dict):
         raise ValueError("Unexpected settings")
     share = settings.pop('share', False)
+    providers = settings.pop('providers', [])
+    if (not isinstance(providers, list) or
+            not all(isinstance(key, str) and key in GUIDES for key in providers) or
+            len(providers) != len(set(providers))):
+        raise ValueError("Invalid provider selection")
     if type(share) is not bool or set(settings) != {'lat','lon','agl_ft','elev_ft','tz'}:
         raise ValueError("Unexpected settings")
     site, _, _ = build.validate(settings)
@@ -89,6 +97,11 @@ def apply(root):
     conf = root/'etc/adsb-platform'
     write(conf/'readsb.env', 'LAT={lat:.8f}\nLON={lon:.8f}\n'.format(**site))
     write(conf/'station.json', json.dumps(site)+'\n')
+    # This plan is readable by the user's CLI. Only allowlisted client IDs go here.
+    if providers:
+        write(conf/PLAN, json.dumps({'version': 1, 'providers': providers})+'\n', 0o644)
+    else:
+        (conf/PLAN).unlink(missing_ok=True)
     if share:
         write(conf/'share-enabled', '1\n', 0o644)
     else:

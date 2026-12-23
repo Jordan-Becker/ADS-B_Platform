@@ -1,10 +1,10 @@
-# Shared traffic in the Beta 4.2 Pi image
+# Community Sharing in the Beta 4.3 Pi image
 
 This test image connects to `adsbplatform.duckdns.org:48479` over HTTPS if you save the sharing option. The card includes the relay’s public certificate. The current public Beta 2 has no community sender.
 
 ## What you choose at setup
 
-**Share aircraft messages** is preselected and the save button names the action. **Keep my data local** disables the sender and leaves every local feature available. The choice takes effect only after a successful setup. A missing choice leaves the sender off. No existing receiver is enrolled by this change.
+**Community Sharing** is option 7 in the **Feeder networks** list. It is the only box checked on a fresh form. Clear it to leave the built-in sender off. You can choose other networks independently or clear all boxes and keep every local feature. Sharing starts only after you save with Community Sharing checked. A missing checkbox leaves the sender off. No existing receiver is enrolled by this change.
 
 On a configured card, run any of these commands directly on the Pi.
 
@@ -28,4 +28,4 @@ The maintainer runs `python3 image/prepare_relay.py HOSTNAME PUBLIC_CERTIFICATE.
 
 Each sender validates the project relay certificate at both steps. It requests a short-lived upload ticket for the batch digest, then submits the corresponding radio data. A ticket prevents replay of that request. It does not verify the origin of a radio broadcast. An expired or changed certificate stops uploads until the image or trust configuration is updated.
 
-Before release, test both first-boot choices, withdrawal after a reboot, a real upload, the personal dashboard and the separate network feeders. Share the purpose, recipient, frequency and privacy information in the release notes.
+Before release, test first boot with none, one and multiple networks selected, including combinations with and without Community Sharing. Check withdrawal after a reboot, a real upload, the personal dashboard and the separate network feeders. Share the purpose, recipient, frequency and privacy information in the release notes.

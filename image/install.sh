@@ -42,6 +42,6 @@ systemctl enable adsb-contribute.service lighttpd.service readsb.service adsb-re
 for unit in adsb-contribute.service lighttpd.service readsb.service adsb-reception.service adsb-setup.service adsb-apply.path adsb-spotter.service adsb-platform{,-events,-replay}.service; do
     systemctl is-enabled "$unit"
 done
-printf '%s\n' 'ADS-B Platform Pi 3 B+ Beta 4.2 test image. See First-boot.txt before starting.' >/boot/firmware/ADSB-PI3.TXT
+printf '%s\n' 'ADS-B Platform Pi 3 B+ Beta 4.3 test image. See First-boot.txt before starting.' >/boot/firmware/ADSB-PI3.TXT
 python3 -B -m unittest discover -s image/setup
 python3 -B -m unittest discover -s image/tests

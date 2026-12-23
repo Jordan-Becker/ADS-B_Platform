@@ -1,5 +1,11 @@
 # Changelog
 
+## Beta 4.3 · In development
+
+- Choose Community Sharing alongside six other networks during Linux, WSL or Pi first-boot setup. Community Sharing stays checked on new USB setups. Existing opt-outs stay off.
+- Review the whole list before saving. The Linux receiver panel shows the selected networks, and the feeder guides explain how to set up and verify external clients.
+- Selecting only Community Sharing leaves the fixed Beast port closed on the Linux USB decoder. Waiting and practice sessions never start the sender.
+
 ## Beta 4.2 · Test builds
 
 - The receiver startup menu defaults to 4 (start at boot) on supported native Linux systems and 1 (run in this window) on WSL or when boot startup is unavailable. The wizard still asks for confirmation.

@@ -127,6 +127,28 @@ class FeederTests(unittest.TestCase):
             self.assertIn('airplanes-feed unknown', self.run_menu(setting='status'))
         self.assertEqual(self.path.read_bytes(), before)
 
+    def test_pi_uses_initial_choices_until_overridden_and_does_not_run_sudo(self):
+        conf = self.base / 'system'
+        conf.mkdir()
+        flag = conf / 'share-enabled'
+        flag.touch()
+        feeders.apply(conf, ['fr24', 'radarbox'])
+        with patch.object(feeders, 'PI_CONFIG', conf), patch('subprocess.run') as cmd:
+            out = self.run_menu('1,7', '', pi=True)
+            self.assertIn('[x] Flightradar24', out)
+            self.assertIn('[x] Community Sharing', out)
+            self.assertFalse(self.path.exists())
+            self.assertIn('sudo adsb-sharing off', self.run_menu('2', 'SAVE', pi=True))
+            self.assertTrue(flag.exists())
+            self.assertEqual(feeders._pi_selection(self.base), ('fr24', 'community'))
+            self.run_menu('CLEAR', setting='off', pi=True)
+            self.assertEqual(feeders._pi_selection(self.base), ('community',))
+            self.assertEqual(feeders._read(conf), ['fr24', 'radarbox'])
+            flag.unlink()
+            self.assertIn('sudo adsb-sharing on', self.run_menu('7', 'SAVE', pi=True))
+            self.assertFalse(flag.exists())
+            cmd.assert_not_called()
+
     def test_pi_guide_uses_separate_private_plan(self):
         script = HERE / 'feeders.py'
         args = [sys.executable, '-I', '-B', script]

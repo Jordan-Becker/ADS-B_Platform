@@ -1,4 +1,4 @@
-name: Beta 4.2 · Linux and WSL test
+name: Beta 4.3 · Linux and WSL test
 
 on:
   push:
@@ -63,7 +63,7 @@ jobs:
           python3 -I -B linux/verify.py dist --native
 
   portable:
-    name: Offline Beta 4.2 / ${{ matrix.cpu }}
+    name: Offline Beta 4.3 / ${{ matrix.cpu }}
     strategy:
       fail-fast: false
       matrix:
@@ -99,12 +99,12 @@ jobs:
         run: |
           cd dist
           sha256sum -c SHA256SUMS
-          for f in cmd py; do mv "ADS-B-Beta4.$f" "ADS-B-Beta4-2.$f"; done
-          sha256sum ADS-B-Beta4-2.{cmd,py} > SHA256SUMS
+          for f in cmd py; do mv "ADS-B-Beta4.$f" "ADS-B-Beta4-3.$f"; done
+          sha256sum ADS-B-Beta4-3.{cmd,py} > SHA256SUMS
       - name: Upload tested candidate with decoder and corresponding source
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ADS-B-Beta4-2-${{ matrix.cpu }}
+          name: ADS-B-Beta4-3-${{ matrix.cpu }}
           path: dist/
           retention-days: 30
           if-no-files-found: error
@@ -144,7 +144,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n ADS-B-Beta4-2-x86-64 -D dist
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n ADS-B-Beta4-3-x86-64 -D dist
           (cd dist && sha256sum -c SHA256SUMS)
       - name: Prepare a fresh system with only the runtime packages
         env:
@@ -166,4 +166,4 @@ jobs:
       - name: Run batch test as an unprivileged user with only loopback
         run: |
           docker run --rm --network=none --mount "type=bind,source=$PWD/dist,target=/dist,readonly" adsb-rc-check \
-            python3 -I -B -u /dist/ADS-B-Beta4-2.py quick --batch --duration 100
+            python3 -I -B -u /dist/ADS-B-Beta4-3.py quick --batch --duration 100

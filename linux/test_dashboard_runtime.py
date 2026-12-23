@@ -2,6 +2,8 @@
 import http.client
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import threading
@@ -106,6 +108,52 @@ class DashboardRuntime(unittest.TestCase):
                 self.assertEqual(args[args.index('--archive') + 1], profile / 'archive')
                 self.assertEqual(args[args.index('--station') + 1], profile / 'station.json')
                 self.assertEqual(args[args.index('--registry') + 1], files['samples'] if simulated else base / 'registry')
+
+    @unittest.skipUnless(shutil.which('node'), 'Requires Node to exercise the panel script')
+    def test_panel_lists_selections_separately_from_local_output(self):
+        # Exercise the inline polling script with no receiver or network access.
+        root = self.files['web']
+        for name in ('app.js', 'links.js'):
+            (root / name).touch()
+        harness = """
+        const report = JSON.parse(process.argv[1]);
+        const nodes = Object.fromEntries([...process.argv[2].matchAll(/id="([^"]+)"/g)]
+            .map(match => [match[1], {replaceChildren() {}}]));
+        const document = {
+          getElementById: id => nodes[id],
+          createElement: () => ({})
+        };
+        const fetch = async () => ({ok:true, json:async () => report});
+        const setTimeout = () => console.log(JSON.stringify(nodes));
+        """
+
+        def render(mode, names, beast):
+            index = root / 'index.html'
+            index.write_text('<main id="content"></main>')
+            web.enhance(root, mode)
+            panel, script = index.read_text(encoding='utf8').split('<script>')
+            report = dict(mode=mode, networks=names, local_beast=beast, checks={'Receiver': True},
+                          sharing=mode == 'rtl' and 'Community Sharing' in names)
+            if mode != 'demo':
+                report['reception'] = dict(state='external' if mode == 'existing' else 'direct',
+                                           message='Ready', continuous_s=60, verified=True)
+            command = ['node', '-e', harness + script.split('</script>')[0], json.dumps(report), panel]
+            nodes = json.loads(subprocess.check_output(command, timeout=5))
+            self.assertNotIn('Sharing', nodes['progress4']['textContent'])
+            self.assertNotIn('offline', nodes['progress4']['textContent'])
+            return nodes
+
+        live = render('rtl', ['FlightAware', 'Community Sharing'], True)
+        self.assertFalse(live['feeders4']['hidden'])
+        self.assertEqual(live['networks4']['textContent'], 'FlightAware, Community Sharing')
+        self.assertIn('30005', live['hardware4']['textContent'])
+        self.assertIn('confirm delivery', live['hardware4']['textContent'])
+        community = render('rtl', ['Community Sharing'], False)
+        self.assertEqual(community['networks4']['textContent'], 'Community Sharing')
+        self.assertNotIn('30005', community['hardware4']['textContent'])
+        self.assertEqual(render('existing', ['FlightAware'], True)['networks4']['textContent'], 'FlightAware')
+        self.assertEqual(render('existing', [], True)['networks4']['textContent'], 'None')
+        self.assertTrue(render('demo', ['Community Sharing'], False)['feeders4']['hidden'])
 
     def test_check_needs_new_archive_data_and_current_worker(self):
         status = self.files['spotter'] / 'status.json'

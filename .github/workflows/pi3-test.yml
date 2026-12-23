@@ -1,4 +1,4 @@
-name: Beta 4.2 · Pi 3 B+ test image
+name: Beta 4.3 · Pi 3 B+ test image
 
 on:
   push:
@@ -53,7 +53,7 @@ jobs:
       - name: Save test card, source and first boot instructions for 14 days
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ADS-B-Platform-Pi3-v0.1.0-beta.4.2-test01
+          name: ADS-B-Platform-Pi3-v0.1.0-beta.4.3-test01
           path: dist/
           compression-level: 0
           if-no-files-found: error
