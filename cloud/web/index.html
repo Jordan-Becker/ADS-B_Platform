@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Receiver health · ADS-B Platform</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="46" height="46" viewBox="0 0 32 32" aria-hidden="true">
+      <defs><linearGradient id="v" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8169ff"/><stop offset=".75" stop-color="#5940da"/></linearGradient></defs>
+      <rect width="32" height="32" rx="9" fill="url(#v)"/>
+      <path fill="white" transform="translate(16 16) rotate(6) scale(1.12) translate(-11.6 -12)" d="M21.4 2.6c-1.2-1.2-3.8.5-4.8 1.5L13 7.7 3.9 6 2 7.9l7.3 3.7-4.2 4.9-3.1-.1-1.2 1.2 3.9 1.7 1.7 3.9 1.2-1.3-.1-3.1 4.9-4.1 3.7 7.3 1.9-1.9-1.7-9.2 3.6-3.6c1-1 2.7-3.6 1.5-4.7Z"/>
+    </svg>
+    <div>ADS-B Platform<small>Cloud monitor · Beta 4.5 Test 1</small></div>
+  </div>
+  <div class="status">
+    <span id="stamp"></span>
+    <a id="switch" href="/demo">Try demo</a>
+    <span id="connection" class="badge" role="status">Connecting</span>
+    <button id="refresh" aria-label="Refresh now" title="Refresh now">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M20 10a8 8 0 1 0-1.5 7M20 4v6h-6"/>
+      </svg>
+    </button>
+  </div>
+</header>
+<main>
+  <div class="controls">
+    <h1>Receiver health</h1>
+    <label for="receiver" class="sr">Choose receiver</label>
+    <select id="receiver"><option value="">All receivers</option></select>
+    <div id="period" role="group" aria-label="Time range">
+      <button data-hours="1" aria-pressed="false">1 hour</button>
+      <button data-hours="24" aria-pressed="true">24 hours</button>
+      <button data-hours="168" aria-pressed="false">7 days</button>
+    </div>
+  </div>
+  <p id="notice" class="panel" role="status">Checking for receivers…</p>
+  <noscript>Enable JavaScript to view receiver status.</noscript>
+  <div id="readings" hidden>
+    <section id="summary" aria-label="Current status"></section>
+    <section class="panel" aria-labelledby="history-title">
+      <div class="heading">
+        <h2 id="history-title">Connection history</h2>
+        <span id="interval"></span>
+      </div>
+      <div class="charts">
+        <figure>
+          <figcaption><span>Round trip</span><strong id="rtt-value"></strong></figcaption>
+          <div id="latency" class="plot"></div>
+        </figure>
+        <figure>
+          <figcaption><span>Uptime</span><strong id="up-value"></strong></figcaption>
+          <div id="uptime" class="plot"></div>
+        </figure>
+      </div>
+      <div class="inspect">
+        <label for="bucket" id="bucket-label">Inspect time</label>
+        <input type="range" id="bucket" min="0" max="0" value="0">
+        <button id="latest">Latest</button>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="stations-title">
+      <div class="heading">
+        <h2 id="stations-title">Receivers</h2>
+        <button id="reset" hidden>Show all</button>
+      </div>
+      <div id="receivers" class="table-wrap"></div>
+    </section>
+    <section class="panel" aria-labelledby="events-title">
+      <div class="heading">
+        <h2 id="events-title">Outages and monitor gaps</h2>
+        <span id="zone"></span>
+      </div>
+      <div id="events" class="table-wrap"></div>
+    </section>
+  </div>
+  <section id="browser-test" class="panel" aria-labelledby="browser-title" hidden>
+    <div class="test-copy">
+      <h2 id="browser-title">Test this browser</h2>
+      <p>Adds <strong>Browser-test</strong> to live history. Measures the browser link through SSH every five seconds.</p>
+      <p>Keep this tab awake. Closing it, stopping or putting it to sleep can show an outage.</p>
+      <p id="browser-result" role="status"></p>
+    </div>
+    <button id="browser-action" type="button" disabled>Start browser test</button>
+  </section>
+  <details class="panel">
+    <summary>How the monitor works</summary>
+    <div class="notes">
+      <p>Receivers check in every five seconds. After 30 seconds without a check-in, the monitor marks a receiver offline. Lost contact can have several causes, including a power or internet outage.</p>
+      <p>Round trip measures the time for a receiver to contact this server and receive a reply. The chart shows the mean in each interval. Blank areas have no measurement.</p>
+      <p>Uptime starts at the first check-in. A monitor gap means the server could not verify availability. Any affected period shows unknown uptime. Decoder health is tracked separately.</p>
+      <p>With all receivers selected, the charts average the reporting receivers in each interval. Overall uptime weighs each receiver by its monitored time. Select a name to see its own history.</p>
+    </div>
+  </details>
+</main>
+</body>
+</html>

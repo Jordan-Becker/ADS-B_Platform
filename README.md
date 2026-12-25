@@ -1,4 +1,10 @@
-# ADS-B Platform · Beta 4.4 Test 1
+# ADS-B Platform · Beta 4.5 Test 1
+
+[Set up the private cloud monitor](cloud/README.md) on a separate Ubuntu VM. Compare five-second check-ins, round-trip latency, receiver outages and monitor gaps. This test leaves your existing receiver and DNS settings alone. No public portal or new Pi image is included.
+
+---
+
+## Beta 4.4 Test 1 · Receiver software
 
 Track aircraft, compare receivers and replay flights from your own 1090 MHz receiver. This branch is a **Linux and WSL preview**. [Beta 4.3](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.3) remains the published version.
 

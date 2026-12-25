@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.0-beta.4.5-test1 · Private cloud monitor
+
+- Run a separate Ubuntu monitor over an SSH tunnel and compare receiver latency and availability over one hour, one day or one week.
+- Test from a browser or use a dedicated receiver key. A separate demo never enters the live history.
+- Leave existing releases, DuckDNS, the shop relay and receiver data in place.
+
 ## v0.1.0-beta.4.4-test1 · Linux and WSL
 
 - Compare participating receivers, overlapping aircraft and live maps. Show separately when the relay could not monitor a receiver.
