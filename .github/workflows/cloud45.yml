@@ -60,7 +60,7 @@ jobs:
           git init -q
           git config core.autocrlf false
           git fetch -q --depth=1 --no-tags "https://github.com/$env:GITHUB_REPOSITORY.git" "$env:GITHUB_SHA"
-          git checkout -q --detach "$GITHUB_SHA"
+          git checkout -q --detach "$env:GITHUB_SHA"
       - name: Check launcher and simulated SSH
         run: |
           python -I -B cloud/package.py dist

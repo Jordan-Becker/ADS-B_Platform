@@ -18,6 +18,7 @@ try {
     if ($source.Contains('ssh.exe')) { throw 'Unable to isolate SSH.' }
     $script:seen = @()
     function Read-Host([string]$Prompt) {
+        if ($Prompt.Contains('clipboard')) { return 'n' }
         if ($Prompt.Contains('IPv4')) { return '192.0.2.10' }
         if ($Prompt.Contains('INSTALL')) { return 'INSTALL' }
         throw "Unexpected prompt $Prompt"
@@ -32,7 +33,9 @@ try {
     }
     [void][IO.Directory]::CreateDirectory((Join-Path $work '.ssh'))
     Set-Content (Join-Path $work '.ssh\adsb-oracle') 'stand-in'
+    Set-Content (Join-Path $work '.ssh\adsb-oracle.pub') 'ssh-rsa ZHVtbXk= adsb-oracle'
     . ([scriptblock]::Create($source))
+    Invoke-CloudSetup 'key'
     Invoke-CloudSetup 'install'
     Invoke-CloudSetup 'status'
     if ($script:seen.Count -ne 3 -or !$script:seen[0].Contains('sha256sum -c -') -or
