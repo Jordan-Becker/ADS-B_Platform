@@ -10,7 +10,6 @@ import re
 import shutil
 import signal
 import socket
-import stat
 import subprocess
 import sys
 import tempfile
@@ -33,8 +32,11 @@ import shared
 import stress
 import wizard
 import waiting_data
+import community
+import updater
+import local_radio
 
-VERSION='0.1.0-beta.4.3'
+VERSION='0.1.0-beta.4.4-test1'
 BASE=Path.home()/'.local/share/adsb-platform-beta4'
 EXISTING_SOURCE=Path('/run/readsb')
 EXISTING_PORT=30005
@@ -100,16 +102,8 @@ def locked():
         yield
 
 def sharing(mode):
-    if mode != 'rtl' or not SITE.is_file() or SITE.is_symlink():
-        return False
-    try:
-        for name in ('configured', 'share-enabled', 'share-full-v2'):
-            flags = (BASE/name).lstat()
-            if not stat.S_ISREG(flags.st_mode) or flags.st_nlink != 1:
-                return False
-    except OSError:
-        return False
-    return True
+    return bool(mode == 'rtl' and SITE.is_file() and not SITE.is_symlink() and community.username(BASE))
+
 
 def configure():
     print('Local station setup. Decimal degrees, north and east positive. Use a minus sign for west.')
@@ -125,18 +119,47 @@ def configure():
     print('Station saved.')
     feeders.run(BASE,receiver=sys.modules[__name__])
 
-def consent(on, username=''):
+def consent(on, username='', *, listed=False):
+    """A v2 choice or a saved name cannot authorize a visible v3 listing."""
     if on:
         if not SITE.is_file(): raise ValueError('Set a location with setup first.')
         if not feeders.valid_username(username): raise ValueError('Choose a valid Community username.')
-        # Old sample-only approvals cannot enable the new sender.
-        for marker in ('configured','share-enabled'):
-            save(BASE/marker, {})
-        save(BASE/'share-full-v2', dict(username=username))
-    else:
-        for marker in ('share-full-v2','share-enabled'):
-            (BASE/marker).unlink(missing_ok=True)
+    # Never grant a fresh raw-message permission, even if the user rolls back.
+    for name in ('share-full-v2', 'share-enabled'):
+        (BASE/name).unlink(missing_ok=True)
     save(BASE/'sharing-choice.json', dict(yes=True, username=username) if on else dict(yes=False))
+    if not community.configure(BASE, username if on and listed else ''):
+        print('Uploads stopped locally. Relay removal pending. Retry listing off when online.')
+
+
+def listing(setting=None):
+    if setting == 'off':
+        consent(False)
+        print('Community listing off on this device.')
+        return
+    current=community.username(BASE)
+    print('Community listing · '+(current or 'Off'))
+    if setting=='status':
+        return
+    if setting not in ('on',None):
+        raise ValueError('Use listing, listing status, listing on or listing off.')
+    with locked():
+        if not SITE.is_file():
+            print('Set up your local station first. Only live USB mode can share summaries.')
+            return
+        if not setting:
+            print('1   Join or rename')
+            print('2   Leave and request removal')
+            choice=input('Number or Enter to cancel  ').strip()
+            if choice=='2':
+                return listing('off')
+            if choice!='1': return
+        username=feeders.choose_username(input, print, current or feeders.saved_username(BASE))
+        feeders.review([feeders.COMMUNITY], print, username=username)
+        if input('Type JOIN to list this receiver or press Enter to cancel  ').strip()=='JOIN':
+            consent(True, username, listed=True)
+            print('Listing approved. Start live USB reception to connect.')
+
 
 def spotter_command(main, profile, files, simulated):
     # Each receiver mode has its own recordings, derived history and station.
@@ -203,7 +226,7 @@ def expect(p, predicate, what, seconds=18):
         time.sleep(.15)
     raise RuntimeError(what+' did not become ready.')
 
-def open_dashboard(url):
+def open_dashboard(url, *, community_view=False):
     # Never trust arbitrary URLs from a session file. Print the address even
     # when a desktop or WSL interoperability is unavailable.
     match = re.fullmatch(r'http://127\.0\.0\.1:([0-9]{1,5})/dashboard/', str(url))
@@ -220,7 +243,7 @@ def open_dashboard(url):
         return False
     try:
         # Don't inherit the console or block the server while a browser loads.
-        proc = subprocess.Popen([opener, url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        proc = subprocess.Popen([opener, url+('#shared?receiver=all' if community_view else '')], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True)
         threading.Thread(target=proc.wait,daemon=True).start()
         return True
@@ -274,6 +297,7 @@ def wait_for_receiver(port):
         files = {k: tmp/k for k in ('source','telemetry','monitor','archive','events','spotter','shared')}
         files['web'] = site/'web'
         waiting_data.prepare(files, station)
+        files['community']=community.start(BASE, 'waiting', None, stop)
         web.enhance(files['web'], 'waiting')
         with web.viewer(port, files=files, diagnostics=status, stop=stop, demo=False, waiting=True) as server:
             server.timeout = .25
@@ -293,7 +317,7 @@ def wait_for_receiver(port):
                     signal.signal(sig, handler)
 
 
-def launch(mode, port, duration=3600, count=500, batch=False):
+def launch(mode, port, duration=3600, count=500, batch=False, preview=False):
     check_runtime()
     timed=mode=='stress'
     demo=mode in ('demo','stress')
@@ -311,7 +335,17 @@ def launch(mode, port, duration=3600, count=500, batch=False):
             raise ValueError('Allow at least 768 MiB of free disk space for the stress test.')
         rehearsal=wizard.run(sys.modules[__name__], practice=True)
         print('Setup practice passed for USB and existing readsb. No station changes.')
-        service=startup.probe()
+        print('Testing Community with three simulated receivers and an unmonitored gap.',flush=True)
+        network_checks=community.self_test()
+        if not network_checks or not all(network_checks.values()):
+            raise RuntimeError('Community checks failed.')
+        print('PASS - offline community checks. Rehearsing an update in a disposable folder...',flush=True)
+        update_checks=updater.self_test(sys.modules[__name__])
+        if not update_checks or not all(update_checks.values()):
+            raise RuntimeError('Updater checks failed.')
+        print('PASS - test update, damaged download rejection, rollback and saved data.',flush=True)
+        service=({'status':'skipped','reason':'Isolated preview leaves system services alone.'}
+                 if preview else startup.probe())
         print('User service restart check - '+service['status']+'. '+service['reason'])
         if (BASE/'last-test.json').exists():
             os.replace(BASE/'last-test.json',BASE/'previous-test.json')
@@ -368,11 +402,16 @@ def launch(mode, port, duration=3600, count=500, batch=False):
         if demo:
             files['samples']=simulate.write_registry(tmp/'sample-registry',8 if mode=='demo' else count)
         files['shared']=shared.prepare(tmp,profile,mode)
+        files['community']=community.start(BASE,mode,source,stop,test=timed)
         web.enhance(files['web'],mode)
         monitor=reception.Monitor(source,profile,mode)
         networks=[] if demo else [feeders.NAMES[key] for key in feeders._read(BASE)]
         def snapshot():
             doc=summary(mode,files,started,children,system_info)
+            if timed:
+                doc['checks'].update({'Community and gaps':all(network_checks.values()),
+                                      'Update and rollback':all(update_checks.values()),
+                                      'Local radio samples':files['radio'].observed})
             if not demo:
                 doc['reception']=monitor.status()
                 doc['local_beast']=mode=='existing' or beast==feeders.PORT
@@ -443,10 +482,14 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                    'Recorder',45)
             spotter=spawn('spotter',spotter_command(main,profile,files,demo))
             expect(spotter,(files['spotter']/'status.json').exists,'Spotting and records',30)
-            if sharing(mode):
-                spawn('sender',PY+[HERE/'sender.py',BASE,beast])
+            files['radio']=local_radio.Reader(beast,stop)
+            if timed:
+                files['radio'].snapshot()
             if timed:
                 trial=stress.Trial(count,duration,service,rehearsal,started,read)
+                trial.info['updater']=update_checks
+                trial.info['community']=network_checks
+                trial.info['isolated_preview']=preview
                 trial.info['sample_decode']=sample_decode
                 trial.info['usb_practice']=stress.usb_practice()
                 trial.info['physical_usb']='untested'
@@ -457,8 +500,11 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                 trial.update(snapshot(),files,children)
             url=f'http://127.0.0.1:{server.server_port}/dashboard/'
             save(RUNTIME,dict(url=url,mode=mode))
-            print('ADS-B Platform Beta 4.3 started. Mode = '+mode,flush=True)
-            print('Open '+url,flush=True)
+            print('ADS-B Platform Beta 4.4 Test 1 started. Mode = '+mode,flush=True)
+            print('Open '+url+('#shared?receiver=all' if preview else ''),flush=True)
+            if preview:
+                print('Shared for community maps and local radio. System for the offline updater checks.')
+                open_dashboard(url,community_view=True)
             if not demo and sys.stdin.isatty():
                 open_dashboard(url)
             if timed:
@@ -476,7 +522,7 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                 if partial:
                     doc=dict(doc,passed=False,test=dict(doc['test'],stage='stopped'))
                 save(BASE/'last-test.json',doc)
-                print('Saved',BASE/'last-test.json',flush=True)
+                if not preview: print('Saved',BASE/'last-test.json',flush=True)
                 return stress.export_windows(doc)
             while not stop.is_set():
                 server.handle_request()
@@ -521,7 +567,7 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                             print('Review',', '.join(k for k,v in doc['checks'].items() if not v))
                         if batch:
                             if os.getenv('ADSB_TEST_DIR') and not exported:
-                                raise RuntimeError('Could not save the Windows copy. The Linux report is retained.')
+                                raise RuntimeError('Could not write beside the launcher. Check folder permissions.' if preview else 'Could not save the Windows copy. The Linux report is retained.')
                             return doc['passed']
                         print('Download the report, then select Stop test to close this window.')
                     continue
@@ -535,20 +581,23 @@ def launch(mode, port, duration=3600, count=500, batch=False):
                     print('PASS - Beta 4 receiver checks passed.',flush=True)
                     passed=True
         finally:
+            stop.set()
             monitor.close()
             server.server_close()
             RUNTIME.unlink(missing_ok=True)
             stop_children()
             if timed and trial is not None and trial.result and not trial.done:
                 save_trial(partial=True)
-            print('Receiver stopped. Local recordings retained.',flush=True)
+            print('Preview stopped. Removing temporary data.' if preview else
+                  'Receiver stopped. Local recordings retained.',flush=True)
 
 def main():
     home()
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('action',nargs='?',default='wizard',choices=['demo','live','existing','setup','status',
-        'stop','doctor','usb','feeders','quick','soak','wizard','build-decoder','sharing','autostart','remove','install'])
-    p.add_argument('setting',nargs='?',choices=['on','off','status'])
+        'stop','doctor','usb','feeders','quick','soak','wizard','build-decoder','sharing','autostart','remove','install','update','listing'])
+    p.add_argument('setting',nargs='?',choices=['on','off','status','check','install','rollback'])
+    p.add_argument('--preview',action='store_true',help=argparse.SUPPRESS)
     p.add_argument('--batch',action='store_true',help='Exit after the timed run and return its result')
     p.add_argument('--duration',type=int)
     p.add_argument('--count',type=int,default=500)
@@ -556,6 +605,14 @@ def main():
     p.add_argument('--source',choices=('1','2','prepare'),help='Wizard entry for USB, local readsb or preparation')
     p.add_argument('--install-deps',action='store_true')
     args=p.parse_args()
+    if args.setting in ('check','install','rollback') and args.action!='update':
+        p.error('Use update check, update install or update rollback.')
+    if args.preview and (args.action!='quick' or not args.batch or not Path.home().name.startswith('adsb-44-preview-')):
+        p.error('Run preview from the downloaded launcher.')
+    if args.action=='update':
+        return updater.run(sys.modules[__name__],args.setting)
+    if args.action=='listing':
+        return listing(args.setting)
     if args.source and args.action != 'wizard':
         p.error('--source requires the setup wizard.')
     if args.batch and args.action not in ('quick','soak'):
@@ -586,7 +643,7 @@ def main():
         if not 90<=seconds<=86400 or not 8<=args.count<=500:
             p.error('Use 90 to 86400 seconds and 8 to 500 aircraft.')
         with locked():
-            result=launch('stress',args.port,seconds,args.count,args.batch)
+            result=launch('stress',args.port,seconds,args.count,args.batch,args.preview)
             if args.batch and not result:
                 sys.exit('FAIL - test stopped early or a required check failed.')
         return
@@ -617,7 +674,7 @@ def main():
         if args.setting=='off': consent(False)
         print('Live sharing preference = '+('on' if sharing('rtl') else 'off'))
         if sharing('rtl'):
-            print('Community username = '+(feeders.active_username(BASE) or 'Unlabeled'))
+            print('Community username = '+(community.username(BASE) or 'Unlabeled'))
         return
     if args.action=='autostart':
         if args.setting not in ('on','off'): p.error('Use autostart on or off.')

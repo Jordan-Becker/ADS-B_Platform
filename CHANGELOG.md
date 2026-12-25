@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.0-beta.4.4-test1 · Linux and WSL
+
+- Compare participating receivers, overlapping aircraft and live maps. Show separately when the relay could not monitor a receiver.
+- Share aircraft summaries only after explicit listing consent. View raw messages and reception strength locally.
+- Check GitHub releases on demand, verify the downloaded setup ZIP and roll back a program update. Keep settings and recordings in place.
+- Use `preview` or `both` to rehearse receiver recovery and software updates without replacing the current installation.
+
 ## v0.1.0-beta.4.3
 
 - Browse all indexed aircraft and airlines in Records. Filter, change page size or jump to a rank. Search aircraft cards by a recent callsign, registration or hex address.

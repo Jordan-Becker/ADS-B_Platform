@@ -1,0 +1,45 @@
+<section id="app-updates" class="panel" aria-labelledby="updates-title">
+  <div class="panelhead" style="flex-wrap:wrap;gap:10px">
+    <h2 id="updates-title">Software updates</h2>
+    <button class="subtlebtn" id="update-check" type="button">Check for updates</button>
+  </div>
+  <div class="pad">
+    <strong>Beta 4.4 Test 1</strong>
+    <p class="caption" id="update-result" role="status">Check GitHub for a newer setup package.</p>
+    <details>
+      <summary>Install or roll back</summary>
+      <p>Stop the receiver. In Windows setup choose 5. In Linux setup choose 7. Review the version before confirming.</p>
+      <p>Updates replace the app files. Station settings and recordings stay on this computer. Restart the receiver after updating.</p>
+    </details>
+  </div>
+</section>
+<script>
+(() => {
+  const button=document.getElementById('update-check'), note=document.getElementById('update-result');
+  const testing=%%TEST%%;
+  if (testing) {
+    button.textContent='View test results';
+    note.textContent='Offline simulation · No downloads or changes to your installation.';
+  }
+  button.addEventListener('click',async()=>{
+    button.disabled=true;
+    note.textContent=testing?'Reading results…':'Checking GitHub…';
+    try {
+      const res=await fetch(testing?'/beta4/status.json':'/beta4/check-update', testing?{cache:'no-store'}:
+        {method:'POST',headers:{'X-ADSB-Lab':'check-update'},signal:AbortSignal.timeout(22000)});
+      if(!res.ok)throw Error();
+      const data=await res.json();
+      if(testing){
+        const test=data.test?.updater;
+        note.textContent=test?.verified_update && test.rollback && test.damaged_update_rejected && test.settings_and_recordings
+          ? 'Passed · Installed a test update, rejected a damaged file, rolled back and kept settings and recordings.'
+          : 'Offline checks pending. See Receiver checks.';
+      }else{
+        note.textContent=data.available?'Available · '+data.available+' · Open setup to install.':'No newer Beta 4 setup package found.';
+      }
+    }catch{
+      note.textContent=testing?'Test stopped. Check your saved report.':'Could not check GitHub. Try again later.';
+    }finally{button.disabled=false;}
+  });
+})();
+</script>

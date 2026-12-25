@@ -25,6 +25,7 @@ class Plan:
     previous: tuple[str, ...] = ()
     username: str = ''
     previous_username: str = ''
+    listed: bool = False
 
 
 def _ask(prompt):
@@ -246,10 +247,18 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
             say('           Enable lingering for all user services on this account.')
     if not ready:
         say('Dashboard  Waiting for receiver. No recording, sharing or simulated aircraft.')
-    if not _choice(ask, say, 'Type 1 or APPLY to confirm, or press Enter to cancel.', ('1', 'APPLY', '')):
+    listed = False
+    if ready and username:
+        say('1   Save with community listing OFF. This also removes any current listing.')
+        say('2   Save and list ' + username + ' for other participants during live USB reception.')
+        answer = _choice(ask, say, 'Choose 1 or 2. Enter cancels.', ('1','2','APPLY',''))
+        listed = answer == '2'
+    else:
+        answer = _choice(ask, say, 'Type 1 or APPLY to confirm, or press Enter to cancel.', ('1', 'APPLY', ''))
+    if not answer:
         return None
     return Plan(mode, station, build, networks, startup in ('START', 'BOOT'),
-                startup == 'BOOT', startup == 'NOW', saved, not ready, previous, username, old_name)
+                startup == 'BOOT', startup == 'NOW', saved, not ready, previous, username, old_name, listed)
 
 
 def _exercise(r):
@@ -276,7 +285,9 @@ def _menu():
     print('4   Check USB access or repair a driver conflict')
     print('5   Choose feeder networks and get setup instructions')
     print('6   Open the dashboard without a receiver')
-    choice = _choice(_ask, print, 'Your choice [Enter exits]', ('1', '2', '3', '4', '5', '6', ''))
+    print('7   Software updates and rollback')
+    print('8   Community listing and privacy')
+    choice = _choice(_ask, print, 'Your choice [Enter exits]', ('1', '2', '3', '4', '5', '6', '7', '8', ''))
     return 'prepare' if choice == '6' else choice
 
 
@@ -320,6 +331,12 @@ def run(receiver_module, *, practice=False, port=None, source=None):
                 with r.locked():
                     r.feeders.run(r.BASE, receiver=r)
                 used_tools = True
+            elif source == '7':
+                r.updater.run(r)
+                return True
+            elif source == '8':
+                r.listing()
+                used_tools = True
             elif not source:
                 raise EOFError
             else:
@@ -351,7 +368,7 @@ def run(receiver_module, *, practice=False, port=None, source=None):
                 (usb and feeders.saved_username(r.BASE) != plan.previous_username)):
             raise ValueError('Feeder settings changed during setup. Review your choices again.')
         _save_station(r, plan)
-        feeders.apply(r.BASE, plan.networks, owner, pending=plan.waiting, username=plan.username)
+        feeders.apply(r.BASE, plan.networks, owner, pending=plan.waiting, username=plan.username, listed=plan.listed)
     print('Station settings saved.')
     clients = [key for key in plan.networks if key in feeders.GUIDES]
     if clients:

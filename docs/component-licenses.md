@@ -23,3 +23,8 @@ When publishing a modified Pi image, keep the upstream copyright, license and wa
 ## Optional aircraft data
 
 [tar1090-db](https://github.com/wiedehopf/tar1090-db) is a separate dataset. The application license alone does not grant rights to redistribute other people's aircraft data. Use data you have permission to use. Leave real registries, downloaded shards and station data out of public installers and repositories.
+
+
+## Community map
+
+The offline community map uses simplified boundaries from Natural Earth 4.1.0 Admin 1, public domain, distributed in the QGIS world_map.gpkg dataset. See [Natural Earth](https://www.naturalearthdata.com/) and the attribution in `source/dashboard/web/community-land.js`.

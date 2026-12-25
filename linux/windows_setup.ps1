@@ -138,7 +138,7 @@ function Initialize-ReceiverLinux([string]$Distro) {
 
 function Start-ReceiverSetup {
     Write-Host ''
-    Write-Host 'ADS-B Platform   |   Beta 4.3   |   Receiver setup' -ForegroundColor Cyan
+    Write-Host 'ADS-B Platform   |   Beta 4.4 Test 1   |   Receiver setup' -ForegroundColor Cyan
     Write-Host 'Set up real reception on this PC. No sample traffic will start.'
     Write-Host ''
     if (!(Test-Path -LiteralPath $script:WslExe -PathType Leaf)) {
@@ -157,7 +157,8 @@ function Start-ReceiverSetup {
     Write-Host '  2  Use readsb already running in this Linux installation'
     Write-Host '  3  Open the dashboard without a receiver'
     Write-Host '  4  More options, including feeder setup and USB checks'
-    do { $mode = Read-SetupChoice 'Choose 1-4, or Q to quit' } until ($mode -in @('1','2','3','4','','q'))
+    Write-Host '  5  Installed app updates and rollback'
+    do { $mode = Read-SetupChoice 'Choose 1-5, or Q to quit' } until ($mode -in @('1','2','3','4','5','','q'))
     if (!$mode -or $mode -eq 'q') { return }
     Initialize-ReceiverLinux $distro
     while ($mode -eq '1') {
@@ -172,6 +173,7 @@ function Start-ReceiverSetup {
         }
     }
     $step = @('wizard')
+    if ($mode -eq '5') { $step = @('update') }
     if ($mode -eq '1') { $step += @('--source','1') }
     if ($mode -eq '3') { $step += @('--source','prepare') }
     if ($mode -eq '2') { $step += @('--source','2') }

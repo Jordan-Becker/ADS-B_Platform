@@ -1,10 +1,10 @@
 # Feed multiple networks from one receiver
 
-Beta 4.3 puts all seven choices on one screen. Community Sharing is built in. The other six services need their own clients and accounts. Enter each key in its provider’s software.
+Beta 4.4 Test 1 puts all seven choices on one screen. Community Sharing is built in. The other six services need their own clients and accounts. Enter each key in its provider’s software.
 
 ## Choose networks
 
-**Linux and WSL.** The [setup wizard](../linux/README.md) asks which networks to use. On a new USB setup, only **7** is checked. Press Enter to keep the checked choices, or type the full list you want. Review your selection and confirm with **1** at the end of setup.
+**Linux and WSL.** The [setup wizard](../linux/README.md) asks which networks to use. On a new USB setup, only **7** is checked. Press Enter to keep the checked choices, or type the full list you want. Review your selection. Choose **1** to keep your receiver private or **2** to list a live USB receiver with other participants.
 
 | Input | Selection |
 | --- | --- |
@@ -14,9 +14,9 @@ Beta 4.3 puts all seven choices on one screen. Community Sharing is built in. Th
 | `7` | Community Sharing alone |
 | `0` | No feeders selected |
 
-**Community username.** If you select **7**, choose a nickname with 3–24 letters A–Z or a–z, digits, underscores or hyphens. Start with a letter or digit. Use a nickname you are comfortable showing the project maintainer. A name can link your uploads across restarts. No password is needed.
+**Community username.** If you select **7**, choose a nickname with 3–24 letters A–Z or a–z, digits, underscores or hyphens. Start with a letter or digit. Choose a nickname you are comfortable showing other participants. Names are unverified. Your nickname can link observations across restarts.
 
-Community Sharing uses [direct USB radio data](../linux/README.md#community-sharing). The app cannot verify the source of an existing readsb feed, so option 7 is unavailable in that mode. Waiting saves your choice for review at USB setup. No practice or timed test uploads to the project.
+**Listing is optional.** See [what other receivers see](../linux/README.md#community-sharing). The check mark for 7 alone leaves listing off. The Linux client only shares live USB summaries after you confirm listing. Waiting saves a preference for future USB setup. Existing readsb, practice and timed tests do not upload. Review consent after upgrading from Beta 4.3.
 
 **Pi 3 B+ test image.** Check the same networks on the [first-boot page](../image/README.md). This image uses [sampled Community Sharing](../image/COMMUNITY.md). Uncheck its box before saving to decline. Later, run `adsb-feeders` as your regular user for client guides. Use `sudo adsb-sharing off` or `sudo adsb-sharing on` to change the Pi system sender.
 
@@ -33,7 +33,7 @@ app="$HOME/.local/share/adsb-platform-beta4/current/linux/adsb-beta4"
 "$app" feeders
 ```
 
-In this editor, type the complete list and confirm with `SAVE`. Press Enter to cancel. Start the receiver and open **Receiver checks** to see the selected networks. Use `"$app" feeders status` in the same Linux shell, or `adsb-feeders status` on the Pi image. Confirm receipt with each network separately.
+In the Linux editor, confirm the complete list with `SAVE` for private use or `JOIN` to list a selected Community receiver. Press Enter to cancel. Start the receiver and open **Receiver checks** to see the selected networks. Use `"$app" feeders status` in the same Linux shell, or `adsb-feeders status` on the Pi image. Confirm receipt with each network separately.
 
 ## Add one client at a time
 

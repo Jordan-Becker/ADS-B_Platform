@@ -60,18 +60,36 @@ def get(url, path, status=200, method='GET', **headers):
 
 def check_dashboard(url, report, count):
     """Check the real, packaged reports, not only a running Python worker."""
-    assert report['version'] == '0.1.0-beta.4.3'
+    assert report['version'] == '0.1.0-beta.4.4-test1'
     assert report['processes']['spotter'] and report['checks']['Spotting and records']
     html = get(url, '/dashboard/')
     for asset in ('airspace-jet.svg', 'airspace-jet.png', 'spotter.js', 'trails.js',
-                  'health.js', 'cards.js', 'heat.js', 'records.js'):
+                  'health.js', 'cards.js', 'heat.js', 'records.js', 'community-land.js', 'community.js', 'community.css'):
         assert asset.encode() in html and get(url, '/dashboard/' + asset), asset
     assert json.loads(get(url, '/tar1090/db/A.js'))['BC123']['t'] == 'B748'
     def read(name):
         return json.loads(get(url, '/dashboard/spotter-data/' + name + '.json'))
+    community = json.loads(get(url,'/dashboard/community.json'))
+    if report['mode']=='stress':
+        assert community['state']=='test' and len(community['receivers'])==3
+        assert len({a['hex'] for r in community['receivers'] for a in r['rows']})==5
+        assert all(report['test']['updater'].values()) and all(report['test']['community'].values())
+        assert report['checks']['Local radio samples']
+    else:
+        assert community['state']=='off' and not community['receivers']
     shared = json.loads(get(url, '/dashboard/shared-data/recent.json'))
-    assert shared['version'] == 1 and shared['state'] in ('listening', 'connected')
+    assert shared['version'] == 1 and shared['state'] in ('listening', 'connected', 'offline')
     assert isinstance(shared['aircraft'], list) and bool(shared['aircraft']) == (shared['state'] == 'connected')
+    if report['mode']=='demo':
+        # A quiet interval between simulated frames can outlast the first HTTP request.
+        for _ in range(15):
+            if shared['aircraft']:
+                break
+            time.sleep(.2)
+            shared = json.loads(get(url, '/dashboard/shared-data/recent.json'))
+        assert shared['own'] and shared['state']=='connected'
+        stamp, level, payload = shared['aircraft'][0]['rows'][0]
+        assert stamp > 10**15 and 0 <= level <= 255 and len(bytes.fromhex(payload)) == 14
     status = read('status')
     assert status['segments'] > 0 and not status['issue']
     cards = read('cards')['rows']

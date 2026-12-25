@@ -110,6 +110,7 @@ public static class WslStub {
         if (a.Length == 8 && a[6] == "-c") {
             if (a[7].StartsWith("import sqlite3")) return "libs:" + a[1];
             if (a[7].Contains("sqlite3")) return "check:" + a[1];
+            if (a[7].Contains("updater.py")) return "updater:" + a[1];
             if (a[7].Contains("wizard")) return "wizard:" + a[1];
         }
         if (a.Length < 10 || a[6] != "-u" || a[7] != "-c" || !a[8].Contains("@@BETA4@@"))
@@ -176,6 +177,10 @@ public static class WslStub {
     $script:responses = ''
     & "$PSScriptRoot/test_windows_usb.ps1"
     Test-Route 'list' 'list'
+    Test-Route 'preview' 'probe:Ubuntu,check:Ubuntu,preview:Ubuntu'
+    Test-Route 'preview Debian' 'probe:Debian,check:Debian,preview:Debian'
+    Test-Route 'both' "$pre,check:Debian,preview:Ubuntu,preview:Debian"
+    Test-Route 'update Debian' 'updater:Debian'
     Test-Route 'quick Debian' 'quick:Debian'
     Test-Route 'wizard Ubuntu-24.04' 'install:Ubuntu-24.04,wizard:Ubuntu-24.04'
     Test-Route 'compare' $pair

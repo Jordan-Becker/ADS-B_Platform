@@ -1,39 +1,29 @@
-# ADS-B Platform
+# ADS-B Platform · Beta 4.4 Test 1
 
-Track aircraft, replay flights and inspect the original 1090 MHz messages. One RTL-SDR can [feed multiple networks](docs/feeding.md) while the dashboard records flights locally.
+Track aircraft, compare receivers and replay flights from your own 1090 MHz receiver. This branch is a **Linux and WSL preview**. [Beta 4.3](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.3) remains the published version.
 
-## Install Beta 4.3
+## Try it without a radio
 
-| Your setup | Download | First step |
-| --- | --- | --- |
-| Windows 11 with WSL 2 | [Windows and Linux setup ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.3/ADS-B-Platform-Beta-4.3-Setup.zip) | Extract all files and double-click **Setup-Windows.cmd**. |
-| 64-bit Linux, including an existing Pi OS installation | [Windows and Linux setup ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.3/ADS-B-Platform-Beta-4.3-Setup.zip) | Extract all files and run **Setup-Linux.sh** in a terminal as a regular user. |
-| Raspberry Pi 3 B+ with a spare card | [Experimental Pi image](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.3/ADS-B-Platform-Pi3-v0.1.0-beta.4.3-test01.img.xz) | Read the [first boot guide](image/README.md) before flashing. Writing the image erases the selected card. |
+From a successful [test run](https://github.com/Jordan-Becker/ADS-B_Platform/actions/workflows/beta4.yml?query=branch%3Abeta4-linux-test), download the **ADS-B-Beta4-4-Test1** artifact for your processor and extract it. On a typical Windows PC use **x86-64**. In Command Prompt, open the extracted folder and run the following line for Ubuntu and Debian on WSL 2.
 
-[Setup guide](linux/README.md) · [Release notes and checksums](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.3) · [Screenshots](docs/screenshots/README.md) · [Give feedback](https://github.com/Jordan-Becker/ADS-B_Platform/issues/new?template=feedback.yml)
+```cmd
+ADS-B-Beta4-4-Test1.cmd both
+```
 
-**Hardware testing is still in progress.** Use a spare card for the Pi image. For live traffic, connect an RTL-SDR and 1090 MHz antenna or use an existing local readsb receiver.
+For one distribution, use `ADS-B-Beta4-4-Test1.cmd preview Ubuntu` or replace Ubuntu with Debian. Native Linux users can run `python3 ADS-B-Beta4-4-Test1.py preview`. Keep the computer awake for three minutes per trial. The temporary receiver uses simulated data and a bundled decoder. It sends no radio reports and leaves the installed app alone. Each Windows trial saves a numbered JSON report beside the launcher.
 
-### Your first flight
+## What to check
 
-1. On Windows, choose an Ubuntu or Debian installation in WSL 2. If needed, the wizard can help install Ubuntu. Review [USB access](linux/README.md#windows-usb) before approving changes.
-2. Select your receiver. **No stick yet?** Choose **3** on Windows or **6** on Linux to explore the dashboard. Skip decoder setup when prompted. The dashboard shows **Waiting for receiver** with no simulated flights.
-3. Enter your antenna details and confirm the [time zone](linux/README.md#station-time-zone). Review the feeder choices below.
-4. On supported Linux boards, **4** starts the receiver now and at boot. This can run user services before login and after logout. WSL defaults to **1** and needs the window left open. [Startup options](linux/README.md#running-the-receiver)
-5. Review and confirm. Open the dashboard address shown by setup. For a live USB receiver, look for **Direct ADS-B confirmed**. To switch from waiting to live, stop the dashboard and reopen setup.
+- **Shared** opens a map with three simulated receivers. Two are online. Five distinct aircraft appear because both receivers hear LAB443. Switch to an individual receiver or view the local radio messages.
+- **Receiver history** distinguishes a missed heartbeat from a gap in relay monitoring. Look at the seven-day history for a simulated outage and an hour without monitoring.
+- **System → Software updates** shows the test results. The rehearsal installs a local test build, rejects a damaged copy, rolls back and checks that settings and a sample recording survived.
+- **Local receiver** runs 500 simulated aircraft through readsb. One collector restart is intentional. The test checks recovery and saved recordings.
 
-### Choose feeder networks
+## Running a receiver
 
-Select FlightAware, Flightradar24, ADS-B Exchange, AirNav RadarBox, Plane Finder, Airplanes.Live or Community Sharing. You can feed several at once. The first six require separate accounts and clients. [Connect and check feeders](docs/feeding.md)
+See the [Linux and WSL setup guide](linux/README.md) for a persistent installation. Bring your own RTL-SDR or connect to local readsb. [Feed multiple networks](docs/feeding.md) from one decoder. Only live USB reception can join the community map, after a separate confirmation. Raw messages, signal samples and precise reception timestamps stay local in this Linux client.
 
-**Community Sharing is optional and preselected on new USB and Pi setups.** In the terminal, enter the full list you want, such as `1,2` for FlightAware and Flightradar24 or `0` for none. On the Pi first-boot page, clear the Community Sharing checkbox to decline.
-
-If you keep **7**, choose a **Community username**. Use a nickname, such as `Skywatch_7`. The project maintainer sees it alongside your aircraft reports on a private dashboard. The name stays the same across restarts. A temporary session label separates receivers that use the same name.
-
-- [Linux and WSL](linux/README.md#community-sharing) send direct USB aircraft messages, UTC reception times and signal levels. Waiting and practice modes send nothing.
-- [Pi 3 B+ image](image/COMMUNITY.md) sends sampled messages with UTC reception times.
-
-The sender leaves out your station coordinates and computer login. The relay sees the connection IP, and aircraft tracks can suggest the area your antenna covers. Keep the dashboard on a trusted network.
+[Software updates and rollback](docs/updater.md) are optional. The installed app checks published GitHub releases on request. Test branches are excluded. This build does not update the Pi image or enable remote access. Physical receiver testing is still needed.
 
 ## Explore the dashboard
 

@@ -30,7 +30,10 @@ linux/reception.py
 linux/feeders.py
 docs/feeding.md
 linux/simulate.py
-linux/sender.py
+linux/updater.py
+linux/community.py
+linux/updates.html
+linux/local_radio.py
 linux/shared.py
 linux/startup.py
 linux/stress.py
@@ -55,6 +58,9 @@ source/dashboard/web/heat.css
 source/dashboard/web/heat.js
 source/dashboard/web/records.css
 source/dashboard/web/records.js
+source/dashboard/web/community.css
+source/dashboard/web/community-land.js
+source/dashboard/web/community.js
 source/dashboard/web/shared.css
 source/dashboard/web/shared.js
 source/dashboard/web/spotter.css
@@ -117,9 +123,12 @@ if /i "%~1"=="list" goto list
 if /i "%~1"=="test" goto test
 call :validate
 if not "%errorlevel%"=="0" exit /b 2
+if /i "%~1"=="both" goto compare
 if /i "%~1"=="compare" goto compare
 if not "%~3"=="" goto usage
 if /i "%~1"=="deps" goto deps
+if /i "%~1"=="update" goto updates
+if /i "%~1"=="preview" goto preview
 for %%G in (quick soak demo install stop status doctor remove) do if /i "%~1"=="%%G" set "action=%%G"
 if /i "%~1"=="wizard" set "action=install"
 if not defined action goto usage
@@ -129,7 +138,7 @@ if /i not "%~1"=="wizard" exit /b 0
 goto wizard
 
 :run
-echo ADS-B Platform Beta 4.3 - %action% in "%target%"
+echo ADS-B Platform Beta 4.4 Test 1 - %action% in "%target%"
 wsl.exe -d %target% --exec python3 -I -B -u -c "import sys,base64,hashlib; b=base64.b64decode(sys.stdin.buffer.read().split(b'@@BETA4@@')[-1]); hashlib.sha256(b).hexdigest()=='DIGEST' or sys.exit('Download incomplete.'); exec(compile(b,'beta4','exec'))" %action% %batch% < "%launcher%"
 if not "%errorlevel%"=="0" (
   echo Run "%launcher%" list to check installed distributions. Linux needs Python 3.10 or newer.
@@ -139,6 +148,19 @@ exit /b 0
 
 :wizard
 wsl.exe -d %target% --exec python3 -I -B -c "import os,pathlib; p=str(pathlib.Path.home()/'.local/share/adsb-platform-beta4/current/linux/adsb-beta4'); os.execv(p,[p,'wizard'])"
+exit /b %errorlevel%
+
+:preview
+call :precheck
+if not "%errorlevel%"=="0" exit /b 1
+set "action=preview"
+call :run
+if not "%errorlevel%"=="0" exit /b 1
+echo PASS - Beta 4.4 preview finished. The report is beside this file.
+exit /b 0
+
+:updates
+wsl.exe -d %target% --exec python3 -I -B -c "import os,pathlib,sys; p=pathlib.Path.home()/'.local/share/adsb-platform-beta4/current/linux'; (p/'updater.py').is_file() or sys.exit('Install Beta 4.4 first. Preview runs do not replace your current version.'); os.execv(sys.executable,[sys.executable,'-I','-B','-u',str(p/'receiver.py'),'update'])"
 exit /b %errorlevel%
 
 :validate
@@ -166,6 +188,8 @@ if /i "%first%"=="%second%" goto usage
 set "action=quick"
 set "batch=--batch"
 echo Checking two WSL distributions. Each test runs for three minutes.
+if /i "%~1"=="both" set "action=preview"
+if /i "%~1"=="both" set "batch="
 call :precheck
 if not "%errorlevel%"=="0" exit /b 1
 set "target=%second%"
@@ -248,6 +272,7 @@ exit /b 0
 echo Install WSL 2 first.
 exit /b 1
 :usage
+echo Use preview Ubuntu or both for a temporary offline test. Use update Ubuntu for the installed app.
 echo Use quick, soak, demo, status, stop, doctor, wizard, install, remove or deps followed by a distribution name.
 echo Use test to prepare Debian and compare Ubuntu with Debian.
 echo Use list, or compare with two installed distribution names. Default pair is Ubuntu and Debian.

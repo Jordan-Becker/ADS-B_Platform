@@ -27,7 +27,7 @@ def verify(folder, seconds, require_service):
     os.environ['ADSB_TEST_DIR'] = str(out)
     osinfo = platform.freedesktop_os_release()
     system = '-'.join(re.sub(r'[^a-zA-Z0-9.-]', '_', osinfo.get(k,'unknown'))[:32] for k in ('ID','VERSION_ID'))
-    original = out / f'ADS-B-Beta4-3-{system}-check.json'
+    original = out / f'ADS-B-Beta4-4-{system}-check.json'
     original.write_text('existing file')
     args = PY + ['-c', command, 'soak', '--duration', str(seconds)]
     with launcher.open('rb') as stream:

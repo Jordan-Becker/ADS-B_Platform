@@ -181,7 +181,7 @@ def active_username(base):
 
 
 def choose_username(ask, say, previous=''):
-    say('Choose a nickname for the relay operator’s dashboard. A username links your uploads across restarts.')
+    say('Choose a nickname. Other participants see it only if you approve a listing.')
     say('Use 3–24 letters (A–Z, a–z), digits, underscores or hyphens. Start with a letter or digit.')
     say('Keep passwords, contact details and locations out of the name.')
     prompt = 'Community username' + (f' [Enter keeps {previous}]' if previous else '') + ' (Q cancels) '
@@ -261,7 +261,7 @@ def _choose(ask, say, current=(), *, community=False, wizard=False, existing=Fal
     if current:
         say('Type the full list to replace the checked choices. Removing a client here does not stop its software.')
     if community and not pi:
-        say('Include 7 to send direct ADS-B messages to the project (e.g. 1,2,7).')
+        say('Include 7 to choose a Community name. Listing requires separate approval.')
     prompt = 'Enter keeps the selection' if wizard else 'Enter cancels'
     while True:
         raw = ask(f'Network numbers (e.g. 1,2) · {prompt}. ').strip()
@@ -286,16 +286,15 @@ def review(ids, say, *, usb=True, waiting=False, username=''):
                 'previously installed feeders that may upload automatically.')
     if usb and COMMUNITY in ids:
         say('Community username   ' + username)
-        say('Community Sharing sends every valid direct ADS-B message, UTC time and signal level')
-        say('to the project maintainer at adsbplatform.duckdns.org during live USB reception.')
-        say('The operator sees your username and a random sender label that changes on restart.')
-        say('No receiver coordinates or hardware clock. The relay sees your IP and may infer coverage.')
-        say('At 1,000 messages/s expect about 2 GB/day plus network overhead.')
+        say('Optional listing on adsbplatform.duckdns.org shares your nickname, link status, latency,')
+        say('aircraft count, map and aircraft list with other participating receivers.')
+        say('Raw messages, signal levels and precise timestamps stay local. No antenna coordinates.')
+        say('The operator sees your connection IP. Aircraft can suggest your coverage area.')
         if waiting:
-            say('Preference only. Confirm again during live USB setup.')
+            say('Preference only. Choose whether to list during live USB setup.')
 
 
-def apply(base, ids, receiver=None, *, pending=False, pi=False, username=''):
+def apply(base, ids, receiver=None, *, pending=False, pi=False, username='', listed=False):
     """Keep the v1 plan for external clients. It can never authorize a sender."""
     clients = [k for k in ids if k in GUIDES]
     share = COMMUNITY in ids
@@ -320,11 +319,11 @@ def apply(base, ids, receiver=None, *, pending=False, pi=False, username=''):
         if pending:
             receiver.save(base / 'sharing-choice.json', dict(yes=True, username=username))
         else:
-            receiver.consent(True, username)
+            receiver.consent(True, username, listed=listed)
 
 
 def run(base, setting=None, *, ask=input, say=print, pi=False, receiver=None):
-    """Review choices before saving. Never install a provider client or contact a network."""
+    """Review choices before saving. Listing withdrawal can request removal at the community relay."""
     try:
         if setting == 'off':
             say('Clearing the plan leaves external clients configured.')
@@ -353,9 +352,9 @@ def run(base, setting=None, *, ask=input, say=print, pi=False, receiver=None):
                     '. Run adsb-sharing status to check the Pi sender.')
             elif COMMUNITY in ids:
                 state = ('enabled for live USB' if receiver.sharing('rtl')
-                         else 'pending live USB setup')
+                         else 'listing off, pending approval in setup')
                 say('Community Sharing — ' + state + '. Delivery is unverified.')
-                current = active_username(base) if receiver.sharing('rtl') else ''
+                current = receiver.community.username(base) if receiver.sharing('rtl') else ''
                 pending = saved_username(base)
                 if receiver.sharing('rtl'):
                     say('Community username   ' + (current or 'Unlabeled. Run feeders to choose a username.'))
@@ -378,8 +377,12 @@ def run(base, setting=None, *, ask=input, say=print, pi=False, receiver=None):
             clients = [k for k in planned if k in GUIDES]
             if clients:
                 _guide(clients, say)
-            if ask('Type SAVE to replace the local plan or press Enter to cancel. ').strip() == 'SAVE':
-                apply(base, planned, receiver, pending=pending, pi=pi, username=username)
+            can_list = username and not pending
+            choices = 'SAVE for local only (remove listing), JOIN to save and list, Enter to cancel. ' if can_list else (
+                'Type SAVE to replace the local plan or press Enter to cancel. ')
+            answer = ask(choices).strip()
+            if answer == 'SAVE' or (can_list and answer == 'JOIN'):
+                apply(base, planned, receiver, pending=pending, pi=pi, username=username, listed=answer=='JOIN')
                 say('Plan saved. Run adsb-feeders status to check the receiver.' if pi else
                     'Plan saved. Restart live USB mode if used, then run feeders status.')
                 return

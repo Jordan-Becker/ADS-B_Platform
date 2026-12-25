@@ -12,7 +12,7 @@
     checking: ['Checking feed…', 'Waiting for the latest samples.'],
     listening: ['Listening', 'Open a recording or try the sample.'],
     connected: ['Connected', 'Samples are grouped by aircraft address. Each aircraft leaves the list 90 seconds after its last report.'],
-    offline: ['Feed offline', 'Waiting for the community feed to reconnect.'],
+    offline: ['Feed offline', 'Waiting for the local receiver to reconnect.'],
     clock: ['Check clocks', 'The timestamp is outside the expected time range.'],
     delayed: ['Feed delayed', 'Waiting for a fresh update from the sharing service.'],
     missing: ['No local feed', 'Open a radio recording or try the sample.'],
@@ -234,10 +234,10 @@
     text('title', data.file ? 'Radio messages' : 'Radio samples');
     text('legend', data.file ?
          'Time is when the message was read. Signal is the original 0–255 byte, when available.' :
-         'Up to 20 samples from the past 90 seconds, newest first. Times come from the receivers that read the messages.');
+         'Up to 20 samples from the past 90 seconds, newest first. Times come from the local receiver.');
     text('notice', data.file ?
          'This view stays separate from local statistics, coverage, events, recordings and feeder uploads.' :
-         'Community reports are unverified. They stay out of local statistics, coverage, events, recordings and feeder uploads.');
+         'Raw messages stay on this computer. Community maps use separate summaries.');
     text('state', paused ? 'Paused' : title);
     el('state').className = data.state==='waiting' ? 'dim' :
       !paused && (['listening','connected'].includes(data.state) || data.file) ? 'good' : 'warn';
@@ -337,5 +337,5 @@
   el('old').addEventListener('click',() => { offset += pageSize; drawList(); });
   el('help').addEventListener('click',() => { el('help').dataset.touched = '1'; });
   window.StationShared = {refresh};
-  if(!waiting && window.AdsbStation.simulated)el('demo').click();
+  if(!waiting && window.AdsbStation.simulated && !document.documentElement.hasAttribute('data-local-radio'))el('demo').click();
 })();

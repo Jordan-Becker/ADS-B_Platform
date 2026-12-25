@@ -23,6 +23,7 @@ class NetworkChoiceTests(unittest.TestCase):
         self.base.mkdir()
         self.choice = self.base / 'sharing-choice.json'
         stack.enter_context(patch.multiple(receiver, BASE=self.base, SITE=self.base / 'station.json'))
+        self.leave = stack.enter_context(patch('community._request', return_value=(None, 0)))
         for target in ('socket.socket', 'subprocess.Popen', 'decoder.probe'):
             stack.enter_context(patch(target, side_effect=AssertionError(target)))
 
@@ -36,7 +37,7 @@ class NetworkChoiceTests(unittest.TestCase):
 
     def test_mixed_selection_keeps_consent_separate_from_external_clients(self):
         receiver.save(receiver.SITE, receiver.DEMO)
-        self.menu('1,2,7', 'Hill-7', 'SAVE')
+        self.menu('1,2,7', 'Hill-7', 'JOIN')
         self.assertEqual(feeders._read(self.base), ['flightaware', 'fr24'])
         self.assertTrue(receiver.sharing('rtl'))
         for mode in ('existing', 'waiting', 'demo', 'stress'):
@@ -56,7 +57,7 @@ class NetworkChoiceTests(unittest.TestCase):
     def test_community_only_needs_no_external_port_or_client_checks(self):
         receiver.save(receiver.SITE, receiver.DEMO)
         self.menu('1', 'SAVE')
-        self.menu('7', 'Hill-7', 'SAVE')
+        self.menu('7', 'Hill-7', 'JOIN')
         self.assertTrue(receiver.sharing('rtl'))
         self.assertFalse(feeders.enabled(self.base))
         with patch.object(receiver, 'free_port', return_value=41234):
@@ -81,50 +82,63 @@ class NetworkChoiceTests(unittest.TestCase):
         receiver.save(receiver.SITE, receiver.DEMO)
         self.menu('1 7', 'Hill-7', '')
         self.assertEqual(list(self.base.iterdir()), [receiver.SITE])
-        self.menu('1 7', 'Hill-7', 'SAVE')
+        self.menu('1 7', 'Hill-7', 'JOIN')
         before = {p: p.read_bytes() for p in self.base.iterdir()}
         self.menu('2', '')
         self.menu('', setting='off')
         self.assertEqual({p: p.read_bytes() for p in self.base.iterdir()}, before)
+
+    def test_saved_name_is_not_public_and_grants_no_legacy_permissions(self):
+        receiver.save(receiver.SITE, receiver.DEMO)
+        self.menu('7','Hill-7','SAVE')
+        self.assertEqual(feeders.saved_username(self.base), 'Hill-7')
+        self.assertFalse(receiver.sharing('rtl'))
+        self.menu('7','','JOIN')
+        self.assertTrue(receiver.sharing('rtl'))
+        self.assertFalse((self.base/'share-full-v2').exists())
+        self.leave.assert_not_called()
+        self.menu('7','','SAVE')
+        self.leave.assert_called_once()
+        self.assertFalse(receiver.sharing('rtl'))
 
     def test_username_is_reviewed_and_saved_only_on_approval(self):
         receiver.save(receiver.SITE, receiver.DEMO)
         self.menu('7', 'Q')
         self.assertFalse(self.choice.exists())
         invalid = ['', 'ab', '-radio', '_radio', 'a' * 25, 'with space', '汉字abc', 'a\r\nheader']
-        out = self.menu('7', *invalid, '7A_b-c', 'SAVE')
+        out = self.menu('7', *invalid, '7A_b-c', 'JOIN')
         self.assertEqual(out.count('Enter 3–24 characters.'), len(invalid))
         self.assertIn('7A_b-c', out)
         self.assertIn('operator', out)
-        self.assertEqual(feeders.active_username(self.base), '7A_b-c')
+        self.assertEqual(receiver.community.username(self.base), '7A_b-c')
         self.assertEqual(feeders.saved_username(self.base), '7A_b-c')
         self.assertIn('7A_b-c', self.menu(setting='status'))
-        for file in (self.choice, self.base / 'share-full-v2'):
+        for file in (self.choice, self.base / receiver.community.CONSENT):
             self.assertFalse(file.stat().st_mode & 0o077)
         self.menu('7', 'New-Name', '')
-        self.menu('7', '', 'SAVE')
-        self.assertEqual(feeders.active_username(self.base), '7A_b-c')
-        self.menu('7', 'New-Name', 'SAVE')
-        self.assertEqual(feeders.active_username(self.base), 'New-Name')
+        self.menu('7', '', 'JOIN')
+        self.assertEqual(receiver.community.username(self.base), '7A_b-c')
+        self.menu('7', 'New-Name', 'JOIN')
+        self.assertEqual(receiver.community.username(self.base), 'New-Name')
         self.menu('0', 'SAVE')
         self.assertFalse((self.base / 'share-full-v2').exists())
         self.assertEqual(feeders.saved_username(self.base), '')
 
     def test_waiting_preference_never_changes_an_active_upload_label(self):
         receiver.save(receiver.SITE, receiver.DEMO)
-        self.menu('7', 'Hill-7', 'SAVE')
+        self.menu('7', 'Hill-7', 'JOIN')
         feeders.apply(self.base, ['community'], receiver, pending=True, username='Second-Name')
-        self.assertEqual(feeders.active_username(self.base), 'Hill-7')
+        self.assertEqual(receiver.community.username(self.base), 'Hill-7')
         self.assertEqual(feeders.saved_username(self.base), 'Second-Name')
         self.assertIn('Pending username', self.menu(setting='status'))
-        self.menu('7', '', 'SAVE')
-        self.assertEqual(feeders.active_username(self.base), 'Second-Name')
+        self.menu('7', '', 'JOIN')
+        self.assertEqual(receiver.community.username(self.base), 'Second-Name')
 
     def test_none_and_off_revoke_both_choices(self):
         receiver.save(receiver.SITE, receiver.DEMO)
         for setting, answers in ((None, ('0', 'SAVE')), ('off', ('CLEAR',))):
             with self.subTest(answers=answers):
-                self.menu('1 7', 'Hill-7', 'SAVE')
+                self.menu('1 7', 'Hill-7', 'JOIN')
                 self.assertTrue(receiver.sharing('rtl'))
                 self.menu(*answers, setting=setting)
                 self.assertFalse(feeders.enabled(self.base))

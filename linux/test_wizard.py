@@ -125,7 +125,7 @@ class TestWizard(unittest.TestCase):
         self.r.startup.configure.side_effect = enable
         self.assertTrue(self.setup_inputs('1', *self.coordinates, 'BUILD', '1,2,7', 'Hill-7', 'START', 'APPLY'))
         self.r.decoder.build_decoder.assert_called_once_with(self.r.BASE, False)
-        self.r.consent.assert_called_once_with(True, 'Hill-7')
+        self.r.consent.assert_called_once_with(True, 'Hill-7', listed=False)
         self.assertEqual(feeders._read(self.r.BASE), ['flightaware', 'fr24'])
         self.r.startup.configure.assert_called_once()
 
@@ -232,7 +232,7 @@ class TestWizard(unittest.TestCase):
         self.r.launch.assert_called_once()
         self.r.startup.boot_available.assert_not_called()
         self.r.wait_for_receiver.assert_not_called()
-        self.r.consent.assert_called_once_with(True, 'Hill-7')
+        self.r.consent.assert_called_once_with(True, 'Hill-7', listed=False)
         self.r.startup.configure.assert_not_called()
 
     def test_windows_source_live_retry_and_reuse(self):
@@ -331,13 +331,17 @@ class TestWizard(unittest.TestCase):
                 self.assertFalse(any('Yes, share' in text for text in lines))
                 self.assertEqual(list(self.r.BASE.iterdir()), [])
 
+    def test_listing_requires_separate_approval(self):
+        self.assertTrue(self.setup_inputs('1', *self.coordinates, 'BUILD', '7', 'Hill-7', '2', '2'))
+        self.r.consent.assert_called_once_with(True, 'Hill-7', listed=True)
+
     def test_upgrade_keeps_external_and_approved_community_selections(self):
         self.r.SITE.write_text(json.dumps(self.station))
         feeders.apply(self.r.BASE, ['fr24'])
         self.r.sharing.return_value = True
         self.assertTrue(self.setup_inputs('1', '', 'BUILD', '', 'Hill-7', '2', '1'))
         self.assertEqual(feeders._read(self.r.BASE), ['fr24'])
-        self.r.consent.assert_called_once_with(True, 'Hill-7')
+        self.r.consent.assert_called_once_with(True, 'Hill-7', listed=False)
 
     def test_stale_wizard_cannot_overwrite_a_new_decline(self):
         self.r.decoder.build_decoder.side_effect = lambda *_: (self.r.BASE / 'sharing-choice.json').write_text(json.dumps(dict(yes=False)))

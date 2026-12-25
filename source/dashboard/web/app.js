@@ -592,7 +592,7 @@
   function refresh(force=false){
     if(document.hidden)return;
     if(active==='events' && force)window.StationAircraftEvents.refresh();
-    if(active==='shared')window.StationShared.refresh(force);
+    if(active==='shared'&&!/[?&]receiver=/.test(location.hash))window.StationShared.refresh(force);
     if(active==='replay' && force)window.StationReplay.reload();
     const fast=['overview','system','trends'].includes(active);
     load('live',fast?0:10000,force);

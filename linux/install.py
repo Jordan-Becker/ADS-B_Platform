@@ -6,6 +6,7 @@ import io
 import os
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 import zipfile
 
@@ -44,6 +45,19 @@ def run(args):
     except ImportError as exc:
         raise RuntimeError('Install Python 3 with zlib support.') from exc
     os.umask(0o077)
+    if args and args[0] == 'preview':
+        if args != ['preview']:
+            raise ValueError('Use preview without additional arguments.')
+        # Set HOME before importing any receiver module. Keep this parent alive
+        # to clean the disposable installation, including after a failed test.
+        with tempfile.TemporaryDirectory(prefix='adsb-44-preview-') as home:
+            os.environ['HOME'] = home
+            print('Isolated Beta 4.4 preview. Temporary receiver and offline updates only.', flush=True)
+            return install(['quick','--batch','--preview'])
+    return install(args)
+
+
+def install(args):
     data = bundle()
     version = hashlib.sha256(data).hexdigest()
     with tempfile.TemporaryDirectory(prefix='adsb-install-') as work:
@@ -54,6 +68,7 @@ def run(args):
             archive.extractall(source)
         sys.path.insert(0, str(source / 'linux'))
         import receiver
+        import updater
         receiver.home()
         if args and args[0] in ('quick','soak','demo','live','existing'):
             receiver.check_runtime()
@@ -61,7 +76,7 @@ def run(args):
         action = args[0] if args else 'wizard'
         if action == 'wizard' and receiver.show_running():
             return
-        if action in ('status', 'stop', 'doctor', 'remove', 'sharing', 'autostart', '-h', '--help'):
+        if action in ('status', 'stop', 'doctor', 'remove', 'sharing', 'autostart', 'update', 'listing', '-h', '--help'):
             sys.argv = ['adsb-beta4', *args]
             receiver.main()
             return
@@ -72,6 +87,16 @@ def run(args):
             releases.mkdir(exist_ok=True)
             dest = releases / version
             current = base / 'current'
+            if current.is_symlink():
+                active=updater._link(base, 'current')
+                if updater.rank(updater.version(active)) > updater.rank(receiver.VERSION):
+                    if action == 'install':
+                        print('Keeping the newer installed version', updater.version(active))
+                        return
+                    if action in ('wizard','live','existing','quick','soak','demo'):
+                        # Do not let an old installer undo a later update.
+                        os.execv(sys.executable, [*receiver.PY,str(active/'linux/receiver.py'),*args])
+                    raise ValueError('Run this action from the newer installed version.')
             if dest.is_symlink():
                 raise ValueError('Refusing a linked release.')
             if not dest.exists():
@@ -85,12 +110,27 @@ def run(args):
                         (stage / 'linux/offline/readsb').chmod(0o700)
                     stage.rename(dest)
             if current.is_symlink() and current.resolve() != dest:
+                updater.remember_previous(base, dest)
                 switch(base, 'previous', current.readlink())
             switch(base, 'current', dest.relative_to(base))
             if action == 'install':
                 print('Installed', receiver.VERSION, 'at', current / 'linux/adsb-beta4')
                 return
-    os.execv(sys.executable, [*receiver.PY, str(dest / 'linux/receiver.py'), *args])
+    command = [*receiver.PY, str(dest / 'linux/receiver.py'), *args]
+    if '--preview' in args:
+        proc = subprocess.Popen(command, cwd=base, stdin=subprocess.DEVNULL)
+        try:
+            rc = proc.wait()
+        except KeyboardInterrupt:
+            try:
+                rc = proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                rc = proc.wait()
+        if rc:
+            raise SystemExit('Preview stopped or failed. See the check above.')
+        return
+    os.execv(sys.executable, command)
 
 
 if __name__ == '__main__':

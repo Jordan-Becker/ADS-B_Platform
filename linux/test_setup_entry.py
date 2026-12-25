@@ -76,7 +76,7 @@ class TestStart(unittest.TestCase):
                 self.assertFalse((base / 'data').exists())
                 (base / 'station.json').unlink()
 
-    def test_sample_permission_cannot_enable_full_stream(self):
+    def test_old_sharing_cannot_enable_public_listing(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(receiver, 'BASE', Path(tmp)), \
                 patch.object(receiver, 'SITE', Path(tmp)/'station.json'):
             receiver.SITE.touch()
@@ -84,10 +84,14 @@ class TestStart(unittest.TestCase):
                 (Path(tmp)/name).touch()
             self.assertFalse(receiver.sharing('rtl'))
             receiver.consent(True, 'Hill-7')
+            self.assertFalse(receiver.sharing('rtl'))
+            self.assertFalse((Path(tmp)/'share-full-v2').exists())
+            receiver.consent(True, 'Hill-7', listed=True)
             self.assertTrue(receiver.sharing('rtl'))
             for mode in ('existing','waiting','demo','stress'):
                 self.assertFalse(receiver.sharing(mode))
-            receiver.consent(False)
+            with patch('community._request', return_value=(None,0)):
+                receiver.consent(False)
             self.assertFalse(receiver.sharing('rtl'))
 
     @patch.object(receiver.subprocess, 'Popen')

@@ -9,6 +9,9 @@ import stat
 from urllib.parse import urlsplit
 
 import shared
+import updater
+import threading
+import time
 
 ASSET = re.compile(r"/dashboard/([a-zA-Z0-9_-]+\.(?:css|js|html|svg)|airspace-(?:jet|hero)\.png)")
 # Named reports only. Never map the analytics database, live registry or relay state.
@@ -47,6 +50,9 @@ def page(files, path):
     return None
 
 def handlers(files, diagnostics, stop, demo, waiting=False):
+    checking = threading.Lock()
+    last_check = 0
+    cached = None
     class Viewer(http.server.BaseHTTPRequestHandler):
         server_version='ADS-B'
         sys_version=''
@@ -64,7 +70,38 @@ def handlers(files, diagnostics, stop, demo, waiting=False):
             self.send_header('Referrer-Policy','no-referrer')
             self.send_header('Content-Security-Policy',"default-src 'self'; connect-src 'self' blob:; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; img-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:")
             super().end_headers()
+        def reply_json(self, result):
+            body=json.dumps(result,allow_nan=False,separators=(',',':')).encode()
+            self.send_response(200)
+            self.send_header('Content-Type','application/json')
+            self.send_header('Content-Length',str(len(body)))
+            self.end_headers()
+            if self.command=='GET' or self.command=='POST':
+                self.wfile.write(body)
         def do_POST(self):
+            nonlocal last_check, cached
+            if self.path=='/beta4/check-update':
+                # No browser route to install code, modify setup or specify an upstream URL.
+                if (demo or not self.valid() or self.headers.get('Origin')!='http://'+self.headers['Host']
+                        or self.headers.get('X-ADSB-Lab')!='check-update'
+                        or self.headers.get('Content-Length','0')!='0' or 'Transfer-Encoding' in self.headers):
+                    return self.send_error(403)
+                if not checking.acquire(False):
+                    return self.send_error(429)
+                try:
+                    if not last_check or time.monotonic()-last_check >= 300:
+                        last_check=time.monotonic()
+                        cached=None
+                        try:
+                            latest=updater.check(updater.version(Path(__file__).resolve().parents[1]))
+                            cached={'available':latest.version if latest else None}
+                        except (OSError,ValueError,RuntimeError):
+                            pass
+                    if cached is None:
+                        return self.send_error(503)
+                    return self.reply_json(cached)
+                finally:
+                    checking.release()
             if (self.path!='/beta4/stop' or not (demo or waiting) or not self.valid()
                     or self.headers.get('Origin')!='http://'+self.headers['Host']
                     or self.headers.get('X-ADSB-Lab')!='stop'):
@@ -92,7 +129,14 @@ def handlers(files, diagnostics, stop, demo, waiting=False):
                     self.end_headers()
                     if self.command=='GET': self.wfile.write(body)
                     return
+                if path=='/dashboard/community.json' and 'community' in files:
+                    q=urlsplit(self.path).query
+                    if q and not re.fullmatch(r'pick=[a-f0-9]{12}',q):
+                        return self.send_error(400)
+                    return self.reply_json(files['community'](q[5:] if q else None))
                 if SHARED.fullmatch(path) and files.get('shared') is not None:
+                    if 'radio' in files and not shared.has_source(files['shared']):
+                        return self.reply_json(files['radio'].snapshot())
                     if files['shared'].is_symlink(): return self.send_error(404)
                     shared.refresh(files['shared'])
                 target=page(files,path)
@@ -129,12 +173,18 @@ def enhance(web, mode):
         addon=re.sub(r'<!-- demo -->.*?<!-- end -->','',addon,flags=re.S)
     f=web/'index.html'
     html=f.read_text(encoding='utf8').replace('<main id="content"',addon+'\n<main id="content"')
-    html=html.replace('1090 MHz ADS-B receiver','Linux beta 4.3 · '+labels[mode]).replace(
+    html=html.replace('1090 MHz ADS-B receiver','Linux beta 4.4 Test 1 · '+labels[mode]).replace(
         'Interactive tar1090 aircraft map','Local aircraft scope')
     if mode in ('demo','stress'):
         html=html.replace('Live airspace','Simulated airspace')
     if mode=='waiting':
         html=html.replace('<html ', '<html data-waiting ', 1).replace('Live airspace','Airspace')
+    if mode != 'waiting':
+        html=html.replace('<html ', '<html data-local-radio ', 1)
+    if mode != 'demo':
+        update=Path(__file__).with_name('updates.html').read_text(encoding='utf8')
+        mark='<section id="page-system" class="page" hidden>'
+        html=html.replace(mark,mark+update.replace('%%TEST%%','true' if mode=='stress' else 'false'))
     f.write_text(html,encoding='utf8')
     app=web/'app.js'
     code=app.read_text().replace(r'script\.js|tar1090',r'script\.js|Local aircraft scope|tar1090')
