@@ -14,10 +14,10 @@ jobs:
       run:
         working-directory: cloudflare
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
       - name: History, access control, receiver and rollback tests
@@ -25,6 +25,10 @@ jobs:
           node build.mjs
           node --test test-*.mjs
           python3 -B -m unittest -v
+      - name: Run the Worker and D1 in the Cloudflare emulator
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund wrangler@4.177.0
+          node check-runtime.mjs
       - name: Chromium sign-in and monitor test
         run: |
           python3 -m venv "$RUNNER_TEMP/monitor-tests"
@@ -39,10 +43,10 @@ jobs:
       run:
         working-directory: cloudflare
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
       - name: Build launcher in path containing spaces
