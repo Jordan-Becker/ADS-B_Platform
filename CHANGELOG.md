@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.0-beta.4.5-test2 · Cloudflare monitor
+
+- Add an independent Workers and D1 monitor, browser test, password sign-in and optional Pi sender.
+- Record missing monitoring time separately from missing receiver check-ins.
+- Keep the existing Ubuntu monitor and public release unchanged.
+
 ## v0.1.0-beta.4.5-test1 · Private cloud monitor
 
 - Run a separate Ubuntu monitor over an SSH tunnel and compare receiver latency and availability over one hour, one day or one week.

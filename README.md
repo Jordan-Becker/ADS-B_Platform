@@ -1,4 +1,6 @@
-# ADS-B Platform · Beta 4.5 Test 1
+# ADS-B Platform · Beta 4.5 Test 2
+
+[Try the Cloudflare monitor](cloudflare/README.md) with a separate owner login, five-second check-ins and seven days of history. Test from your browser before connecting a receiver.
 
 [Set up the private cloud monitor](cloud/README.md) on a separate Ubuntu VM. Compare five-second check-ins, round-trip latency, receiver outages and monitor gaps. This test leaves your existing receiver and DNS settings alone. No public portal or new Pi image is included.
 

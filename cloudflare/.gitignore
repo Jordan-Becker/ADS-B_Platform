@@ -1,0 +1,10 @@
+assets.mjs
+node_modules/
+.wrangler/
+__pycache__/
+*.cmd
+*.json
+*.jsonc
+*.local
+.env*
+.dev.vars*
