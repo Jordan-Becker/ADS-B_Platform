@@ -91,6 +91,14 @@ class SenderTests(unittest.TestCase):
         statuses = iter(replies)
         test = self
 
+        class BrokenStream(io.BytesIO):
+            def __init__(self, failure):
+                super().__init__()
+                self.failure = failure
+
+            def readline(self, *args):
+                raise self.failure
+
         class Socket:
             data = b''
 
@@ -103,7 +111,7 @@ class SenderTests(unittest.TestCase):
                 test.clock += .125
                 status = next(statuses)
                 if isinstance(status, Exception):
-                    raise status
+                    return BrokenStream(status)
                 return io.BytesIO((f'HTTP/1.1 {status} {TOKEN}\r\n'
                                    'Location: https://example.org/\r\n\r\n').encode())
 
