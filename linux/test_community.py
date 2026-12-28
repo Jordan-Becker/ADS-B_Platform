@@ -1,5 +1,6 @@
 """Exercise the opt-in v3 client. No network, hardware or saved station required."""
 import copy
+import hashlib
 import json
 from pathlib import Path
 import socket
@@ -15,6 +16,8 @@ import community as c
 
 
 class Community(unittest.TestCase):
+    origin = 'https://example.test-account.workers.dev'
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -33,6 +36,15 @@ class Community(unittest.TestCase):
         self.relay = fake.start()
         self.conn = self.relay.return_value
         self.reply = self.conn.getresponse.return_value.__enter__.return_value
+        https = patch.object(c.http.client, 'HTTPSConnection')
+        self.addCleanup(https.stop)
+        self.https = https.start()
+        self.cloud = self.https.return_value
+        self.cloud.sock = None
+        self.ack = self.cloud.getresponse.return_value.__enter__.return_value
+        self.ack.status = 204
+        self.ack.read.return_value = b''
+        self.ack.getheader.return_value = '5'
 
     def client(self):
         self.assertTrue(c.configure(self.base, 'WingNorth'))
@@ -53,6 +65,13 @@ class Community(unittest.TestCase):
         self.reply.read.return_value = json.dumps(packet).encode()
         return packet
 
+    def pair(self):
+        client = self.client()
+        packet = dict(self.reply_for(client), cloud_url=self.origin)
+        self.reply.read.return_value = json.dumps(packet).encode()
+        client.refresh()
+        return client
+
     def test_private_upload_preferences_never_enroll(self):
         for name in ('share-enabled', 'share-full-v2', 'configured', 'sharing-choice.json'):
             (self.base / name).write_text('{"yes":true,"username":"OldName"}')
@@ -63,7 +82,8 @@ class Community(unittest.TestCase):
         self.relay.assert_not_called()
 
     def test_demo_stress_existing_waiting_and_test_mode_always_local(self):
-        self.client()
+        self.pair()
+        self.relay.reset_mock()
         with patch.object(threading.Thread, 'start', side_effect=AssertionError):
             for mode in ('waiting', 'demo', 'stress', 'existing'):
                 self.assertEqual(c.start(self.base, mode, self.base, self.stop)()['state'], 'off')
@@ -74,6 +94,157 @@ class Community(unittest.TestCase):
         self.assertTrue(all(c.self_test().values()))
         self.relay.assert_not_called()
         self.connections.assert_not_called()
+        self.https.assert_not_called()
+
+    def test_existing_listing_needs_reconfirmation_even_if_relay_sends_url(self):
+        listing = dict(name='WingNorth', token='a'*64)
+        c._write_private(self.base, c.CONSENT, listing)
+        with patch.object(threading, 'Thread') as thread:
+            legacy = c.start(self.base, 'rtl', self.base, self.stop)
+            self.assertEqual([x.kwargs['name'] for x in thread.call_args_list], ['community-listing'])
+        packet = dict(self.reply_for(legacy), cloud_url=self.origin)
+        self.reply.read.return_value = json.dumps(packet).encode()
+        legacy.refresh()
+        self.assertNotIn('X-ADSB-Monitor', self.conn.request.call_args.args[3])
+        self.assertEqual(legacy()['state'], 'live')
+        self.assertFalse((self.base / c.MONITOR).exists())
+        self.assertFalse(c.monitoring(self.base))
+        client = self.pair()
+        self.assertEqual(client.own, legacy.own)
+        self.assertTrue(c.monitoring(self.base))
+        with patch.object(threading, 'Thread') as thread:
+            c.start(self.base, 'rtl', self.base, self.stop)
+            self.assertEqual({x.kwargs['name'] for x in thread.call_args_list},
+                             {'community-listing', 'community-monitor'})
+
+    def test_old_relay_still_serves_maps_without_monitor_endpoint(self):
+        client = self.client()
+        self.reply_for(client)
+        client.refresh()
+        self.assertIn('X-ADSB-Monitor', self.conn.request.call_args.args[3])
+        self.assertEqual(len(client()['receivers'][0]['rows']), 3)
+        self.assertNotIn('cloud', client())
+        with patch.object(self.stop, 'wait', side_effect=lambda _: self.stop.set()):
+            client.run_monitor()
+        self.https.assert_not_called()
+
+    def test_pairing_is_private_and_uses_separate_keys(self):
+        client = self.pair()
+        path = self.base / c.MONITOR
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        record = json.loads(path.read_text())
+        self.assertEqual(record['url'], self.origin)
+        self.assertRegex(record['token'], '^[a-f0-9]{64}$')
+        self.assertNotEqual(record['token'], client.identity[1])
+        self.assertNotIn(client.identity[1], path.read_text())
+        headers = self.conn.request.call_args.args[3]
+        digest = hashlib.sha256(record['token'].encode('ascii')).hexdigest()
+        self.assertEqual(headers['X-ADSB-Monitor'], digest)
+        self.assertNotIn(record['token'], str(self.conn.request.call_args))
+        for private in (self.origin, record['token'], digest, client.identity[1]):
+            self.assertNotIn(private, json.dumps(client()))
+        c.configure(self.base, 'Renamed')
+        self.assertEqual(c._monitor(self.base, c._consent(self.base)), (record['token'], self.origin))
+        self.assertEqual(c._monitor(self.base, client.identity), ('', ''))
+        path.chmod(0o644)
+        self.assertFalse(c.monitoring(self.base))
+        path.chmod(0o600)
+        backup = self.base / 'old'
+        path.rename(backup)
+        path.symlink_to(backup)
+        self.assertFalse(c.monitoring(self.base))
+        path.unlink()
+        path.hardlink_to(backup)
+        self.assertFalse(c.monitoring(self.base))
+        path.unlink()
+        for invalid in (dict(record, name='Other'), dict(record, name='Renamed', token=client.identity[1]),
+                        dict(record, name='Renamed', listing='d'*64),
+                        dict(record, name='Renamed', url='https://example.org')):
+            c._write_private(self.base, c.MONITOR, invalid)
+            self.assertFalse(c.monitoring(self.base))
+
+    def test_origin_only_from_valid_pinned_response(self):
+        client = self.client()
+        packet = self.reply_for(client)
+        bad = dict(packet, cloud_url=self.origin, generated=self.now-31)
+        self.reply.read.return_value = json.dumps(bad).encode()
+        with self.assertRaises(ValueError):
+            client.refresh()
+        self.assertEqual(c._monitor(self.base, client.identity)[1], '')
+        for url in [self.origin.replace('https:', 'http:'), self.origin + '.evil.invalid',
+                    self.origin + ':443', self.origin + '/go', self.origin + '?other',
+                    self.origin + '#other', self.origin.replace('example', 'user@example'),
+                    self.origin.replace('example.', ''), 'https://127.0.0.1', {}, None]:
+            self.reply.read.return_value = json.dumps(dict(packet, cloud_url=url)).encode()
+            client.refresh()
+            self.assertEqual(c._monitor(self.base, client.identity)[1], '')
+            self.assertEqual(client()['state'], 'live')
+        self.https.assert_not_called()
+
+    def test_cached_endpoint_works_during_relay_outage_and_adapts_start_to_start(self):
+        self.pair()
+        client = c._Client(self.base, self.base, self.stop, c._consent(self.base))
+        self.conn.connect.side_effect = OSError('offline')
+        with self.assertRaises(OSError):
+            client.refresh()
+        stamp, sends = [0.0], []
+        def send(*args):
+            sends.append(stamp[0])
+            stamp[0] += .125
+        def wait(seconds):
+            stamp[0] += seconds
+            if len(sends) == 3:
+                self.stop.set()
+        self.cloud.request.side_effect = send
+        self.ack.getheader.side_effect = ['5', '1', '120']
+        with patch.object(c.time, 'monotonic', side_effect=lambda: stamp[0]), \
+                patch.object(self.stop, 'wait', side_effect=wait):
+            client.run_monitor()
+        self.assertEqual(sends, [0, 5, 6])
+        self.assertEqual(stamp[0], 126)
+        self.https.assert_called_once_with(self.origin[8:], timeout=5)
+        self.ack.getheader.assert_called_with('X-ADSB-Interval')
+        for i, call in enumerate(self.cloud.request.call_args_list):
+            method, path, body, headers = call.args
+            self.assertEqual((method, path), ('POST', '/api/pulse'))
+            self.assertEqual(headers, {'Authorization': 'Bearer '+client.cloud_token,
+                                       'X-ADSB-Adaptive': '1', 'Content-Type': 'application/json'})
+            self.assertEqual(json.loads(body), dict(healthy=True, aircraft=3, rtt_ms=125 if i else None))
+        self.assertEqual(json.loads(c._cloud_body(self.doc, self.now+31, None)),
+                         dict(healthy=False, aircraft=0, rtt_ms=None))
+
+    def test_monitor_stops_when_listing_revoked_during_tls_even_if_relay_down(self):
+        client = self.pair()
+        self.reply.status = 503
+        self.cloud.connect.side_effect = lambda: self.assertFalse(c.configure(self.base))
+        with self.assertRaises(ValueError):
+            client._check_in(self.cloud, self.origin, 77)
+        client.run_monitor()
+        self.cloud.request.assert_not_called()
+        self.assertFalse((self.base / c.MONITOR).exists())
+        self.assertNotIn('X-ADSB-Monitor', self.conn.request.call_args.args[3])
+        self.assertEqual(client()['state'], 'off')
+        self.assertNotEqual(self.client().cloud_token, client.cloud_token)
+
+    def test_monitor_rejects_redirects_bad_intervals_and_backs_off(self):
+        client = self.pair()
+        for value in ('', None, '0', '-1', '121', '10.0', '5, 5', '1200'):
+            self.ack.getheader.return_value = value
+            with self.assertRaises(ValueError):
+                client._check_in(self.cloud, self.origin, None)
+        self.ack.status = 302
+        self.cloud.reset_mock()
+        waits = []
+        def wait(seconds):
+            waits.append(seconds)
+            if len(waits) == 6:
+                self.stop.set()
+        with patch.object(self.stop, 'wait', side_effect=wait):
+            client.run_monitor()
+        self.assertEqual(waits, [5, 10, 20, 40, 60, 60])
+        self.assertEqual(self.https.call_count, len(waits))
+        self.assertEqual({x.args[0] for x in self.https.call_args_list}, {self.origin[8:]})
+        self.ack.getheader.assert_not_called()
 
     def test_invalid_consent_fails_closed(self):
         self.client()
@@ -213,6 +384,41 @@ class Community(unittest.TestCase):
         view = c._snapshot(packet, client.own, pulse, cache, self.now)
         self.assertFalse(view['receivers'][1]['rows'])
         self.assertNotIn(key, cache)
+
+    def test_cloud_history_is_bounded_and_filtered_without_changing_map(self):
+        client = self.client()
+        packet = self.reply_for(client)
+        at = self.now - .25
+        row = dict(id=client.own, name='WingNorth', online=True, awaiting=False, healthy=True,
+                   last=at-1, since=at-3600, interval_s=5, deadline=at+9, missed=0,
+                   aircraft=3, rtt_ms=42, pulses_today=299, uptime1=99.99, uptime24=99.99, uptime7=None,
+                   down1=.25, down24=.25, down7=.25, unknown1=0, unknown24=0, unknown7=12.5,
+                   outages=[[at-19.25, at-19]], series=[[at-60, 42.6, 99.9], [at, None, None]])
+        monitor = dict(unknown1=0, unknown24=0, unknown7=12.5, gaps=[[at-90000, at-89987.5]])
+        cloud = dict(generated=at, receivers=[dict(row, details='private'), dict(row, id='f'*12),
+                                             dict(row, id='222222222222', name='Private')],
+                     monitor=dict(monitor, service='private'), token='private')
+        self.reply.read.return_value = json.dumps(dict(packet, cloud=cloud, cloud_url=self.origin)).encode()
+        client.refresh()
+        doc = client()
+        self.assertEqual(doc['cloud'], dict(generated=at, receivers=[row], monitor=monitor))
+        self.assertNotIn('private', json.dumps(doc))
+        self.assertNotIn(self.origin, json.dumps(doc))
+        self.assertEqual(doc['receivers'][0]['aircraft'], 3)
+        self.assertEqual(len(doc['receivers'][0]['rows']), 3)
+        self.assertEqual(doc['receivers'][0]['uptime24'], 100)
+        for bad in (dict(cloud, generated=self.now-121), dict(cloud, receivers=[row]*21),
+                    dict(cloud, monitor=dict(monitor, gaps=[[at-20, None]])), None, 'secret',
+                    *(dict(cloud, receivers=[dict(row, **change)]) for change in [
+                        dict(healthy=1), dict(last=True), dict(aircraft=100001), dict(missed=3),
+                        dict(rtt_ms=float('nan')), dict(uptime24=101), dict(pulses_today=-1),
+                        dict(series=[[at, 1, 1]]*61), dict(series=[[at, 'private', 3]]),
+                        dict(outages=[[at-20, at]]*13)])):
+            self.reply.read.return_value = json.dumps(dict(packet, cloud=bad)).encode()
+            client.refresh()
+            self.assertNotIn('cloud', client())
+            self.assertEqual(len(client()['receivers'][0]['rows']), 3)
+        self.assertNotIn('cloud', self.demo)
 
     def test_wrong_identity_stale_oversized_and_redirected_responses_rejected(self):
         client = self.client()

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.0-beta.4.5-test3 · Adaptive Cloudflare monitoring
+
+- Retire the standalone Ubuntu checker. Preserve existing Cloudflare history and receiver keys.
+- Split one check per second across active senders. Count downtime from the second missed check and distinguish observer gaps.
+- Add voluntary enrollment through the community relay and show Cloudflare history, latency and two-decimal uptime in Shared.
+
 ## v0.1.0-beta.4.5-test2 · Cloudflare monitor
 
 - Add an independent Workers and D1 monitor, browser test, password sign-in and optional Pi sender.

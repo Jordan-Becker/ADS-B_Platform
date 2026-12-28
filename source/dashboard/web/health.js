@@ -187,7 +187,8 @@
     for(const row of rows){
       const seconds=row.up+row.down;
       const pct=seconds?100*row.up/seconds:null;
-      const uptime=seconds&&row.down&&pct>=99.995?'>99.99%':value(pct,'%',2);
+      const uptime=!Number.isFinite(pct)?'—':row.down&&pct>99.99?'>99.99%':
+        row.up&&pct<.01?'<0.01%':pct.toFixed(2)+'%';
       const bars=group('shx-bars');
       const status=row.current===1?'Connected':row.current===0?'Offline':'Unknown';
       const label=el('strong','shx-name',row.name);

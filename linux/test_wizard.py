@@ -332,6 +332,14 @@ class TestWizard(unittest.TestCase):
                 self.assertEqual(list(self.r.BASE.iterdir()), [])
 
     def test_listing_requires_separate_approval(self):
+        inputs = iter([*self.coordinates, 'BUILD', '7', 'Hill-7', '2', '2'])
+        lines = []
+        plan = wizard._plan(self.r, 'live', lambda _: next(inputs), lines.append)
+        self.assertTrue(plan.listed)
+        summary = '\n'.join(lines)
+        for term in ('nickname', 'decoder health', 'aircraft count', 'heartbeat timing',
+                     'Cloudflare', 'no coordinates or raw messages', 'while listed'):
+            self.assertLess(summary.index(term), summary.index('2   Save and list'))
         self.assertTrue(self.setup_inputs('1', *self.coordinates, 'BUILD', '7', 'Hill-7', '2', '2'))
         self.r.consent.assert_called_once_with(True, 'Hill-7', listed=True)
 

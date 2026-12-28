@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send a private ADS-B receiver heartbeat to a Cloudflare Worker every 5 seconds.
+"""Send a private ADS-B receiver heartbeat at the Cloudflare Worker's requested interval.
 
 Keep the JSON config private (chmod 600 on the Pi). Set url to your Worker's
 HTTPS origin, token to the receiver's 64 lowercase hex characters, and optionally
@@ -20,7 +20,9 @@ import time
 from typing import Optional
 
 
-PERIOD = 5
+FALLBACK = 5
+TIMEOUT = 5
+MAX_INTERVAL = 120
 MAX_RETRY = 60
 MAX_BYTES = 8 * 1024 * 1024
 LABEL = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
@@ -82,11 +84,21 @@ def decoder(path, now):
         return False, None
 
 
+def interval_seconds(response):
+    # An older Worker has no interval header. Reject duplicate, non-integral
+    # or out-of-range values before using the reply as a timer.
+    value = response.getheader('X-ADSB-Interval', '').strip()
+    if re.fullmatch('[1-9][0-9]{0,2}', value) and int(value) <= MAX_INTERVAL:
+        return int(value)
+    return FALLBACK
+
+
 def pulse(connection, config, previous_rtt):
     healthy, count = decoder(config.aircraft_path, time.time())
     body = json.dumps(dict(rtt_ms=previous_rtt, healthy=healthy, aircraft=count),
                       separators=(',', ':'), allow_nan=False).encode('ascii')
-    headers = {'Authorization': 'Bearer ' + config.token, 'Content-Type': 'application/json'}
+    headers = {'Authorization': 'Bearer ' + config.token, 'Content-Type': 'application/json',
+               'X-ADSB-Adaptive': '1'}
     # Exclude DNS, TCP and TLS setup. HTTPConnection does not follow redirects.
     if connection.sock is None:
         connection.connect()
@@ -94,21 +106,21 @@ def pulse(connection, config, previous_rtt):
     connection.request('POST', '/api/pulse', body=body, headers=headers)
     with connection.getresponse() as response:
         if response.status != 204:
-            return response.status, None, healthy
+            return response.status, None, healthy, None, None
+        interval = interval_seconds(response)
         if response.read(1):  # Drain the empty reply before reusing the connection.
             raise http.client.HTTPException('Unexpected body in 204 response.')
     rtt = round((time.monotonic() - started) * 1000)
-    return 204, rtt if 0 <= rtt <= 60000 else None, healthy
+    return 204, rtt if 0 <= rtt <= 60000 else None, healthy, interval, started + interval
 
 
 def run(config, stop, once=False):
-    connection = http.client.HTTPSConnection(config.host, timeout=PERIOD)
-    retry, rtt, online = PERIOD, None, False
+    connection = http.client.HTTPSConnection(config.host, timeout=TIMEOUT)
+    retry, rtt, online = FALLBACK, None, False
     try:
         while not stop.is_set():
-            start = time.monotonic()
             try:
-                status, rtt, healthy = pulse(connection, config, rtt)
+                status, rtt, healthy, interval, due = pulse(connection, config, rtt)
             except (OSError, http.client.HTTPException, ValueError):
                 # Exceptions and remote response text may contain confidential data.
                 status = None
@@ -125,7 +137,7 @@ def run(config, stop, once=False):
                     return 1
                 print(f'Retrying in {retry} seconds.', file=sys.stderr, flush=True)
                 stop.wait(retry)
-                retry = min(MAX_RETRY, 2 * retry)
+                retry = max(retry, min(MAX_RETRY, 2 * retry))
                 continue
             if not online:
                 print('PASS - Worker acknowledged the heartbeat.', flush=True)
@@ -133,8 +145,10 @@ def run(config, stop, once=False):
                     print('Decoder data unavailable or stale. Check the readsb file.', flush=True)
             if once:
                 return 0
-            online, retry = True, PERIOD
-            stop.wait(max(0, start + PERIOD - time.monotonic()))
+            # Anchor to each actual POST start. A slow handshake or late
+            # response cannot queue up missed sends or compress later periods.
+            online, retry = True, max(FALLBACK, interval)
+            stop.wait(max(0, due - time.monotonic()))
     finally:
         connection.close()
     return 0

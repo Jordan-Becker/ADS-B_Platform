@@ -1,4 +1,4 @@
-# Linux and WSL · Beta 4.4 Test 1
+# Linux and WSL · Beta 4.5 Test 3
 
 ## Guided installation
 
@@ -6,7 +6,7 @@
 
 - **Windows 11** — Double-click **Setup-Windows.cmd** from the extracted folder. Select a WSL 2 installation by number. If needed, accept the Ubuntu 24.04 installation, restart if Windows requests it and create a regular Linux username and password. Reopen the installer after a restart.
 - **Linux** — Choose **Run in Terminal** for **Setup-Linux.sh**. On a headless system run `sh Setup-Linux.sh` from the extracted directory as a regular user. The wizard offers USB, local readsb, diagnostics, feeder planning and optional practice.
-- **Packaged downloads from Actions** — Double-click **ADS-B-Beta4-4-Test1.cmd** on Windows. On Linux use `python3 ADS-B-Beta4-4-Test1.py` from the extracted folder. Both open guided setup by default.
+- **Packaged downloads from Actions** — Double-click **ADS-B-Beta4-5-Test3.cmd** on Windows. On Linux use `python3 ADS-B-Beta4-5-Test3.py` from the extracted folder. Both open guided setup by default.
 
 Choose a local receiver and enter the antenna position. Choose **1** at the decoder prompt for guided build dependencies on Ubuntu or Debian. This step needs internet and a Linux password.
 
@@ -14,7 +14,7 @@ At **Feeder networks**, press Enter to keep the checked choices, type a complete
 
 If you keep **7**, choose a **Community username**. Use a nickname such as `Hill_7`. Other participants see your name and summaries only if you confirm listing. Use 3–24 English letters, digits, underscores or hyphens, starting with a letter or digit. Keep your location and personal details out of the name. No password or account is required.
 
-At the [receiver startup prompt](#running-the-receiver), press **Enter** for the recommended option or type a different number. Native Linux defaults to **4** when boot startup is available. WSL defaults to **1**. Review the settings. Press **1** to save privately or **2**, when offered, to save and list your receiver. Pressing Enter at this final confirmation cancels setup.
+At the [receiver startup prompt](#running-the-receiver), press **Enter** for the recommended option or type a different number. Native Linux defaults to **4** when boot startup is available. WSL defaults to **1**. Review the settings. Press **1** to save privately or **2**, when offered, to save and list your receiver with [Cloudflare monitoring](#community-sharing). Pressing Enter at this final confirmation cancels setup.
 
 The browser should open automatically on a desktop. You can also use the printed local address. Reopen the installer to reuse your station or open a running dashboard.
 
@@ -56,7 +56,7 @@ Use a regular account on 64-bit Linux with Python 3.10 or newer, SQLite, time zo
 
 ## Temporary preview
 
-From an extracted offline build, use `ADS-B-Beta4-4-Test1.cmd both` for two three-minute trials on Ubuntu and Debian. Use `preview Ubuntu` or `preview Debian` for one trial. With the native Linux offline build use `python3 ADS-B-Beta4-4-Test1.py preview`. This runs in a disposable home, skips the systemd test and removes its files on exit. Windows saves a report beside the launcher. On Linux download the report from Receiver checks during the preview.
+From an extracted offline build, use `ADS-B-Beta4-5-Test3.cmd both` for two three-minute trials on Ubuntu and Debian. Use `preview Ubuntu` or `preview Debian` for one trial. With the native Linux offline build use `python3 ADS-B-Beta4-5-Test3.py preview`. This runs in a disposable home, skips the systemd test and removes its files on exit. Windows saves a report beside the launcher. On Linux download the report from Receiver checks during the preview.
 
 Check **Shared** for five simulated aircraft, two online receivers and one offline. Use the seven-day view to check time without monitoring. Under **System** select **View test results** for the [offline update rehearsal](../docs/updater.md). The preview does not install an update, contact the relay or check GitHub.
 
@@ -69,17 +69,17 @@ Sign in to GitHub. Open a successful [Linux and WSL test run](https://github.com
 **With both Ubuntu and Debian ready**, the following command runs both trials in sequence without using APT.
 
 ```cmd
-ADS-B-Beta4-4-Test1.cmd compare Ubuntu Debian
+ADS-B-Beta4-5-Test3.cmd compare Ubuntu Debian
 ```
 
 1. Run `wsl --list --verbose` to see installed distributions. Use WSL 2. List available downloads with `wsl --list --online`.
 2. To add Debian alongside Ubuntu, run `wsl --install -d Debian`. Finish setting up a regular Linux user, then enter `exit` to return to Command Prompt. If Debian is already installed, skip this step.
-3. With the Windows launcher and distributions named Ubuntu and Debian, run `ADS-B-Beta4-4-Test1.cmd test`. It installs Python and supporting packages in Debian through APT only if the library check fails. To skip automatic setup or specify other installed names, use `compare Ubuntu Debian` or `compare Ubuntu-24.04 Debian` instead.
+3. With the Windows launcher and distributions named Ubuntu and Debian, run `ADS-B-Beta4-5-Test3.cmd test`. It installs Python and supporting packages in Debian through APT only if the library check fails. To skip automatic setup or specify other installed names, use `compare Ubuntu Debian` or `compare Ubuntu-24.04 Debian` instead.
 4. Look for **PASS** beside both distributions and review the two JSON files saved beside the launcher. Each includes the distribution, release, CPU, Python version, systemd details, test results and any skipped service check.
 
-The comparison checks both distributions before starting. It runs two three-minute trials in sequence and closes their dashboards automatically. Each Linux account has its own installation and local history. The launcher leaves the default distribution unchanged. If Python or runtime packages are missing on Debian or Ubuntu, `ADS-B-Beta4-4-Test1.cmd deps Debian` explicitly updates APT indexes and installs Python 3, tzdata, zlib and Zstandard as root in the named distribution. That step needs Internet access. Repeat the comparison afterward.
+The comparison checks both distributions before starting. It runs two three-minute trials in sequence and closes their dashboards automatically. Each Linux account has its own installation and local history. The launcher leaves the default distribution unchanged. If Python or runtime packages are missing on Debian or Ubuntu, `ADS-B-Beta4-5-Test3.cmd deps Debian` explicitly updates APT indexes and installs Python 3, tzdata, zlib and Zstandard as root in the named distribution. That step needs Internet access. Repeat the comparison afterward.
 
-For one interactive run, use `ADS-B-Beta4-4-Test1.cmd quick Debian`. Other installed distributions can be selected the same way. Use the name from `wsl --list --verbose`. The launcher accepts names starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. For a custom name with spaces, run the Python package from inside the distribution. Omitting the name selects Ubuntu. With no arguments the launcher opens guided installation. Timed tests require an explicit command. WSL tests exercise Linux software. USB reception and actual startup on receiver hardware require separate checks.
+For one interactive run, use `ADS-B-Beta4-5-Test3.cmd quick Debian`. Other installed distributions can be selected the same way. Use the name from `wsl --list --verbose`. The launcher accepts names starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. For a custom name with spaces, run the Python package from inside the distribution. Omitting the name selects Ubuntu. With no arguments the launcher opens guided installation. Timed tests require an explicit command. WSL tests exercise Linux software. USB reception and actual startup on receiver hardware require separate checks.
 
 [Microsoft WSL commands](https://learn.microsoft.com/windows/wsl/basic-commands)
 
@@ -88,7 +88,7 @@ For one interactive run, use `ADS-B-Beta4-4-Test1.cmd quick Debian`. Other insta
 Run this in the download or extracted folder as your normal account.
 
 ```sh
-python3 ADS-B-Beta4-4-Test1.py quick
+python3 ADS-B-Beta4-5-Test3.py quick
 ```
 
 Replace `quick` with `soak` for one hour. Add `--batch` to a timed Python command to close automatically. Exit code zero means the run passed. A stopped, failed or interrupted batch run returns a nonzero result. Without arguments, the Python installer opens guided setup.
@@ -133,7 +133,7 @@ Each receiver mode indexes its own local archive. The first run can take longer 
 
 ## Real receiver setup
 
-Run `python3 ADS-B-Beta4-4-Test1.py wizard` from the extracted folder or `ADS-B-Beta4-4-Test1.cmd wizard Ubuntu` in Windows Command Prompt. USB checks and feeder planning return to the main menu.
+Run `python3 ADS-B-Beta4-5-Test3.py wizard` from the extracted folder or `ADS-B-Beta4-5-Test3.cmd wizard Ubuntu` in Windows Command Prompt. USB checks and feeder planning return to the main menu.
 
 | Choice | What it does |
 | --- | --- |
@@ -152,11 +152,15 @@ For USB, BUILD downloads the pinned readsb source and compiles a separate USB-ca
 
 ### Community sharing
 
-On Linux choose **7** in the network list and a nickname. This preference alone leaves listing off. At the final USB prompt, **1** saves privately and **2** lists your receiver. A saved Beta 4.3 choice does not grant permission to list your receiver. Review listing later in Linux menu **8**. In the feeder editor use `SAVE` to save privately or `JOIN` to list. Waiting, existing readsb and tests do not upload community data.
+On Linux or WSL choose **7** in the network list and a nickname. This preference alone leaves listing off. At the final USB prompt, **1** saves privately and removes any current listing. **2** lists your receiver and enables Cloudflare monitoring. In the feeder editor use `SAVE` to save privately or `JOIN` to list. Waiting, existing readsb, simulation and tests do not upload community data.
+
+**Upgrading?** Older saved preferences stay private. A previously approved listing keeps its map sharing, with Cloudflare monitoring off. To opt in, stop live reception and choose Linux menu **8** → **1**. Review the data shared and type `JOIN`, or confirm **2** during live USB setup. No separate account, key or service address is needed.
 
 The listed USB client sends the project relay at `adsbplatform.duckdns.org` a nickname, receiver health, round-trip time, count and summaries of up to 150 recent aircraft over pinned HTTPS. Summaries can include aircraft addresses, callsigns, positions, altitudes, speeds, tracks and approximate ages. Participants see this information and receiver availability. A random local credential identifies the listing. Usernames are unverified. The relay sees connection IPs and coverage can suggest an area. Receiver coordinates, raw messages, received signal samples, precise local timestamps and recordings stay on your device.
 
-**Shared** can show a single participant or combined traffic. Matching aircraft addresses count once. Other receivers refresh in rotation, so combined totals can be incomplete. Stale traffic expires. Monitoring gaps mean the relay could not verify receiver status. Round-trip time measures the link to the relay.
+The relay registers your nickname with the operator’s Cloudflare service. Your receiver sends that service decoder health, aircraft count and heartbeat timing over HTTPS. This heartbeat contains no coordinates, aircraft identities or raw messages. Cloudflare can see the connection IP. The receiver saves a separate random credential and service address privately after pairing. Monitoring resumes on each live USB start while listed. Once paired, it continues through relay outages. The service adjusts the interval between heartbeats.
+
+**Shared** can show a single participant or combined traffic. Matching aircraft addresses count once. Other receivers refresh in rotation, so combined totals can be incomplete. Stale traffic expires. The cloud round-trip time measures the receiver’s link to the monitoring service. A monitoring gap means that receiver availability could not be verified.
 
 Stop live reception and choose **Community listing and privacy** to leave. If relay removal fails, local uploads stop and you can retry removal once online. Rolling back to an older Linux release may restore its previous upload behavior. Review [update and rollback](../docs/updater.md) before restarting.
 

@@ -1,21 +1,28 @@
 'use strict';
 (() => {
   const steps = {1:10, 24:240, 168:1800};
+  const pollMs = 30000;
   const finite = Number.isFinite;
+  const validInterval = n => Number.isInteger(n) && n >= 1 && n <= 120;
   const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
   const sum = (rows, k) => rows.reduce((s, r) => s + r[k], 0);
   const ms = x => finite(x) ? Number(x.toFixed(1)) + ' ms' : '—';
   const pct = x => !finite(x) ? '—' : x > 99.99 && x < 100 ? '>99.99%' :
-    x > 0 && x < .01 ? '<0.01%' : Number(x.toFixed(2)) + '%';
+    x > 0 && x < .01 ? '<0.01%' : x.toFixed(2) + '%';
   function duration(n) {
+    if (n > 0 && n < .001) return '<1 ms';
+    if (n > 0 && n < 1) return Math.round(n*1000)+' ms';
+    n = n < 60 ? Math.round(n*10)/10 : Math.floor(n);
     if (n < 60) return n + 's';
     if (n < 3600) return Math.floor(n/60)+'m '+n%60+'s';
     return Math.floor(n/3600)+'h '+ Math.floor(n%3600/60)+'m';
   }
-  function link(r, now) {
+  // Status and misses describe a single Worker snapshot. A client-side
+  // countdown would count misses while successful check-ins are in flight.
+  function link(r) {
     if (r.awaiting) return ['Checking', 'neutral'];
-    if (!r.online || now-r.last >= 30) return ['Offline', 'bad'];
-    return now-r.last >= 15 ? ['Delayed', 'warn'] : ['Online','good'];
+    if (!r.online || r.missed === 2) return ['Offline', 'bad'];
+    return r.missed === 1 ? ['Delayed', 'warn'] : ['Online','good'];
   }
   function totals(rows) {
     const monitored = sum(rows, 'monitored_s'), down = sum(rows,'down_s'), unknown = sum(rows,'unknown_s');
@@ -42,13 +49,15 @@
   }
   function usable(doc, hours, demo, now) {
     return !!doc && doc.preview === demo && doc.hours === hours &&
-      Number.isInteger(doc.generated) && Math.abs(doc.generated-now) < 30 &&
+      finite(doc.generated) && Math.abs(doc.generated-now) < 30 &&
       Array.isArray(doc.monitor_gaps) && Array.isArray(doc.receivers) &&
-      doc.receivers.every(r => typeof r.name==='string' && Number.isInteger(r.last) &&
+      doc.receivers.every(r => typeof r.name==='string' && finite(r.last) &&
+        (r.interval_s == null || validInterval(r.interval_s)) &&
+        (r.missed == null || [0,1,2].includes(r.missed)) &&
         typeof r.online === 'boolean' && Array.isArray(r.series) && Array.isArray(r.outages));
   }
   if (typeof document === 'undefined') {
-    if (typeof module !== 'undefined') module.exports = {link,totals,series,usable,pct};
+    if (typeof module !== 'undefined') module.exports = {link,totals,series,usable,pct,duration};
     return;
   }
   const get = id => document.getElementById(id);
@@ -60,8 +69,10 @@
   };
   const shortTime = new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'});
   const dateTime = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
+  const precise = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3});
   const stamp = t => dateTime.format(t*1000);
-  const now = () => Math.floor(Date.now()/1000);
+  const eventTime = t => Number.isInteger(t) ? stamp(t) : precise.format(Math.round(t*1000));
+  const now = () => Date.now()/1000;
   const demo = location.pathname==='/demo';
   if (demo) {
     get('switch').textContent = 'Exit demo';
@@ -75,6 +86,7 @@
   const picker = get('receiver'), slider = get('bucket');
   function message(text, badge, tone='neutral') {
     if (!data) get('stamp').textContent='';
+    get('accepted').hidden=true;
     get('connection').textContent = badge;
     get('connection').className = 'badge '+tone;
     get('notice').textContent = text;
@@ -116,11 +128,15 @@
   function tables(rows) {
     const t=data.generated;
     get('reset').hidden=!selected;
-    table('receivers',['Receiver','Link','Last seen','Round trip','Decoder','Aircraft','Uptime'],rows.map(r => {
+    table('receivers',['Receiver','Link','Interval','Missed','Last seen','Round trip','Decoder','Aircraft','Uptime'],rows.map(r => {
       const name=el('button',r.name,'name');
       name.onclick=() => { select(r.name); picker.focus(); };
-      const [state,cls]=link(r,t);
-      return [name,el('span',state,'badge '+cls),duration(Math.max(0,t-r.last))+' ago',ms(r.rtt_ms),
+      const [state,cls]=link(r);
+      const badge=el('span',state,'badge '+cls);
+      if (finite(r.deadline)) badge.title='Offline threshold · '+eventTime(r.deadline);
+      const missed=r.awaiting || r.missed==null?'—':el('span',r.missed+' / 2',cls);
+      return [name,badge,validInterval(r.interval_s)?r.interval_s+'s':'—',missed,
+        duration(Math.max(0,t-r.last))+' ago',ms(r.rtt_ms),
         r.healthy==null?'—':r.healthy?'Fresh':el('span','Stale','warn'),String(r.aircraft ?? '—'),
         r.unknown_s ? 'Unknown' : pct(r.uptime)];
     }));
@@ -129,7 +145,7 @@
     events.sort((a,b) => b[0]-a[0]);
     if (events.length) {
       table('events',['Event','Source','Start','End','Duration'],events.slice(0,60).map(([a,b,type,name]) =>
-        [el('span',type,type==='Offline'?'bad':'warn'),name,stamp(a),b==null?'Ongoing':stamp(b),duration((b??t)-a)]));
+        [el('span',type,type==='Offline'?'bad':'warn'),name,eventTime(a),b==null?'Ongoing':eventTime(b),duration((b??t)-a)]));
       if (events.length>60) get('events').append(el('p','Showing the 60 most recent events.'));
     } else get('events').replaceChildren(el('p','No outages or gaps recorded in this period.'));
   }
@@ -148,15 +164,15 @@
       return;
     }
     const max=k===2?100: Math.max(10,Math.ceil(Math.max(...values)/10)*10);
-    const left=46, right=w-9, bottom=h-26;
+    const left=k===2?64:46, right=w-9, bottom=h-26;
     const x=i=>points.length===1 ? right : left+(right-left)*i/(points.length-1);
     const y=n=>bottom-(bottom-12)*n/max;
-    const unit=k===1?' ms':'%';
+    const format=k===1?ms:pct;
     const a=vector('svg',{viewBox:'0 0 '+w+' '+h,role:'img',
-      'aria-label':(k===1?'Round trip':'Uptime')+' from '+Math.min(...values)+unit+' to '+Math.max(...values)+unit+'. Use the time slider for details.'});
+      'aria-label':(k===1?'Round trip':'Uptime')+' from '+format(Math.min(...values))+' to '+format(Math.max(...values))+'. Use the time slider for details.'});
     for (const n of [0,max/2,max]) {
       a.append(vector('path',{class:'grid',d:'M'+left+' '+y(n)+'H'+right}),
-        vector('text',{x:left-7,y:y(n)+4,'text-anchor':'end'},n+(k===2?'%':'')));
+        vector('text',{x:left-7,y:y(n)+4,'text-anchor':'end'},k===2?pct(n):n));
     }
     for (const i of new Set([0,points.length-1])) {
       const ts=points[i][0]*1000;
@@ -196,8 +212,13 @@
     message(names.length?'':'No receiver has checked in yet.', demo?'Simulated':'Connected',demo?'warn':'good');
     if (!names.length) return;
     const rows=data.receivers.filter(r=>!selected||selected===r.name);
+    if (!demo && rows.every(r=>Number.isSafeInteger(r.pulses_today) && r.pulses_today>=0)) {
+      get('accepted').textContent='Accepted check-ins since midnight UTC or upgrade · '+
+        rows.map(r=>r.name+' '+r.pulses_today.toLocaleString()).join(' · ');
+      get('accepted').hidden=false;
+    }
     const stats=totals(rows);
-    const [state,tone]=link(rows[0],data.generated);
+    const [state,tone]=link(rows[0]);
     const gaps=data.monitor_gap_s ?? data.monitor_gaps.reduce((s,[a,b])=>s+((b??data.generated)-a),0);
     const scope=hours===168?'7 days':hours===24?'24 hours':'1 hour';
     get('summary').replaceChildren(
@@ -222,7 +243,7 @@
   let test=null, poll, leaving=false;
   function stopTest(reason,failed=false) {
     if (!test) return;
-    clearInterval(test.timer);
+    clearTimeout(test.timer);
     test.request?.abort();
     test=null;
     action.textContent='Start browser test';
@@ -256,20 +277,26 @@
     try {
       const start=performance.now();
       const res=await fetch('/api/browser',{method:'POST',cache:'no-store',
-        headers:{'Content-Type':'application/json','X-ADSB-Check':'browser'},
+        headers:{'Content-Type':'application/json','X-ADSB-Check':'browser','X-ADSB-Adaptive':'1'},
         body:JSON.stringify({rtt_ms:session.previous}),signal:request.signal});
       if (test!==session) return;
       if (res.status===401) return signIn();
       if (res.status===429) return stopTest('Too many check-ins. Close other test tabs and retry later.',true);
-      if (!res.ok || (await res.json()).ok!==true) throw Error();
+      if (!res.ok) throw Error();
+      const reply=await res.json();
       if (test!==session) return;
-      const elapsed=Math.round(performance.now()-start);
-      if (elapsed>60000) throw Error();
+      const interval=reply.interval_s===undefined ? 5 : reply.interval_s;
+      const elapsed=performance.now()-start;
+      if (reply.ok!==true || !validInterval(interval) || elapsed>60000) throw Error();
       const first=session.previous==null;
-      session.previous=elapsed;
-      feedback.textContent='Running · '+ms(elapsed)+' round trip';
+      session.previous=Math.round(elapsed);
+      session.interval=interval;
+      // One request in flight. Each reply sets the next start, with no queue
+      // of missed sends to replay after a slow response or a sleeping tab.
+      session.timer=setTimeout(()=>heartbeat(session),Math.max(0,Math.ceil(interval*1000-elapsed)));
+      feedback.textContent='Running · '+interval+'s interval · '+ms(session.previous)+' round trip';
       feedback.className='good';
-      if (first && !pending) refresh();
+      if (first) refresh();
     } catch {
       if (test===session) stopTest('Test stopped. Check your link and try again.',true);
     } finally {
@@ -281,7 +308,14 @@
     get('browser-test').hidden=false;
     action.onclick=()=>{
       if (test) {
-        stopTest('Stopped. Browser-test will appear offline after 30 seconds without a check-in.');
+        const delay=test.interval*2000;
+        stopTest('Stopped. Two missed check-ins ('+delay/1000+'s) mark Browser-test offline.');
+        // One status read after both expected check-ins. Keep ordinary
+        // polling for long intervals and don't read while hidden.
+        if (!document.hidden && delay<pollMs) {
+          pausePolling();
+          poll=setTimeout(refresh,delay+250);
+        }
         return;
       }
       if (!data || data.preview!==false || Math.abs(now()-data.generated)>=30) {
@@ -293,8 +327,7 @@
       action.className='running';
       feedback.textContent='Starting…';
       feedback.className='neutral';
-      const session=test={previous:null};
-      session.timer=setInterval(()=>heartbeat(session),5000);
+      const session=test={previous:null,interval:5};
       heartbeat(session);
     };
   }
@@ -319,12 +352,12 @@
       data=null;
       action.disabled=true;
       stopTest('Browser test stopped. Monitor unavailable.',true);
-      message('Fresh data unavailable. Retrying in 15 seconds.','Unavailable','warn');
+      message('Fresh data unavailable. Retrying in 30 seconds.','Unavailable','warn');
     } finally {
       clearTimeout(timeout);
       if (pending===request) {
         pending=null;
-        if (!document.hidden && !leaving) poll=setTimeout(refresh,15000);
+        if (!document.hidden && !leaving) poll=setTimeout(refresh,pollMs);
       }
     }
   }

@@ -10,7 +10,7 @@ import textwrap
 root = pathlib.Path(__file__).resolve().parent
 subprocess.run(['node', 'build.mjs'], cwd=root, check=True)
 files = {n:base64.b64encode((root/n).read_bytes()).decode('ascii')
-         for n in ('worker.mjs','assets.mjs','history.mjs','sender.py','install_pi.py')}
+         for n in ('worker.mjs','assets.mjs','history.mjs','fleet.mjs','sender.py','install_pi.py')}
 encoded = base64.b64encode(gzip.compress(json.dumps(files).encode(),mtime=0)).decode()
 body = (root/'setup.ps1').read_text(encoding='ascii')
 header = r'''@echo off

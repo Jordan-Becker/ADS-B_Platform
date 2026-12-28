@@ -1,24 +1,24 @@
-# ADS-B Platform · Beta 4.5 Test 2
+# ADS-B Platform · Beta 4.5 Test 3
 
-[Try the Cloudflare monitor](cloudflare/README.md) with a separate owner login, five-second check-ins and seven days of history. Test from your browser before connecting a receiver.
+Track aircraft and replay flights from your own 1090 MHz receiver. This is a **Linux and WSL preview**. [Beta 4.3](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.3) remains the published version.
 
-[Set up the private cloud monitor](cloud/README.md) on a separate Ubuntu VM. Compare five-second check-ins, round-trip latency, receiver outages and monitor gaps. This test leaves your existing receiver and DNS settings alone. No public portal or new Pi image is included.
+## Check receiver uptime
 
----
+[Install the receiver](linux/README.md) and choose **Save and list** during setup to join the community monitor. Existing listed users can confirm the updated sharing terms in menu 8, option 1. The upgraded relay registers your receiver automatically. No Cloudflare account or inbound port is needed on the receiver. Registration needs an available slot and a reachable relay.
 
-## Beta 4.4 Test 1 · Receiver software
+Open **Shared** to compare latency, check-ins and uptime. One missed check-in is tolerated. Downtime starts at the second missed check-in. Monitoring gaps appear separately. Receivers send their own checks directly to Cloudflare, so an outage at the relay does not take the whole network offline.
 
-Track aircraft, compare receivers and replay flights from your own 1090 MHz receiver. This branch is a **Linux and WSL preview**. [Beta 4.3](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.3) remains the published version.
+[Monitor setup and usage](cloudflare/README.md) is for people running their own independent monitor. The private community enrollment service runs separately at the relay.
 
 ## Try it without a radio
 
-From a successful [test run](https://github.com/Jordan-Becker/ADS-B_Platform/actions/workflows/beta4.yml?query=branch%3Abeta4-linux-test), download the **ADS-B-Beta4-4-Test1** artifact for your processor and extract it. On a typical Windows PC use **x86-64**. In Command Prompt, open the extracted folder and run the following line for Ubuntu and Debian on WSL 2.
+From a successful [test run](https://github.com/Jordan-Becker/ADS-B_Platform/actions/workflows/beta4.yml?query=branch%3Abeta4-linux-test), download the **ADS-B-Beta4-5-Test3** artifact for your processor and extract it. On a typical Windows PC use **x86-64**. In Command Prompt, open the extracted folder and run the following line for Ubuntu and Debian on WSL 2.
 
 ```cmd
-ADS-B-Beta4-4-Test1.cmd both
+ADS-B-Beta4-5-Test3.cmd both
 ```
 
-For one distribution, use `ADS-B-Beta4-4-Test1.cmd preview Ubuntu` or replace Ubuntu with Debian. Native Linux users can run `python3 ADS-B-Beta4-4-Test1.py preview`. Keep the computer awake for three minutes per trial. The temporary receiver uses simulated data and a bundled decoder. It sends no radio reports and leaves the installed app alone. Each Windows trial saves a numbered JSON report beside the launcher.
+For one distribution, use `ADS-B-Beta4-5-Test3.cmd preview Ubuntu` or replace Ubuntu with Debian. Native Linux users can run `python3 ADS-B-Beta4-5-Test3.py preview`. Keep the computer awake for three minutes per trial. The temporary receiver uses simulated data and a bundled decoder. It sends no radio reports and leaves the installed app alone. Each Windows trial saves a numbered JSON report beside the launcher.
 
 ## What to check
 

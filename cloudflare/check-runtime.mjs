@@ -21,7 +21,7 @@ const cfg = {
   triggers:{crons:['* * * * *']},
   vars:{OWNER_SHA256:sha(password),SHOP_SHA256:sha(token),INSTALL_TAG:randomBytes(16).toString('hex')}
 }
-for (const f of ['worker.mjs','assets.mjs','history.mjs']) copyFileSync(f,join(folder,f))
+for (const f of ['worker.mjs','assets.mjs','history.mjs','fleet.mjs']) copyFileSync(f,join(folder,f))
 writeFileSync(join(folder,'wrangler.json'),JSON.stringify(cfg))
 execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
   '-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1','-keyout','key.pem','-out','cert.pem'],

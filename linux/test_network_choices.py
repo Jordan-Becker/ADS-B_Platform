@@ -93,13 +93,17 @@ class NetworkChoiceTests(unittest.TestCase):
         self.menu('7','Hill-7','SAVE')
         self.assertEqual(feeders.saved_username(self.base), 'Hill-7')
         self.assertFalse(receiver.sharing('rtl'))
-        self.menu('7','','JOIN')
+        self.assertFalse(receiver.community.monitoring(self.base))
+        self.assertIn('Cloudflare', self.menu('7','','JOIN'))
         self.assertTrue(receiver.sharing('rtl'))
+        self.assertTrue(receiver.community.monitoring(self.base))
+        self.assertIn('Cloudflare monitoring approved', self.menu(setting='status'))
         self.assertFalse((self.base/'share-full-v2').exists())
         self.leave.assert_not_called()
         self.menu('7','','SAVE')
         self.leave.assert_called_once()
         self.assertFalse(receiver.sharing('rtl'))
+        self.assertFalse(receiver.community.monitoring(self.base))
 
     def test_username_is_reviewed_and_saved_only_on_approval(self):
         receiver.save(receiver.SITE, receiver.DEMO)

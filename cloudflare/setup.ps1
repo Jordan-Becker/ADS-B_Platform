@@ -51,6 +51,17 @@ function Open-Identity {
     foreach ($item in @($out.shop,$out.second,$out.third)) {
         if ($item -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid receiver key.' }
     }
+    # A separate per-profile credential for authenticated roster changes. Keep it
+    # independent of all three receiver keys, including on upgrades.
+    $syncFile = Join-Path $base 'fleet.dpapi'
+    if (-not (Test-Path -LiteralPath $syncFile)) {
+        $secret = [Security.Cryptography.ProtectedData]::Protect($utf8.GetBytes((New-RandomHex 32)), $null, 'CurrentUser')
+        $file = [IO.File]::Open($syncFile,'CreateNew','Write','None')
+        try { $file.Write($secret,0,$secret.Length) } finally { $file.Dispose() }
+    }
+    $fleetKey=$utf8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($syncFile),$null,'CurrentUser'))
+    if ($fleetKey -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid local sync credential.' }
+    $out | Add-Member -MemberType NoteProperty -Name sync -Value $fleetKey
     return $out
 }
 function Expand-Payload {
@@ -59,7 +70,7 @@ function Expand-Payload {
     $gzip = [IO.Compression.GzipStream]::new($stream,[IO.Compression.CompressionMode]::Decompress)
     $reader = [IO.StreamReader]::new($gzip)
     try { $files = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
-    foreach ($f in 'worker.mjs','history.mjs','assets.mjs','sender.py','install_pi.py') {
+    foreach ($f in 'worker.mjs','history.mjs','assets.mjs','fleet.mjs','sender.py','install_pi.py') {
         $buf = [Convert]::FromBase64String($files.$f)
         if ($buf.Length -lt 200) { throw 'Download incomplete.' }
         [IO.File]::WriteAllBytes((Join-Path $app $f),$buf)
@@ -79,7 +90,7 @@ function Set-WorkerConfig {
         name=$name; main='worker.mjs'; compatibility_date='2025-11-03'
         workers_dev=$true; preview_urls=$false; send_metrics=$false
         triggers=@{crons=@('* * * * *')}; d1_databases=@($db)
-        vars=@{OWNER_SHA256=Get-Digest $keys.password; SHOP_SHA256=Get-Digest $keys.shop
+        vars=@{SYNC_SHA256=Get-Digest $keys.sync; OWNER_SHA256=Get-Digest $keys.password; SHOP_SHA256=Get-Digest $keys.shop
                SECOND_SHA256=Get-Digest $keys.second; THIRD_SHA256=Get-Digest $keys.third; INSTALL_TAG=$keys.tag}
     }
     [IO.File]::WriteAllText($configFile,($config | ConvertTo-Json -Depth 8),$utf8)
@@ -127,7 +138,7 @@ function Test-Monitor([string]$address) {
     for ($i=0; $i -lt 10; $i++) {
         try {
             $h = Invoke-RestMethod -Method Get -Uri "$address/healthz" -TimeoutSec 8 -MaximumRedirection 0
-            if ($h.version -eq '4.5-cf2' -and $h.installation -ceq $keys.tag) { break }
+            if ($h.version -eq '4.5-cf3' -and $h.installation -ceq $keys.tag) { break }
         } catch { }
         if ($i -eq 9) { throw 'Worker identity could not be verified. Allow two minutes for Cloudflare, then run verify.' }
         if ($i -eq 0) { Write-Host 'Waiting for the new address to become available ...' }
@@ -151,7 +162,7 @@ function Open-Monitor([string]$address) {
     } elseif ($choice -eq 'V') { Write-Host $keys.password }
     Start-Process -FilePath "$address/login"
     Write-Host 'Sign in. Start browser test, wait for two readings, then stop it.'
-    Write-Host 'After 30 seconds without a check-in, the test should go offline on the next refresh.'
+    Write-Host 'After two missed check-ins, the test should go offline on the next refresh.'
     Write-Host 'Use open to sign in again. Use pair only when ready to connect your receiver.'
 }
 function Start-Deploy {
@@ -209,7 +220,7 @@ function Invoke-Receiver {
             default { throw 'Choose 1, 2 or 3.' }
         }
         $counts = (Read-Host 'Include readsb health and aircraft count with latency? [y/N]') -eq 'y'
-        Write-Host 'This installs a separate outbound service at boot. It sends one check-in every 5 seconds.'
+        Write-Host 'This installs a separate outbound service at boot. It sends one check-in at the interval the monitor assigns.'
         Write-Host 'Cloudflare sees the connecting IP. No raw messages or receiver coordinates are sent.'
     } else {
         Write-Host 'This removes only the ADS-B 4.5 heartbeat service from the selected receiver.'

@@ -1,4 +1,5 @@
 import { init, pulse, tick, snapshot, demo } from './history.mjs'
+import { setupFleet, resolveKey, named, synchronize } from './fleet.mjs'
 import { files } from './assets.mjs'
 
 const security = {
@@ -24,6 +25,7 @@ function ensure(db) {
     const promise = (async () => {
       await db.prepare('CREATE TABLE IF NOT EXISTS sessions45 (id TEXT PRIMARY KEY, expires INTEGER NOT NULL)').run()
       await init(db)
+      await setupFleet(db)
     })().catch(e => { ready.delete(db); throw e })
     ready.set(db, promise)
   }
@@ -39,9 +41,9 @@ const asset = name => response(files[name], 200, {'Content-Type': (
 const deny = () => json({error:'Sign in required'}, 401)
 const bad = () => json({error:'Invalid request'}, 400)
 
-async function read(req, type) {
+async function read(req, type,maximum=1024) {
   if ((req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() !== type ||
-      Number(req.headers.get('content-length')) > 1024 || !req.body) return null
+      Number(req.headers.get('content-length')) > maximum || !req.body) return null
   const reader = req.body.getReader()
   let length = 0, text = ''
   const decoder = new TextDecoder()
@@ -49,7 +51,7 @@ async function read(req, type) {
     const chunk = await reader.read()
     if (chunk.done) return text + decoder.decode()
     length += chunk.value.length
-    if (length > 1024) { await reader.cancel(); return null }
+    if (length > maximum) { await reader.cancel(); return null }
     text += decoder.decode(chunk.value, {stream:true})
   }
 }
@@ -71,27 +73,41 @@ async function receive(req, env, name, now) {
   if (!optionalInt(rtt_ms, 60000) || !optionalInt(aircraft, 100000) ||
       (healthy !== null && typeof healthy !== 'boolean')) return bad()
   await ensure(env.DB)
-  await pulse(env.DB, name, now, rtt_ms, healthy, aircraft)
-  return browser ? json({ok:true}) : response(null, 204)
+  const adaptive=req.headers.get('X-ADSB-Adaptive')==='1'
+  const result=await pulse(env.DB,name,now,rtt_ms,healthy,aircraft,adaptive)
+  const interval_s=result.interval_s
+  return browser ? json({ok:true,interval_s}) : response(null,204,{'X-ADSB-Interval':String(interval_s)})
 }
 
 async function route(req, env) {
   const url = new URL(req.url), path = url.pathname
-  const now = Math.floor(Date.now()/1000)
+  const now = Date.now()/1000
   const get = req.method === 'GET'
   if (url.protocol !== 'https:') return response('HTTPS required', 403)
   if (!valid(env)) return response('Monitor setup incomplete', 503)
   if (!get && req.method !== 'POST') return response(null,405)
-  if (get && path === '/healthz') return json({version:'4.5-cf2', installation:env.INSTALL_TAG})
+  if (get && path === '/healthz') return json({version:'4.5-cf3', installation:env.INSTALL_TAG})
   if (get && ['/style.css','/app.js','/login.js'].includes(path)) return asset(path.slice(1))
   if (get && path === '/login') return asset('login.html')
+  if (path === '/api/fleet') {
+    if(get)return response(null,405)
+    const token=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('authorization') || '')?.[1]
+    if(!token || !isHash(env.SYNC_SHA256) || await digest(token)!==env.SYNC_SHA256)return deny()
+    const raw=await read(req,'application/json',8192)
+    let body
+    try{body=JSON.parse(raw)}catch{return bad()}
+    await ensure(env.DB)
+    const result=await synchronize(env.DB,body,now,env)
+    return result ? json(result) : bad()
+  }
   if (path === '/api/pulse') {
     if (get) return response(null,405)
     const token = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('authorization') || '')?.[1]
     if (!token) return deny()
     const hash = await digest(token)
+    await ensure(env.DB)
     const name = hash === env.SHOP_SHA256 ? 'Shop-Pi' :
-      hash === env.SECOND_SHA256 ? 'Receiver-2' : hash === env.THIRD_SHA256 ? 'Receiver-3' : null
+      hash === env.SECOND_SHA256 ? 'Receiver-2' : hash === env.THIRD_SHA256 ? 'Receiver-3' : await resolveKey(env.DB,hash)
     return name ? receive(req,env,name,now) : deny()
   }
   if (!get && req.headers.get('origin') !== url.origin) return response(null,403)
@@ -122,7 +138,7 @@ async function route(req, env) {
   if (get && (path === '/api/status' || path === '/api/demo')) {
     const hours = Number(url.searchParams.get('hours') || 24)
     if (![1,24,168].includes(hours)) return bad()
-    return json(path === '/api/demo' ? await demo(now,hours) : await snapshot(env.DB,now,hours))
+    return json(path === '/api/demo' ? await demo(now,hours) : await named(env.DB,await snapshot(env.DB,now,hours)))
   }
   if (!get && path === '/api/browser' && req.headers.get('X-ADSB-Check') === 'browser')
     return receive(req,env,'Browser-test',now)
@@ -136,7 +152,7 @@ export default {
   },
   async scheduled(event,env) {
     if (!valid(env)) throw new Error('Incomplete configuration')
-    const now = Math.floor(Date.now()/1000)
+    const now = Date.now()/1000
     await ensure(env.DB)
     await tick(env.DB,now)
     if (new Date(event.scheduledTime).getUTCMinutes() === 0)

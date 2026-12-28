@@ -29,7 +29,8 @@ class LocalPreview(unittest.TestCase):
 
     def test_origin_and_selection(self):
         stop = threading.Event()
-        client = Mock(return_value={'receivers': []})
+        doc = {'receivers': [], 'cloud': {'generated': 1800000000.5, 'receivers': []}}
+        client = Mock(return_value=doc)
         with web.viewer(0, files={'community': client}, diagnostics=dict, stop=stop, demo=False) as server:
             t = threading.Thread(target=server.serve_forever, args=(.03,), daemon=True)
             t.start()
@@ -40,7 +41,7 @@ class LocalPreview(unittest.TestCase):
                 get(url, path+'?pick=other', 400)
                 get(url, path+'?pick=222222222222&key=test', 400)
                 client.assert_not_called()
-                get(url, path+'?pick=222222222222')
+                self.assertEqual(json.loads(get(url, path+'?pick=222222222222')), doc)
                 client.assert_called_once_with('222222222222')
                 path = '/beta4/check-update'
                 header = {'X-ADSB-Lab': 'check-update'}

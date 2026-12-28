@@ -250,7 +250,7 @@ def _plan(r, mode, ask, say, *, rehearsal=False, prepare=False):
     listed = False
     if ready and username:
         say('1   Save with community listing OFF. This also removes any current listing.')
-        say('2   Save and list ' + username + ' for other participants during live USB reception.')
+        say('2   Save and list ' + username + ' with Cloudflare monitoring during live USB reception.')
         answer = _choice(ask, say, 'Choose 1 or 2. Enter cancels.', ('1','2','APPLY',''))
         listed = answer == '2'
     else:

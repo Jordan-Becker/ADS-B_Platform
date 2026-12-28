@@ -83,10 +83,10 @@ class SenderTests(unittest.TestCase):
         link.symlink_to(self.source)
         self.assertEqual(sender.decoder(link, 100), (False, None))
 
-    def exercise(self, replies, once=False):
+    def exercise(self, replies, once=False, durations=None):
         # The real http.client writes HTTP/1.1 requests to this fake TLS socket.
         # Advance a fake clock by one second per handshake and 125 ms per POST.
-        self.requests, self.hosts, self.waits = [], [], []
+        self.requests, self.hosts, self.waits, self.starts = [], [], [], []
         self.clock = 0
         statuses = iter(replies)
         test = self
@@ -108,11 +108,17 @@ class SenderTests(unittest.TestCase):
             def makefile(self, mode):
                 test.requests.append(self.data)
                 self.data = b''
-                test.clock += .125
+                test.starts.append(test.clock)
+                test.clock += durations[len(test.starts)-1] if durations else .125
                 status = next(statuses)
                 if isinstance(status, Exception):
                     return BrokenStream(status)
+                headers = ''
+                if isinstance(status, tuple):
+                    status, interval = status
+                    headers = f'X-ADSB-Interval: {interval}\r\n'
                 return io.BytesIO((f'HTTP/1.1 {status} {TOKEN}\r\n'
+                                   f'{headers}'
                                    'Location: https://example.org/\r\n\r\n').encode())
 
             def close(self):
@@ -152,14 +158,35 @@ class SenderTests(unittest.TestCase):
         self.source.write_text(json.dumps({'now': 90, 'aircraft': rows}))
         self.assertEqual(self.exercise([204, 204]), 0)
         self.assertEqual(self.hosts, [(HOST, 443)])
-        self.assertEqual(self.waits, [3.875, 4.875])
+        self.assertEqual(self.waits, [4.875, 4.875])
         for raw, rtt in zip(self.requests, (None, 125)):
             headers, body = raw.split(b'\r\n\r\n')
             lines = headers.decode().split('\r\n')
             self.assertEqual(lines[0], 'POST /api/pulse HTTP/1.1')
             self.assertIn('Authorization: Bearer ' + TOKEN, lines)
             self.assertIn('Content-Type: application/json', lines)
+            self.assertIn('X-ADSB-Adaptive: 1', lines)
             self.assertEqual(json.loads(body), dict(rtt_ms=rtt, healthy=True, aircraft=2))
+
+    def test_adaptive_cadence_no_extra_requests(self):
+        self.assertEqual(self.exercise([(204, n) for n in (1, 2, 3, 4, 120, 1)]), 0)
+        self.assertEqual(self.hosts, [(HOST, 443)])
+        self.assertEqual(self.starts, [1, 2, 4, 7, 11, 131])
+        self.assertEqual(self.waits, [.875, 1.875, 2.875, 3.875, 119.875, .875])
+
+    def test_slow_reply_does_not_replay_missed_periods(self):
+        self.assertEqual(self.exercise([(204, 1)] * 4, durations=[.125, 3.5, .25, .125]), 0)
+        self.assertEqual(self.starts, [1, 2, 5.5, 6.5])
+        self.assertEqual(json.loads(self.requests[2].split(b'\r\n\r\n')[1])['rtt_ms'], 3500)
+
+    def test_invalid_interval_falls_back(self):
+        replies = [(204, x) for x in ('', 0, -2, '1.5', '1, 2', 121, '1e2', '9'*5000)]
+        self.assertEqual(self.exercise(replies), 0)
+        self.assertEqual(self.waits, [4.875] * len(replies))
+
+    def test_overload_does_not_shorten_long_promised_interval(self):
+        self.assertEqual(self.exercise([(204, 120), 429, 503, (204, 1), TimeoutError(TOKEN)]), 0)
+        self.assertEqual(self.waits, [119.875, 120, 120, .875, 5])
 
     def test_once_without_decoder(self):
         self.assertEqual(self.exercise([204], once=True), 0)
@@ -176,7 +203,7 @@ class SenderTests(unittest.TestCase):
 
     def test_retry_backoff_and_reset(self):
         self.assertEqual(self.exercise([503] * 6 + [204, TimeoutError(TOKEN), 204]), 0)
-        self.assertEqual(self.waits, [5, 10, 20, 40, 60, 60, 3.875, 5, 3.875])
+        self.assertEqual(self.waits, [5, 10, 20, 40, 60, 60, 4.875, 5, 4.875])
         self.assertEqual(len(self.hosts), 8)
         self.assertIsNone(json.loads(self.requests[-1].split(b'\r\n\r\n')[1])['rtt_ms'])
 

@@ -3,7 +3,9 @@
 This client does not read Beast frames, station coordinates or recordings.
 The relay accepts one peer map per heartbeat. A viewer can prioritize a
 receiver but cannot trigger extra requests or provide an address to fetch.
+The independent cloud heartbeat carries only health, count and previous RTT.
 """
+from contextlib import contextmanager
 import fcntl
 import hashlib
 import http.client
@@ -22,9 +24,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'image'))
 import relay_identity
 
 CONSENT = 'community-v3.json'
+MONITOR = 'community-monitor.json'
+DNS_LABEL = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+ORIGIN = re.compile(rf'https://({DNS_LABEL}\.{DNS_LABEL}\.workers\.dev)')
 WEEK = 7 * 86400
 MAX_ROWS = 150
-MAX_REPLY = 128 * 1024
+MAX_REPLY = 256 * 1024  # Room for a bounded hour of monitor history plus the peer map.
 FAILURES = (OSError, ValueError, TypeError, http.client.HTTPException, RecursionError, OverflowError)
 KEY = re.compile('[a-f0-9]{12}')
 ADDRESS = re.compile('[a-fA-F0-9]{6}')
@@ -42,19 +47,26 @@ def _private(file):
              and info.st_nlink == 1 and not info.st_mode & 0o077)
 
 
-def _consent(base):
-    """Fail closed. A legacy private upload preference is never a public listing."""
+def _private_record(base, filename):
     if base.is_symlink():
         raise ValueError('Use the private installation directory.')
     try:
-        fd = os.open(base / CONSENT, os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDONLY)
+        fd = os.open(base / filename, os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDONLY)
     except FileNotFoundError:
-        return '', ''
+        return None
     with os.fdopen(fd, 'rb') as f:
         _private(f)
         obj = json.loads(f.read(1025))
-        _require(os.fstat(fd).st_size <= 1024)
-    _require(isinstance(obj, dict) and set(obj) == {'name', 'token'}
+        _require(isinstance(obj, dict) and os.fstat(fd).st_size <= 1024)
+        return obj
+
+
+def _consent(base):
+    """Fail closed. A legacy private upload preference is never a public listing."""
+    obj = _private_record(base, CONSENT)
+    if obj is None:
+        return '', ''
+    _require(set(obj) == {'name', 'token'}
              and (obj['name'] == '' or relay_identity.valid_username(obj['name']))
              and isinstance(obj['token'], str) and re.fullmatch('[a-f0-9]{64}', obj['token']))
     return obj['name'], obj['token']
@@ -67,15 +79,57 @@ def username(base):
         return ''
 
 
-def _save(base, name, token):
+def _write_private(base, filename, record):
     with tempfile.NamedTemporaryFile(dir=base, mode='w', delete=False) as f:
         try:
-            json.dump(dict(name=name, token=token), f)
+            json.dump(record, f)
             f.flush()
             os.fsync(f.fileno())
-            os.replace(f.name, base / CONSENT)
+            os.replace(f.name, base / filename)
         finally:
             Path(f.name).unlink(missing_ok=True)
+
+
+@contextmanager
+def _lock(base, filename):
+    _require(not base.is_symlink())
+    fd = os.open(base / filename, os.O_NOFOLLOW | os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(fd, 'rb') as f:
+        _private(f)
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def _digest(token):
+    return hashlib.sha256(token.encode('ascii')).hexdigest()
+
+
+def _monitor(base, identity):
+    """A pre-existing v3 listing alone never authorizes cloud registration."""
+    name, token = identity
+    try:
+        if name and _consent(base) == identity:
+            obj = _private_record(base, MONITOR)
+            if (obj and set(obj) == {'name', 'listing', 'token', 'url'} and obj['name'] == name
+                    and obj['listing'] == _digest(token) and obj['token'] != token
+                    and isinstance(obj['token'], str) and re.fullmatch('[a-f0-9]{64}', obj['token'])
+                    and isinstance(obj['url'], str) and (not obj['url'] or ORIGIN.fullmatch(obj['url']))):
+                return obj['token'], obj['url']
+    except FAILURES:
+        pass
+    return '', ''
+
+
+def monitoring(base):
+    try:
+        return bool(_monitor(base, _consent(base))[0])
+    except FAILURES:
+        return False
+
+
+def _save_monitor(base, identity, token, url):
+    _require(token and token != identity[1] and (not url or ORIGIN.fullmatch(url)))
+    _write_private(base, MONITOR, dict(name=identity[0], listing=_digest(identity[1]), token=token, url=url))
 
 
 def _request(base, identity, data, stop):
@@ -91,15 +145,15 @@ def _request(base, identity, data, stop):
         if stop.is_set() or _consent(base) != identity:
             raise ValueError('Listing changed.')
         conn.connect()
-        lock = os.open(base / 'community-v3.lock', os.O_NOFOLLOW | os.O_CREAT | os.O_RDWR, 0o600)
-        with os.fdopen(lock, 'rb') as f:
-            _private(f)
-            fcntl.flock(f, fcntl.LOCK_EX)
+        with _lock(base, 'community-v3.lock'):
+            headers = {'Content-Type': 'application/octet-stream', 'Authorization': 'Bearer ' + token}
+            cloud_token, _ = _monitor(base, identity)
+            if cloud_token:
+                headers['X-ADSB-Monitor'] = _digest(cloud_token)
             if stop.is_set() or _consent(base) != identity:
                 raise ValueError('Listing changed.')
             started = time.monotonic()
-            conn.request('POST', '/v3/leave' if leave else '/v3/pulse', body,
-                         {'Content-Type': 'application/octet-stream', 'Authorization': 'Bearer ' + token})
+            conn.request('POST', '/v3/leave' if leave else '/v3/pulse', body, headers)
             with conn.getresponse() as reply:
                 _require(reply.status == (204 if leave else 200))
                 if leave:
@@ -120,13 +174,20 @@ def configure(base, username=''):
     """
     if username != '' and not relay_identity.valid_username(username):
         raise ValueError('Choose a valid Community username.')
-    _, token = _consent(base)
-    if username:
-        _save(base, username, token or secrets.token_hex(32))
-        return True
-    if not token:
-        return True
-    _save(base, '', token)
+    # Keep consent changes independent of the relay's potentially slow TLS/HTTP.
+    with _lock(base, 'community-monitor.lock'):
+        old = _consent(base)
+        token = old[1]
+        if username:
+            cloud_token, url = _monitor(base, old)
+            token = token or secrets.token_hex(32)
+            _write_private(base, CONSENT, dict(name=username, token=token))
+            _save_monitor(base, (username, token), cloud_token or secrets.token_hex(32), url)
+            return True
+        (base / MONITOR).unlink(missing_ok=True)
+        if not token:
+            return True
+        _write_private(base, CONSENT, dict(name='', token=token))
     cancel, removed = threading.Event(), threading.Event()
 
     def leave():
@@ -140,9 +201,10 @@ def configure(base, username=''):
     worker.start()
     worker.join(timeout=4)
     cancel.set()
-    if removed.is_set() and _consent(base) == ('', token):
-        (base / CONSENT).unlink()
-        return True
+    with _lock(base, 'community-monitor.lock'):
+        if removed.is_set() and _consent(base) == ('', token):
+            (base / CONSENT).unlink()
+            return True
     return False
 
 
@@ -155,8 +217,12 @@ def _int(v, low, high):
     return v
 
 
-def _rows(aircraft, delay=0):
-    """A positive field list in both directions. 'seen' is age in seconds."""
+def _seconds(v, low, high):
+    _require(_number(v, low, high))
+    return v
+
+
+def _latest(aircraft, delay):
     latest = {}
     for item in aircraft:
         if not isinstance(item, dict):
@@ -170,6 +236,12 @@ def _rows(aircraft, delay=0):
         if addr in latest and age >= latest[addr]['seen']:
             continue
         latest[addr] = item
+    return latest
+
+
+def _rows(aircraft, delay=0):
+    """A positive field list in both directions. 'seen' is age in seconds."""
+    latest = _latest(aircraft, delay)
     rows = []
     for addr in sorted(latest, key=lambda key: (latest[key]['seen'], key))[:MAX_ROWS]:
         item = latest[addr]
@@ -207,10 +279,14 @@ def _read(source):
         return None
 
 
+def _healthy(source, now):
+    return (isinstance(source, dict) and isinstance(source.get('aircraft'), list)
+            and _number(source.get('now'), now - 15, now + 5))
+
+
 def _pulse(name, source, now, rtt=None, pick=None):
     _require(relay_identity.valid_username(name))
-    healthy = (isinstance(source, dict) and isinstance(source.get('aircraft'), list)
-               and _number(source.get('now'), now - 15, now + 5))
+    healthy = _healthy(source, now)
     count, rows = _rows(source['aircraft'], max(0, now - source['now'])) if healthy else (0, [])
     obj = dict(name=name, healthy=healthy, aircraft=count, rows=rows, rtt=rtt, view=True)
     if pick:
@@ -219,18 +295,28 @@ def _pulse(name, source, now, rtt=None, pick=None):
     return obj
 
 
-def _intervals(rows, earliest, now, allow_open):
-    _require(isinstance(rows, list) and len(rows) <= 8)
+def _cloud_body(source, now, rtt):
+    healthy = _healthy(source, now)
+    count = 0
+    if healthy:
+        count = min(10000, len(_latest(source['aircraft'], max(0, now - source['now']))))
+    return json.dumps(dict(rtt_ms=rtt, healthy=healthy, aircraft=count),
+                      separators=(',', ':'), allow_nan=False).encode('ascii')
+
+
+def _intervals(rows, earliest, now, allow_open, *, cloud=False):
+    _require(isinstance(rows, list) and len(rows) <= (12 if cloud else 8))
+    check = _seconds if cloud else _int
     result = []
     limit = now
     for pair in rows:
         _require(isinstance(pair, list) and len(pair) == 2)
         a, b = pair
-        _int(a, earliest, limit)
+        check(a, earliest, limit)
         if b is None:
             _require(allow_open and not result)
         else:
-            _int(b, a, limit)
+            check(b, a, limit)
         result.append([a, b])
         limit = a
     return result
@@ -268,6 +354,62 @@ def _station(obj, now):
                 percent = max(.01, min(99.99, round(100 * (observed - down) / observed, 2)))
         out['uptime' + suffix] = percent
     return out
+
+
+def _metric(value, maximum):
+    _require(value is None or _number(value, 0, maximum))
+    return value
+
+
+def _cloud_station(row, at):
+    since = _seconds(row.get('since'), 0, at)
+    last = _seconds(row.get('last'), max(since, at - WEEK), at)
+    online, awaiting, healthy = row.get('online'), row.get('awaiting'), row.get('healthy')
+    _require(type(online) is bool and type(awaiting) is bool and not (online and awaiting)
+             and (healthy is None or type(healthy) is bool))
+    count = row.get('aircraft')
+    series = row.get('series')
+    _require(isinstance(series, list) and len(series) <= 60)
+    samples = []
+    earliest = at - 3660  # The first minute bucket can start before the window.
+    for point in series:
+        _require(isinstance(point, list) and len(point) == 3)
+        earliest = _seconds(point[0], earliest, at)
+        samples.append([earliest, _metric(point[1], 60000), _metric(point[2], 100)])
+    out = dict(id=row['id'], name=row['name'], since=since, last=last,
+               interval_s=_seconds(row.get('interval_s'), 1, 120),
+               deadline=_seconds(row.get('deadline'), last, at + 240),
+               missed=_int(row.get('missed'), 0, 2), online=online, awaiting=awaiting, healthy=healthy,
+               aircraft=None if count is None else _int(count, 0, 100000),
+               rtt_ms=_metric(row.get('rtt_ms'), 60000), series=samples,
+               outages=_intervals(row.get('outages'), max(since, at-WEEK), at, True, cloud=True))
+    if 'pulses_today' in row:
+        out['pulses_today'] = _int(row['pulses_today'], 0, 2**53-1)
+    for suffix, window in [('1', 3600), ('24', 86400), ('7', WEEK)]:
+        out['unknown'+suffix] = _seconds(row.get('unknown'+suffix), 0, window)
+        out['down'+suffix] = _seconds(row.get('down'+suffix), 0, window)
+        out['uptime'+suffix] = _metric(row.get('uptime'+suffix), 100)
+    return out
+
+
+def _cloud_snapshot(data, listed, now):
+    """Allow only current, listed identities and bounded numeric observations."""
+    _require(isinstance(data, dict))
+    at = _seconds(data.get('generated'), now-120, now+5)
+    monitor = data.get('monitor')
+    rows = data.get('receivers')
+    _require(isinstance(monitor, dict) and isinstance(rows, list) and len(rows) <= 20)
+    status = dict(gaps=_intervals(monitor.get('gaps'), at-WEEK, at, False, cloud=True))
+    for suffix, window in [('1', 3600), ('24', 86400), ('7', WEEK)]:
+        status['unknown'+suffix] = _seconds(monitor.get('unknown'+suffix), 0, window)
+    viewers = {row['id']: row['name'] for row in listed}
+    receivers = []
+    for row in rows:
+        _require(isinstance(row, dict) and isinstance(row.get('id'), str))
+        if row['id'] in viewers and row.get('name') == viewers[row['id']]:
+            receivers.append(_cloud_station(row, at))
+            del viewers[row['id']]
+    return dict(generated=at, receivers=receivers, monitor=status)
 
 
 def _snapshot(data, own, pulse, maps, now, test=False):
@@ -316,8 +458,14 @@ def _snapshot(data, own, pulse, maps, now, test=False):
             partial = True
     maps.clear()
     maps.update(fresh)
-    return dict(version=1, generated=at, state='test' if test else 'live', self=own,
-                monitor=status, receivers=stations, partial=partial)
+    doc = dict(version=1, generated=at, state='test' if test else 'live', self=own,
+               monitor=status, receivers=stations, partial=partial)
+    if 'cloud' in data and not test:
+        try:
+            doc['cloud'] = _cloud_snapshot(data['cloud'], stations, now)
+        except FAILURES:
+            pass  # Optional history must never invalidate a fresh aircraft map.
+    return doc
 
 
 def _empty(state):
@@ -338,7 +486,8 @@ def _choose(peers, maps, preferred, last_pick):
 class _Client:
     def __init__(self, base, source, stop, identity):
         self.base, self.source, self.stop, self.identity = base, source, stop, identity
-        self.own = hashlib.sha256(identity[1].encode('ascii')).hexdigest()[:12]
+        self.own = _digest(identity[1])[:12]
+        self.cloud_token, _ = _monitor(base, identity)
         self.rtt = self.preferred = self.last_pick = None
         self.until = 0
         self.maps = {}
@@ -348,10 +497,13 @@ class _Client:
         if self.stop.is_set() or username(self.base) != self.identity[0]:
             return _empty('off')
         doc = self.doc
-        if doc['state'] == 'live' and not -5 <= time.time() - doc['generated'] < 30:
+        now = time.time()
+        if doc['state'] == 'live' and not -5 <= now - doc['generated'] < 30:
             return _empty('unavailable')
         if isinstance(pick_id, str) and KEY.fullmatch(pick_id):
             self.preferred, self.until = pick_id, time.monotonic() + 12
+        if 'cloud' in doc and not -5 <= now - doc['cloud']['generated'] <= 120:
+            return {k: v for k, v in doc.items() if k != 'cloud'}
         return doc
 
     def refresh(self):
@@ -361,8 +513,73 @@ class _Client:
         packet = _pulse(self.identity[0], _read(self.source), time.time(), self.rtt, pick)
         data, self.rtt = _request(self.base, self.identity, packet, self.stop)
         self.doc = _snapshot(data, self.own, packet, self.maps, int(time.time()))
+        # Only trust an origin supplied in a valid, current pinned relay reply.
+        # Never pass the origin to the browser, even if the monitor is disabled.
+        url = data.get('cloud_url')
+        if self.cloud_token and isinstance(url, str) and ORIGIN.fullmatch(url):
+            try:
+                with _lock(self.base, 'community-monitor.lock'):
+                    token, current = _monitor(self.base, self.identity)
+                    if not self.stop.is_set() and token == self.cloud_token and current != url:
+                        _save_monitor(self.base, self.identity, token, url)
+            except FAILURES:
+                pass  # A local cache failure must not take down the map.
         self.last_pick = pick
         return 5 if len(self.doc['receivers']) > 1 else 10
+
+    def _check_in(self, conn, url, rtt):
+        body = _cloud_body(_read(self.source), time.time(), rtt)
+        headers = {'Content-Type': 'application/json', 'X-ADSB-Adaptive': '1',
+                   'Authorization': 'Bearer ' + self.cloud_token}
+        if conn.sock is None:
+            conn.connect()
+        # The listing may have been withdrawn or changed during DNS/TLS.
+        with _lock(self.base, 'community-monitor.lock'):
+            _require(self.cloud_token and not self.stop.is_set() and
+                     _monitor(self.base, self.identity) == (self.cloud_token, url))
+            started = time.monotonic()
+            conn.request('POST', '/api/pulse', body, headers)
+        with conn.getresponse() as response:
+            _require(response.status == 204 and not response.read(1))
+            interval = response.getheader('X-ADSB-Interval')
+            _require(isinstance(interval, str) and re.fullmatch('[1-9][0-9]{0,2}', interval))
+            seconds = _int(int(interval), 1, 120)
+        elapsed = round((time.monotonic() - started) * 1000)
+        return seconds, elapsed if 0 <= elapsed <= 60000 else None
+
+    def run_monitor(self):
+        """Use the saved pairing during relay outages. Keep a separate clock and RTT."""
+        retry, rtt, conn, origin = 5, None, None, ''
+        started = False
+        try:
+            while self.cloud_token and not self.stop.is_set():
+                token, url = _monitor(self.base, self.identity)
+                if token != self.cloud_token:
+                    return
+                if not url or (not started and not (self.source / 'aircraft.json').exists()):
+                    self.stop.wait(1)
+                    continue
+                started = True
+                start = time.monotonic()
+                try:
+                    if url != origin or conn is None:
+                        if conn is not None:
+                            conn.close()
+                        conn = http.client.HTTPSConnection(ORIGIN.fullmatch(url).group(1), timeout=5)
+                        origin, rtt = url, None
+                    seconds, rtt = self._check_in(conn, url, rtt)
+                    retry = 5
+                    self.stop.wait(max(0, start + seconds - time.monotonic()))
+                except FAILURES:
+                    # Never print connection details, credentials, or server text.
+                    if conn is not None:
+                        conn.close()
+                    conn, rtt = None, None
+                    self.stop.wait(retry)
+                    retry = min(60, 2 * retry)
+        finally:
+            if conn is not None:
+                conn.close()
 
     def run(self):
         delay = 5
@@ -396,6 +613,8 @@ def start(base, mode, source, stop, *, test=False):
             return lambda pick_id=None: _empty('unavailable')
         if identity[0]:
             client = _Client(base, source, stop, identity)
+            if client.cloud_token:
+                threading.Thread(target=client.run_monitor, name='community-monitor', daemon=True).start()
             threading.Thread(target=client.run, name='community-listing', daemon=True).start()
             return client
     return lambda pick_id=None: _empty('off')
@@ -459,4 +678,6 @@ def self_test():
                                                             'gs', 'track', 'alt_baro'}
                              and 'private' not in json.dumps(packet)
                              and not _pulse('WingNorth', dict(now=now-45, aircraft=[sample]), now)['rows'],
+        'Heartbeat privacy': json.loads(_cloud_body(dict(now=now, aircraft=[sample]), now, 35))
+                             == dict(healthy=True, aircraft=1, rtt_ms=35),
     }

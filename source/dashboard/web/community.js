@@ -20,21 +20,29 @@
   const number = n => numeric(n) ? n.toLocaleString('en-US') : '—';
   const clock = new Intl.DateTimeFormat('en-US', {hour:'numeric',minute:'2-digit',second:'2-digit'});
   const stamp = new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
-  const date = sec => validTime(sec) ? stamp.format(sec * 1000) : '—';
+  const precise = new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3,timeZoneName:'short'});
+  const date = sec => validTime(sec) ? (Number.isInteger(sec)?stamp:precise).format(Math.round(sec * 1000)) : '—';
   const ago = t => validTime(t) ? duration(Math.max(0, now()-t))+' ago' : '—';
   function duration(t) {
     if (!numeric(t) || t < 0) return '—';
+    if (t > 0 && t < .001) return '<1 ms';
+    if (t > 0 && t < 1) return Math.round(t*1000)+' ms';
     const sec = Math.floor(t);
     if (sec < 60) return sec+'s';
     if (sec < 3600) return Math.floor(sec/60)+'m '+sec%60+'s';
     if (sec < 86400) return Math.floor(sec/3600)+'h '+Math.floor(sec%3600/60)+'m';
     return Math.floor(sec/86400)+'d '+Math.floor(sec%86400/3600)+'h';
   }
-  const pct = v => !inRange(v,0,100) ? '—' : v>99.9 && v<100 ? '>99.9%' : v>0 && v<.1 ? '<0.1%' : v.toFixed(1)+'%';
+  const pct = v => !inRange(v,0,100) ? '—' : v>99.99 && v<100 ? '>99.99%' : v>0 && v<.01 ? '<0.01%' : v.toFixed(2)+'%';
+  const ms = v => numeric(v) ? number(v)+' ms' : '—';
   const positioned = a => inRange(a.lat,-90,90) && inRange(a.lon,-180,180);
   const label = a => a.flight || a.hex;
   const altitude = a => a.alt_baro === 'ground' ? 'Ground' : numeric(a.alt_baro) ? number(a.alt_baro)+' ft' : '—';
-  const status = r => !r.online ? 'Offline' : r.healthy ? 'Online' : 'Decoder stale';
+  const status = r => !r ? 'Unmonitored' : r.awaiting ? 'Checking' :
+    !r.online || r.missed===2 ? 'Offline' : r.missed===1 ? 'Delayed' : 'Online';
+  const tone = r => ({Online:'good',Offline:'bad',Checking:'warn',Delayed:'warn'})[status(r)] || '';
+  const latency = r => r?.online ? ms(r.rtt_ms) : '—';
+  const periods = {'1':[3600,'Past hour'],'24':[86400,'Past 24 hours'],'7':[604800,'Past 7 days']};
   const ready = r => r.online && r.healthy && validTime(r.map_at) && inRange(now()-r.map_at, -10, 30);
   const mode = () => {
     if (!/^#shared\?/i.test(location.hash) || !/[?&]receiver=/.test(location.hash)) return '';
@@ -115,11 +123,14 @@
           <div class="panelhead">
             <h2>Receiver health</h2>
             <div class="seg" aria-label="Monitoring period" role="group">
+              <button type="button" id="cm-hour" aria-pressed="false">1 hour</button>
               <button type="button" id="cm-day" aria-pressed="true">24 hours</button>
               <button type="button" id="cm-week" aria-pressed="false">7 days</button>
             </div>
           </div>
+          <p id="cm-asof"></p>
           <div id="cm-health"></div>
+          <div id="cm-trends" hidden></div>
           <details class="bt-help">
             <summary id="cm-loghead">Outages &amp; monitoring gaps</summary>
             <div class="cm-history" id="cm-history"></div>
@@ -127,8 +138,9 @@
           <details class="bt-help">
             <summary>Reading this page</summary>
             <div class="bt-help-body">
-              <p>Online means a recent relay check-in. A stale decoder can still be connected. Latency is the round trip to the relay.</p>
-              <p>Monitoring begins when a receiver joins. Gaps leave uptime unknown. The relay cannot tell which receivers were offline during a gap. Times use your browser’s clock.</p>
+              <p>Link health and latency come from Cloudflare check-ins. The map uses a separate relay. A receiver can have a fresh map even when link health is unmonitored.</p>
+              <p>Each reply sets the next interval. One missed check-in means delayed, two consecutive misses mean offline. A stale decoder can still be connected. Today’s count includes accepted check-ins since midnight UTC or upgrade.</p>
+              <p>Uptime starts at the first check-in. Monitor gaps leave it unknown. Reports older than two minutes show as unmonitored. Select a receiver to see the last hour of readings. Times use your browser’s time zone.</p>
               <p>Receivers share up to 150 recent aircraft each. Matching hex addresses count once. Green marks overlap, gold marks your selection. Select a flight or drag the map to pan.</p>
               <p>Aircraft reports are unverified and can suggest a reception area. Community views omit station coordinates and radio messages. Your other tabs always show your own receiver.</p>
             </div>
@@ -142,6 +154,7 @@
     byId('cm-overlap').onclick = () => { overlap=!overlap; page=0; view=null; filter(); };
     byId('cm-prev').onclick = () => { page--; drawList(); };
     byId('cm-next').onclick = () => { page++; drawList(); };
+    byId('cm-hour').onclick = () => { windowKey='1'; render(); };
     byId('cm-day').onclick = () => { windowKey='24'; render(); };
     byId('cm-week').onclick = () => { windowKey='7'; render(); };
     initMap();
@@ -174,6 +187,20 @@
       picker.replaceChildren(...options.map(([value,title]) => new Option(title,value)));
     }
     picker.value = current;
+  }
+  // Only the v3 roster decides who is listed. The cloud copy may lag a
+  // rename or removal and must never introduce an extra receiver.
+  function monitoring(selected, test) {
+    const report=test ? data : data.cloud;
+    const available=validTime(report?.generated) && inRange(Date.now()/1000-report.generated,-5,120) &&
+      Array.isArray(report.receivers) && Array.isArray(report.monitor?.gaps);
+    const readings=new Map();
+    if (!available) return {readings};
+    for (const s of selected) {
+      const r=report.receivers.find(row=>row?.id===s.id && row.name===s.name);
+      if (r && typeof r.online==='boolean') readings.set(s.id,test?{...r,rtt_ms:r.rtt}:r);
+    }
+    return {readings,at:report.generated,monitor:report.monitor};
   }
   function render() {
     if (!mounted) return;
@@ -219,6 +246,9 @@
       directory=[]; rows=[]; dots=[]; selection=''; view=null;
       byId('cm-health').replaceChildren();
       byId('cm-history').replaceChildren();
+      byId('cm-trends').replaceChildren();
+      byId('cm-counters').replaceChildren();
+      byId('cm-detail').replaceChildren();
       byId('cm-list').replaceChildren();
       map.width=1;
       return;
@@ -230,24 +260,30 @@
     directory = merge(sources);
     const on = selected.filter(r=>r.online).length;
     const first = selected[0];
+    if (test && windowKey==='1') windowKey='24';
+    const snapshot=monitoring(selected,test);
+    const {readings,monitor}=snapshot;
+    const checked=readings.get(first.id);
+    const online=[...readings.values()].filter(r=>r.online).length;
     const overlapCount = directory.filter(a=>a.heard.size>1).length;
     const counter = (k,v,small,tone='') => {
       const box=el('div','panel cm-counter '+tone);
       box.append(el('span','',k),el('strong','',v),el('small','',small));
       return box;
     };
-    const unknown = data.monitor?.['unknown'+windowKey];
+    const unknown = monitor?.['unknown'+windowKey];
     byId('cm-counters').replaceChildren(
-      all ? counter('Online',on+' / '+selected.length,'Listed receivers')
-          : counter(first.label,status(first),'Seen '+ago(first.last),!first.online?'bad':first.healthy?'good':'warn'),
+      all ? counter('Online',readings.size?online+' / '+readings.size:'—',
+            readings.size===selected.length?'Monitored receivers':(selected.length-readings.size)+' unmonitored')
+          : counter(first.label,status(checked),checked?'Seen '+ago(checked.last):'No current cloud data',tone(checked)),
       counter('Aircraft',sources.length?number(directory.length):'—',partial?'Partial · '+sources.length+' of '+on+' maps':sources.length?'Recent aircraft':'No fresh map'),
       all ? counter('Overlap',sources.length>1?number(overlapCount):'—','Heard by 2+')
-          : counter('Latency',first.online && numeric(first.rtt) ? number(first.rtt)+' ms':'—','Round trip'),
-      counter('Relay gaps',duration(unknown),windowKey==='24'?'Past 24 hours':'Past 7 days',unknown>0?'warn':'')
+          : counter('Latency',latency(checked),'Round trip'),
+      counter(test?'Relay gaps':'Monitor gaps',duration(unknown),periods[windowKey][1],unknown>0?'warn':'')
     );
     byId('cm-overlap').hidden = !all;
-    message = !on ? (all?'All receivers offline':'Receiver offline') : !sources.length ? 'Waiting for map' : 'No recent aircraft';
-    health(selected);
+    message = test && !on ? (all?'All receivers offline':'Receiver offline') : !sources.length ? 'Waiting for map' : 'No recent aircraft';
+    health(selected,snapshot,test);
     filter();
   }
   // Use the newest observation and the most recent available position.
@@ -268,38 +304,89 @@
     return Array.from(groups.values(),g=>({...g.newest,hex:g.hex,heard:g.heard,flight:g.callsign?.name,
       lat:g.fix?.lat,lon:g.fix?.lon,track:g.fix?.track})).sort((a,b)=>label(a).localeCompare(label(b)) || a.hex.localeCompare(b.hex));
   }
-  function health(stations) {
+  function trend(series,at,column) {
+    const title=column===1?'Round trip':'Uptime', format=column===1?ms:pct;
+    const figure=el('figure','cm-trend');
+    const caption=el('figcaption','',title+' · Last hour');
+    figure.append(caption);
+    const values=series.map(p=>p[column]).filter(numeric);
+    if (!values.length) {
+      figure.append(el('p','','No measurements'));
+      return figure;
+    }
+    const min=Math.min(...values), max=Math.max(...values);
+    const range=min===max?format(min):format(min)+' – '+format(max);
+    caption.append(el('b','',range));
+    const vector=(tag,attrs)=>{
+      const item=document.createElementNS('http://www.w3.org/2000/svg',tag);
+      for(const [key,v] of Object.entries(attrs)) item.setAttribute(key,v);
+      return item;
+    };
+    const svg=vector('svg',{viewBox:'0 0 600 76',preserveAspectRatio:'none',role:'img',
+      'aria-label':title+' over the last hour, '+range+'. Blanks indicate missing measurements.'});
+    const scale=column===1?Math.max(max,1):100;
+    let path='', previous=null;
+    const samples=[];
+    for (const point of series) {
+      const t=point[0], value=point[column];
+      if (!numeric(value)) {previous=null;continue;}
+      const x=Math.max(3,597-(at-t)*594/3600), y=72-68*value/scale;
+      path+=(previous!=null && t-previous<=60?'L':'M')+x+' '+y+'h0';
+      previous=t;
+      const sample=vector('circle',{cx:x,cy:y,r:6,fill:'transparent'});
+      const tip=vector('title',{});
+      tip.textContent=clock.format(t*1000)+' · '+format(value);
+      sample.append(tip);
+      samples.push(sample);
+    }
+    svg.append(vector('path',{d:path,fill:'none',stroke:'currentColor','stroke-width':2,
+      'stroke-linecap':'round','stroke-linejoin':'round','vector-effect':'non-scaling-stroke'}),...samples);
+    figure.append(svg);
+    return figure;
+  }
+  function health(stations,{readings,at,monitor},test) {
+    byId('cm-hour').hidden=test;
+    byId('cm-hour').setAttribute('aria-pressed',windowKey==='1');
     byId('cm-day').setAttribute('aria-pressed',windowKey==='24');
     byId('cm-week').setAttribute('aria-pressed',windowKey==='7');
-    const body=byId('cm-health'), events=byId('cm-history');
+    set('asof',test?'Simulated health history':monitor?'Cloudflare · Updated '+clock.format(at*1000):
+      'No recent Cloudflare report. Aircraft maps update separately.');
+    const body=byId('cm-health'), events=byId('cm-history'), trends=byId('cm-trends');
     const focused = body.contains(document.activeElement) ? document.activeElement.dataset.station : '';
     const log=[];
-    const start=data.generated-(windowKey==='24'?86400:604800);
+    const start=at-periods[windowKey][0];
     function push(name, pairs, gap=false) {
       for (const [from,to] of pairs) {
-        if ((to??data.generated)<=start) continue;
+        if ((to??at)<=start) continue;
+        const visible=Math.max(from,start);
         const row=el('div','cm-event');
         row.append(el('strong',gap?'warn':'',name),
-          el('span','',date(from)+' → '+(to===null?'Ongoing':date(to))),
-          el('b',gap?'warn':'bad',duration((to??data.generated)-from)));
+          el('span','',date(visible)+' → '+(to===null?'Ongoing':date(to))),
+          el('b',gap?'warn':'bad',duration((to??at)-visible)));
         log.push({from,row});
       }
     }
-    push('Relay gap',data.monitor.gaps,true);
-    const cards=stations.map(r=>{
+    push(test?'Relay gap':'Monitor gap',monitor?.gaps||[],true);
+    const cards=stations.map(s=>{
+      const r=readings.get(s.id);
       const item=el('div','cm-station');
-      const name=el('a','textlink',r.label);
-      name.href=route(r.id);
-      name.dataset.station=r.id;
-      if (r.id===data.self) name.append(el('small','','You'));
-      if (current===r.id) {
+      const name=el('a','textlink',s.label);
+      name.href=route(s.id);
+      name.dataset.station=s.id;
+      if (s.id===data.self) name.append(el('small','','You'));
+      if (current===s.id) {
         name.href=route('all');
         name.textContent='All receivers →';
       }
       const meta=el('div');
-      meta.append(name,el('span','cm-health-state '+(!r.online?'bad':r.healthy?'good':'warn'),status(r)));
-      meta.title='Joined '+date(r.since);
+      meta.append(name,el('span','cm-health-state '+tone(r),status(r)));
       item.append(meta);
+      if (!r) {
+        item.append(el('small','cm-missing','No current link or uptime measurements.'));
+        return item;
+      }
+      meta.title='Monitoring since '+date(r.since);
+      if (validTime(r.deadline)) meta.title+=' · Offline threshold '+date(r.deadline);
       function field(title,value,cls='') {
         const node=el('div');
         node.append(el('small','',title),el('b',cls,value));
@@ -307,19 +394,26 @@
       }
       const unknown=r['unknown'+windowKey], down=r['down'+windowKey];
       field('Last check',ago(r.last));
-      field('Latency',r.online && numeric(r.rtt)?number(r.rtt)+' ms':'—');
+      field('Interval',numeric(r.interval_s)?r.interval_s+'s':'—');
+      field('Missed',!r.awaiting && numeric(r.missed)?r.missed+' / 2':'—',tone(r));
+      field('Latency',latency(r));
+      field('Today · UTC',number(r.pulses_today));
+      field('Decoder',!r.online || r.healthy==null?'—':r.healthy?'Fresh':'Stale',r.online && r.healthy===false?'warn':'');
       field('Aircraft',r.healthy?number(r.aircraft):'—');
       field('Uptime',unknown>0?'Unknown':pct(r['uptime'+windowKey]),unknown>0?'warn':'');
       field('Offline',duration(down),down>0?'bad':'');
       field('Unmonitored',duration(unknown),unknown>0?'warn':'');
-      push(r.label,r.outages);
+      push(s.label,r.outages||[]);
       return item;
     });
     body.replaceChildren(...cards);
     if (focused) body.querySelector('[data-station="'+focused+'"]')?.focus({preventScroll:true});
+    const series=readings.get(current)?.series;
+    trends.hidden=!Array.isArray(series) || !series.length;
+    trends.replaceChildren(...(trends.hidden?[]:[trend(series,at,1),trend(series,at,2)]));
     set('loghead','Outages & monitoring gaps · '+log.length+' recent');
     events.replaceChildren(...(log.length ? log.sort((a,b)=>b.from-a.from).map(x=>x.row) :
-      [el('p','','No recorded interruptions in this period.')]));
+      [el('p','',readings.size?'No recorded interruptions for monitored receivers in this period.':'No current monitoring history.')]));
   }
 
   let message = '';

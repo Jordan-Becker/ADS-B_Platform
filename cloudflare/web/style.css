@@ -131,6 +131,9 @@ summary:focus-visible {outline-offset:-5px}
 .metric:first-child strong.bad {color:var(--rose)}
 #receivers td:first-child {white-space:normal;min-width:145px;max-width:255px}
 #events td {white-space:normal}
+@media(min-width:781px) {
+  #receivers th,#receivers td {padding-inline:clamp(7px,calc(3.8vw - 23px),var(--pad))}
+}
 @media(max-width:780px) {
   #receivers td:first-child {max-width:none}
 }

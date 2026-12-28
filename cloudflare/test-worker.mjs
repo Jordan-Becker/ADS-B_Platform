@@ -10,7 +10,7 @@ const secret = token(), radio = token(), other = token(), third = token()
 const origin = 'https://test.example.workers.dev'
 const D1 = () => {
   const sql = new DatabaseSync(':memory:')
-  return {prepare(query) {
+  return {async batch(items){for(const q of items)await q.run()}, prepare(query) {
     let args = []
     const stmt = sql.prepare(query)
     return {bind(...a){ args = a; return this },
@@ -92,4 +92,37 @@ test('separate receiver tokens, payload limits, private browser test, scheduled 
   const error=await api(faulty)('/api/pulse',pulse(radio,normal))
   assert.equal(error.status,503)
   assert.doesNotMatch(await error.text(),/private db internals/)
+})
+
+test('only the bridge enrolls a named receiver, pacing and consent removal', async()=>{
+  const sync=token(), receiver=token(), id='123456abcdef'
+  const req=api({...environment(D1()),SYNC_SHA256:sha(sync)})
+  const send=async key=>{
+    const o=pulse(key,normal)
+    o.headers['X-ADSB-Adaptive']='1'
+    return req('/api/pulse',o)
+  }
+  const roster={members:[{id,name:'Wing-North',sha:sha(receiver)}],leave:[]}
+  const fleet=(body=roster,key=sync)=>req('/api/fleet',pulse(key,body))
+  for (const key of [receiver,secret,radio]) assert.equal((await fleet(roster,key)).status,401)
+  assert.equal((await send(receiver)).status,401)
+  assert.equal((await send(radio)).headers.get('X-ADSB-Interval'),'1')
+  const bad=await fleet({members:[{...roster.members[0],location:'nope'}],leave:[]})
+  assert.equal(bad.status,400)
+  assert.deepEqual((await (await fleet()).json()).confirmed,[id])
+  assert.equal((await send(receiver)).headers.get('X-ADSB-Interval'),'2')
+  const {cloud}=await (await fleet()).json()
+  const item=cloud.receivers.find(r=>r.id===id)
+  assert.equal(item.name,'Wing-North')
+  assert.equal(item.interval_s,2)
+  assert.equal(item.pulses_today,1)
+  assert.ok(item.series.length<=60)
+  const cookie=cookieOf(await req('/login',signIn(secret)))
+  const status=async()=> (await req('/api/status',{headers:{cookie}})).json()
+  const view=await status()
+  assert.ok(view.receivers.some(r=>r.name==='Wing-North'))
+  for(const hidden of [sync,receiver,sha(receiver),sha(sync)])assert.ok(!JSON.stringify({cloud,view}).includes(hidden))
+  assert.equal((await fleet({members:[],leave:[id]})).status,200)
+  assert.equal((await send(receiver)).status,401)
+  assert.deepEqual((await status()).receivers.map(r=>r.name),['Shop-Pi'])
 })

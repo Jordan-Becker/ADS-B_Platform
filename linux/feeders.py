@@ -288,8 +288,11 @@ def review(ids, say, *, usb=True, waiting=False, username=''):
         say('Community username   ' + username)
         say('Optional listing on adsbplatform.duckdns.org shares your nickname, link status, latency,')
         say('aircraft count, map and aircraft list with other participating receivers.')
-        say('Raw messages, signal levels and precise timestamps stay local. No antenna coordinates.')
-        say('The operator sees your connection IP. Aircraft can suggest your coverage area.')
+        say("Listing also sends your nickname, decoder health, aircraft count and heartbeat timing")
+        say("to the operator’s Cloudflare service. It receives no coordinates or raw messages.")
+        say('Monitoring resumes with each live USB session while listed, even if the relay goes offline.')
+        say('Raw messages, signal levels and precise aircraft timestamps stay local. No antenna coordinates.')
+        say('The operator and Cloudflare can see connection IPs. Aircraft can suggest your coverage area.')
         if waiting:
             say('Preference only. Choose whether to list during live USB setup.')
 
@@ -358,6 +361,8 @@ def run(base, setting=None, *, ask=input, say=print, pi=False, receiver=None):
                 pending = saved_username(base)
                 if receiver.sharing('rtl'):
                     say('Community username   ' + (current or 'Unlabeled. Run feeders to choose a username.'))
+                    say('Cloudflare monitoring approved.' if receiver.community.monitoring(base) else
+                        'Cloudflare monitoring off. Review listing and confirm JOIN to enable it.')
                 if pending and pending != current:
                     say('Pending username   ' + pending + ' (confirm in live USB setup)')
             return

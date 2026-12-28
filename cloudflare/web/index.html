@@ -85,8 +85,8 @@
   <section id="browser-test" class="panel" aria-labelledby="browser-title" hidden>
     <div class="test-copy">
       <h2 id="browser-title">Test this browser</h2>
-      <p>Add <strong>Browser-test</strong> to this monitor’s history. Every five seconds, this tab sends its previous round-trip time to the Worker. No radio is needed.</p>
-      <p>Run the test in one tab and keep it awake. Stopping or closing the tab can show an outage.</p>
+      <p><strong>Browser-test</strong> counts as an active receiver. It shares the check-in rate with your devices and sends only its previous round-trip time. No radio is needed.</p>
+      <p>Use one tab and keep it awake. Stopping or closing the tab can leave an outage in the history.</p>
       <p id="browser-result" role="status"></p>
     </div>
     <button id="browser-action" type="button" disabled>Start browser test</button>
@@ -95,10 +95,12 @@
     <summary>How the monitor works</summary>
     <div class="notes">
       <p>This private beta tracks check-ins separately from the live aircraft dashboards. It receives health summaries only. Raw radio messages stay on the receiver.</p>
-      <p>Receivers check in every five seconds. <strong>Delayed</strong> means 15 seconds have passed without a check-in. After 30 seconds, the link shows <strong>Offline</strong>. Decoder health is separate.</p>
-      <p>A <strong>monitor gap</strong> means the monitor could not verify availability. Uptime is unknown for affected periods. After a gap, <strong>Checking</strong> allows up to 30 seconds for a fresh check-in.</p>
+      <p><strong>Interval</strong> shows the time the Worker assigned at the last check-in. Active receivers share a target of one check-in per second. One checks in every second, two every two seconds each. Older senders can slow this down.</p>
+      <p>One missed check-in means <strong>Delayed</strong>. Two consecutive misses mean <strong>Offline</strong>. The next check-in clears the count. Decoder freshness is separate from link health.</p>
+      <p>A <strong>monitor gap</strong> means the monitor could not verify availability. Uptime is unknown for affected periods. <strong>Checking</strong> means the monitor is waiting for a fresh check-in after a gap.</p>
       <p><strong>Round trip</strong> measures the time to send a check-in and receive a reply. Charts average reporting receivers per interval. Blanks indicate missing measurements. Uptime starts at the first check-in and weights each receiver by its monitored time.</p>
-      <p><strong>Free plan</strong> requests include dashboard refreshes and check-ins. This view updates every 15 seconds while visible. Stop browser tests when finished to conserve your allowance.</p>
+      <p><strong>Workers Free</strong> allows 100,000 requests per account per day, resetting at midnight UTC. One check-in per second uses 86,400 per day, leaving 13,600 for page loads, retries and other traffic. This view refreshes every 30 seconds while visible. Check Cloudflare for actual account usage.</p>
+      <p id="accepted" hidden></p>
     </div>
   </details>
 </main>
