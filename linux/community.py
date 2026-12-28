@@ -90,6 +90,11 @@ def _write_private(base, filename, record):
             Path(f.name).unlink(missing_ok=True)
 
 
+def _save(base, name, token):
+    # Keep the v3 file readable by the previous installer on rollback.
+    _write_private(base, CONSENT, dict(name=name, token=token))
+
+
 @contextmanager
 def _lock(base, filename):
     _require(not base.is_symlink())
@@ -181,13 +186,13 @@ def configure(base, username=''):
         if username:
             cloud_token, url = _monitor(base, old)
             token = token or secrets.token_hex(32)
-            _write_private(base, CONSENT, dict(name=username, token=token))
+            _save(base, username, token)
             _save_monitor(base, (username, token), cloud_token or secrets.token_hex(32), url)
             return True
         (base / MONITOR).unlink(missing_ok=True)
         if not token:
             return True
-        _write_private(base, CONSENT, dict(name='', token=token))
+        _save(base, '', token)
     cancel, removed = threading.Event(), threading.Event()
 
     def leave():

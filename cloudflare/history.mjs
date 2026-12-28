@@ -140,6 +140,15 @@ function archive(state, start, end, unknown) {
   let a = ms(start), b = ms(end);
   while (a < b) {
     const stamp = floor(a, BLOCK * 1000);
+    // Keep a multi-day outage or monitor gap as one run of whole blocks.
+    // Expanding a week into 5,040 records per receiver would penalize every
+    // subsequent heartbeat and every dashboard read after recovery.
+    if (stamp === a && b - a >= BLOCK * 1000) {
+      const next = floor(b, BLOCK * 1000);
+      blocks.push([a, unknown ? 0 : next - a, unknown ? next - a : 0]);
+      a = next;
+      continue;
+    }
     let block = blocks.at(-1);
     if (!block || block[0] !== stamp) {
       block = [stamp, 0, 0, 0, '']; // UTC ms, down, unknown, last offset, detail
@@ -151,6 +160,10 @@ function archive(state, start, end, unknown) {
     block[3] = next - stamp;
     a = next;
   }
+}
+
+function blockEnd(block) {
+  return block[0] + (block.length === 3 ? block[1] + block[2] : BLOCK * 1000);
 }
 
 function detail(block, emit) {
@@ -197,7 +210,7 @@ function record(old, now, rtt_ms, healthy, aircraft, previous, gaps) {
     silence(last, now, grace(previous), gaps, (a, b, unknown) => archive(state, a, b, unknown));
   }
   let drop = 0;
-  while (drop < blocks.length && blocks[drop][0] + BLOCK * 1000 <= ms(now - WEEK)) drop++;
+  while (drop < blocks.length && blockEnd(blocks[drop]) <= ms(now - WEEK)) drop++;
   if (drop) blocks.splice(0, drop);
   while (state.outages.length && state.outages[0][1] <= now - WEEK) state.outages.shift();
   // [total, count] pairs ending at the bucket containing 'last'. Preserve
@@ -297,8 +310,9 @@ function report(name, state, interval, now, cut, step, hours, gaps) {
   }
 
   for (const block of state.blocks) {
-    if (block[0] + BLOCK * 1000 <= lowerMs) continue;
-    if (step < BLOCK || block[0] < lowerMs) detail(block, distribute);
+    if (blockEnd(block) <= lowerMs) continue;
+    if (block.length === 3) distribute(block[0], blockEnd(block), !!block[2]);
+    else if (step < BLOCK || block[0] < lowerMs) detail(block, distribute);
     else {
       const i = Math.floor((block[0] - firstMs) / stepMs);
       down[i] += block[1];

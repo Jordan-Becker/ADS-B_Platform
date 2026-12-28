@@ -135,7 +135,7 @@ window.SkyHealth.update({ts:ms/1000,today:d,daily:{[d]:{minutes:40,expected:1440
   feeders:{1:[{name:'Test receiver',up:90,down:30,losses:1,longest:30,current:1,bins:[[30,90]]}]}});
 assert.match(panel.daily.textContent,/40 \/ 1,440/);
 assert.match(panel.gains.textContent,/\+14%/);
-assert.match(panel.feeders.textContent,/75%/);
+assert.match(panel.feeders.textContent,/75\.00%/);
 console.log('PASS receiver history, comparable gains and feeder uptime');
 
 // Exercise heat aggregation independently of graphics drivers and map downloads.

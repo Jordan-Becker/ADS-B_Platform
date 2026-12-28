@@ -97,8 +97,7 @@ class Community(unittest.TestCase):
         self.https.assert_not_called()
 
     def test_existing_listing_needs_reconfirmation_even_if_relay_sends_url(self):
-        listing = dict(name='WingNorth', token='a'*64)
-        c._write_private(self.base, c.CONSENT, listing)
+        c._save(self.base, 'WingNorth', 'a'*64)
         with patch.object(threading, 'Thread') as thread:
             legacy = c.start(self.base, 'rtl', self.base, self.stop)
             self.assertEqual([x.kwargs['name'] for x in thread.call_args_list], ['community-listing'])

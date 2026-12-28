@@ -4,8 +4,8 @@ $ProgressPreference = 'SilentlyContinue'
 $mode = $env:ADSB45_MODE
 if (-not $mode) { $mode = 'setup' }
 Write-Host 'ADS-B Platform | Beta 4.5 | Cloudflare monitor' -ForegroundColor Cyan
-if (@('setup','check','trial','open','verify','pair','remove') -notcontains $mode) {
-    Write-Host 'Use setup, open, verify, pair, remove, check or trial.'
+if (@('setup','upgrade','check','trial','open','verify','pair','remove') -notcontains $mode) {
+    Write-Host 'Use setup, upgrade, open, verify, pair, remove, check or trial.'
     return
 }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -86,6 +86,7 @@ function Set-WorkerConfig {
         $id = $old.d1_databases[0].database_id
         if ($id -match '^[0-9a-f-]{36}$') { $db.database_id = $id }
     }
+    if ($mode -eq 'upgrade' -and -not $db.database_id) { throw 'Missing the provisioned D1 ID. Restore the original wrangler.json before upgrading.' }
     $config = [ordered]@{
         name=$name; main='worker.mjs'; compatibility_date='2025-11-03'
         workers_dev=$true; preview_urls=$false; send_metrics=$false
@@ -185,11 +186,15 @@ function Start-Deploy {
             }
         }
     }
+    if ($mode -eq 'upgrade') {
+        if ($address -and $address -cne $existing) { throw 'The deployed Worker URL changed. The saved address has not been changed.' }
+        $address=$existing
+    }
     if (-not $address) { $address = (Read-Host "Paste the https://$name...workers.dev URL printed by Wrangler").Trim().TrimEnd('/') }
     if (-not (Test-Address $address)) { throw 'Address did not match this Worker. Retry setup.' }
     [IO.File]::WriteAllText($urlFile,$address,$utf8)
     Test-Monitor $address
-    Open-Monitor $address
+    if ($mode -ne 'upgrade') { Open-Monitor $address }
 }
 function Get-PairingScript([string]$address,[string]$slot,[bool]$counts) {
     if ($slot -eq 'remove') { $prefix = 'REMOVE = True' }
@@ -250,12 +255,29 @@ try {
         $keys = Open-Identity
         $name = 'adsb-monitor-' + $keys.tag.Substring(0,12)
     }
-    if ($mode -in 'setup','check','trial') { Set-WorkerConfig }
+    if ($mode -eq 'upgrade') {
+        $existing = Get-Address
+        $current = Invoke-RestMethod -Uri "$existing/healthz" -TimeoutSec 15 -MaximumRedirection 0
+        if ($current.installation -cne $keys.tag -or $current.version -notin '4.5-cf2','4.5-cf3') {
+            throw 'Worker identity mismatch. Nothing deployed.'
+        }
+        $saved = Join-Path $app 'wrangler.json'
+        if (-not (Test-Path -LiteralPath $saved)) { throw 'Missing saved Worker config. Use the original Windows account.' }
+        $previous = [IO.File]::ReadAllText($saved) | ConvertFrom-Json
+        if ($previous.vars.INSTALL_TAG -cne $keys.tag -or $previous.vars.OWNER_SHA256 -cne (Get-Digest $keys.password) -or
+            $previous.vars.SHOP_SHA256 -cne (Get-Digest $keys.shop) -or $previous.d1_databases[0].binding -ne 'DB' -or
+            $previous.d1_databases[0].database_id -notmatch '^[0-9a-f-]{36}$') { throw 'Original Worker config or D1 ID is missing. Nothing deployed.' }
+        $backup = Join-Path $base ('before-upgrade-' + [guid]::NewGuid().ToString('N'))
+        Copy-Item -LiteralPath $app -Destination $backup -Recurse
+        Expand-Payload
+    }
+    if ($mode -in 'setup','upgrade','check','trial') { Set-WorkerConfig }
     if ($mode -in 'check','trial') {
         $url = "https://$name.sample.workers.dev"
         $probe = Get-PairingScript $url 'shop' $true
         $parsed = [IO.File]::ReadAllText((Join-Path $app 'wrangler.json')) | ConvertFrom-Json
         if ((Open-Identity).password -cne $keys.password -or -not $probe.Contains($keys.shop) -or
+            $parsed.vars.SYNC_SHA256 -cne (Get-Digest $keys.sync) -or (Open-Identity).sync -cne $keys.sync -or
             $parsed.vars.OWNER_SHA256 -cne (Get-Digest $keys.password) -or (Test-Address 'https://unrelated.example.org') -or
             $parsed.d1_databases[0].binding -ne 'DB') { throw 'Local self-test failed.' }
         if ($mode -eq 'trial') {
@@ -264,7 +286,7 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Wrangler dry run failed.' }
         }
         Write-Host 'PASS - Windows setup self-test. No Cloudflare account or receiver was changed.'
-    } elseif ($mode -eq 'setup') { Start-Deploy }
+    } elseif ($mode -in 'setup','upgrade') { Start-Deploy }
     elseif ($mode -in 'verify','open') {
         $address = Get-Address
         Test-Monitor $address

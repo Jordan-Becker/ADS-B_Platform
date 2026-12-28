@@ -403,3 +403,25 @@ test('monitor gap total is not truncated to recent events', async t => {
   assert.equal(view.monitor_gaps.length, 32);
   assert.equal(view.monitor_gap_s, 7200);
 });
+
+test('a long gap and long outage stay compact on recovery and clip to all chart windows', async t => {
+  const db = await fresh(t);
+  await pulse(db, 'Shop', T, 20, true, 1);
+  const resume = WEEK - 90000;
+  await tick(db, T + resume);
+  for (let s = resume + 120; s <= WEEK - 120; s += 120) await tick(db, T + s);
+  await pulse(db, 'Shop', T + WEEK - 1.5, 25, true, 2);
+  const size = db.sql.prepare("SELECT length(state) AS bytes FROM health45 WHERE name='Shop'").get().bytes;
+  assert.ok(size < 12000);
+  const [hour, day, week] = (await fleetWindows(db, T + WEEK)).map(view => view.receivers[0]);
+  assert.equal(hour.down_s, 3598.5);
+  assert.equal(day.down_s, 86398.5);
+  assert.equal(week.down_s, 89996.5);
+  assert.equal(week.unknown_s, resume + 2);
+  assert.equal(day.unknown_s, 0);
+  assert.equal(hour.unknown_s, 0);
+  assert.deepEqual(hour.outages, [[T + WEEK - 3600, T + WEEK - 1.5]]);
+  assert.deepEqual(week.outages, [[T + resume + 2, T + WEEK - 1.5]]);
+  assert.equal(week.series[0][2], null);
+  assert.equal(day.series[0][2], 0);
+});

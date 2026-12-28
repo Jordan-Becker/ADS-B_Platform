@@ -301,6 +301,20 @@ test('Browser timeouts stop check-ins and restored pages require a new opt-in',a
   assert.equal(nodes['browser-action'].textContent,'Start browser test');
 });
 
+test('Cancellation before the first reply never invents an offline deadline',async()=>{
+  const {nodes,timer,api,listeners,posts,document,reads}=await dashboard();
+  api.hangBrowser=true;
+  nodes['browser-action'].onclick();
+  nodes['browser-action'].onclick();
+  await flush();
+  assert.ok(posts[0].signal.aborted);
+  assert.match(nodes['browser-result'].textContent,/Stopped before the first reply/);
+  assert.ok(timer(250));
+  document.hidden=true; listeners.visibilitychange();
+  assert.equal(timer(250),undefined);
+  assert.equal(reads.length,1);
+});
+
 for (const endpoint of ['browser','status']) test(endpoint+' session expiry clears polling and returns to login',async()=>{
   const {nodes,timer,api,redirects}=await dashboard();
   nodes['browser-action'].onclick(); await flush();

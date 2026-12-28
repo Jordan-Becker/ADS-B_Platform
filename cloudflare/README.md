@@ -32,6 +32,7 @@ The target is 86,400 check-ins per UTC day across the fleet. A bridge syncing tw
 
 ## Maintenance
 
+- `upgrade` updates an existing Test 2 or Test 3 Worker using the same Windows profile and Cloudflare account. It checks the existing credentials and D1 identifier and saves a local copy before deployment. Pair manual slots again to upgrade their senders.
 - `verify` checks the saved Worker's identity and confirms anonymous history requests are blocked. Only a signed-in test confirms D1 writes.
 - `setup` reuses the generated name and credentials in this Windows profile. Use the same Cloudflare account. It can replace edits made directly in the Cloudflare editor.
 - `remove` stops and removes this launcher’s sender from a selected Pi. It does not delete cloud history or revoke the token. To retire the monitor, remove each sender and delete the matching Worker and D1 database in Cloudflare. Keep the local profile until finished.

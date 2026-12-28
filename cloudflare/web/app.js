@@ -309,7 +309,8 @@
     action.onclick=()=>{
       if (test) {
         const delay=test.interval*2000;
-        stopTest('Stopped. Two missed check-ins ('+delay/1000+'s) mark Browser-test offline.');
+        stopTest(delay?'Stopped. Two missed check-ins ('+delay/1000+'s) mark Browser-test offline.':
+          'Stopped before the first reply. Check the receiver list for any recorded check-in.');
         // One status read after both expected check-ins. Keep ordinary
         // polling for long intervals and don't read while hidden.
         if (!document.hidden && delay<pollMs) {
@@ -327,7 +328,7 @@
       action.className='running';
       feedback.textContent='Starting…';
       feedback.className='neutral';
-      const session=test={previous:null,interval:5};
+      const session=test={previous:null,interval:null};
       heartbeat(session);
     };
   }
