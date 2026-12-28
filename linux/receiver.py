@@ -36,7 +36,7 @@ import community
 import updater
 import local_radio
 
-VERSION='0.1.0-beta.4.5-test3'
+VERSION='0.1.0-beta.4.5-test4'
 BASE=Path.home()/'.local/share/adsb-platform-beta4'
 EXISTING_SOURCE=Path('/run/readsb')
 EXISTING_PORT=30005
@@ -503,7 +503,7 @@ def launch(mode, port, duration=3600, count=500, batch=False, preview=False):
                 trial.update(snapshot(),files,children)
             url=f'http://127.0.0.1:{server.server_port}/dashboard/'
             save(RUNTIME,dict(url=url,mode=mode))
-            print('ADS-B Platform Beta 4.5 Test 3 started. Mode = '+mode,flush=True)
+            print('ADS-B Platform Beta 4.5 Test 4 started. Mode = '+mode,flush=True)
             print('Open '+url+('#shared?receiver=all' if preview else ''),flush=True)
             if preview:
                 print('Shared for community maps and local radio. System for the offline updater checks.')

@@ -52,7 +52,7 @@ def run(args):
         # to clean the disposable installation, including after a failed test.
         with tempfile.TemporaryDirectory(prefix='adsb-44-preview-') as home:
             os.environ['HOME'] = home
-            print('Isolated Beta 4.4 preview. Temporary receiver and offline updates only.', flush=True)
+            print('Isolated Beta 4.5 Test 4 preview. Temporary receiver and offline updates only.', flush=True)
             return install(['quick','--batch','--preview'])
     return install(args)
 

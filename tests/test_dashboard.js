@@ -228,3 +228,141 @@ async function checkRankings() {
   console.log('PASS all indexed rankings, search, paging, retry, manual refresh and Playback');
 }
 checkRankings().catch(err=>{console.error(err);process.exitCode=1;});
+
+// Exercise the actual local poll, Overview link, Trends controls and SVG chart
+// together. Keep this fixture separate from the other tests' globals.
+async function checkReceiverMeasurements() {
+  const vm = require('node:vm'), fs = require('node:fs');
+  const elements = new Map();
+  class Element extends Node {
+    constructor(tag) {
+      super(tag);
+      this.handlers={};
+      this.clientWidth=720;
+    }
+    append(...children) {
+      for(const c of children) if(c instanceof Element)c.parentElement=this;
+      super.append(...children);
+    }
+    after(child) { elements.set(child.id,child); }
+    before() {}
+    removeAttribute(k) { delete this.attributes[k]; }
+    addEventListener(key,f) { (this.handlers[key]??=[]).push(f); }
+    dispatchEvent(e) { for(const f of this.handlers[e.type]||[])f(e); }
+    click() {
+      const e={type:'click',button:0,target:this};
+      this.dispatchEvent(e);
+      this.parentElement?.dispatchEvent(e);
+    }
+    closest() { return this; }
+    get flat() { return [this,...this.children.flatMap(c=>c.flat||[])]; }
+    querySelectorAll(s) { return this.flat.slice(1).filter(c=>c.tagName===s.toUpperCase()); }
+    querySelector(s) {
+      if(s.includes('data-hours'))return this.children.find(c=>s.includes(c.dataset.hours));
+      return super.querySelector(s);
+    }
+  }
+  function get(id) {
+    if(!elements.has(id))elements.set(id,new Element('div'));
+    return elements.get(id);
+  }
+  for(const h of [1,24,168]) {
+    const b=new Element('button');b.dataset.hours=String(h);get('window').append(b);
+  }
+  get('feedbadge').lastElementChild=new Element('span');
+  get('feedbadge').parentElement=new Element('header');
+  get('metric').value='msg_s';
+  const doc=Object.assign(new Element('document'),{
+    body:new Element('body'),documentElement:{hasAttribute:()=>false},
+    createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),
+    getElementById:id=>id==='cm-picker'?null:get(id),createTextNode:text=>text
+  });
+  const location=new URL('https://station.invalid/dashboard/#overview');
+  const win=Object.assign(new Element('window'),{location,StationReplay:{close(){}},StationAircraftEvents:{close(){}}});
+  const own='abcdef123456', peer='abcdef654321';
+  let now=1800000322, response;
+  const context=vm.createContext({
+    window:win,document:doc,location,console,performance,URL,URLSearchParams,AbortSignal,
+    AdsbStation:{tz:'UTC'},Date:class extends Date {static now(){return now*1000;}},
+    Option:global.Option,ResizeObserver:global.ResizeObserver,setInterval(){},
+    CustomEvent:class {constructor(type,{detail}){this.type=type;this.detail=detail;}},
+    fetch:url=>url==='community.json'?Promise.resolve({ok:true,json:async()=>response}):new Promise(()=>{})
+  });
+  function load(name) {
+    const file=require.resolve('../source/dashboard/web/'+name+'.js');
+    vm.runInContext(fs.readFileSync(file,'utf8'),context,{filename:file});
+  }
+  function documentForReceiver() {
+    const station={id:own,name:'Receiver',since:now-90000,last:now,online:true,missed:0,
+      uptime1:100,uptime24:99.91,uptime7:null,unknown1:0,unknown24:0,unknown7:17,down1:0,down24:79,down7:79};
+    // Two receivers intentionally share a label. Never take the first one.
+    const receivers=[{...station,id:peer,uptime24:3},station];
+    const windows={};
+    for(const [h,step,total] of [[1,10,100],[24,240,200],[168,1800,300]]) {
+      windows[h]={step,start:Math.floor(now/step)*step-4*step,
+        bins:[[0,1],[200,2],[0,0],[100,5],[total,2]]};
+    }
+    return {version:1,generated:now,state:'live',self:own,receivers,
+      cloud:{generated:now,receivers,monitor:{gaps:[]}},localTrend:{id:own,generated:now,windows}};
+  }
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  async function refresh(update,advance=5) {
+    now+=advance;
+    response={...documentForReceiver(),...update};
+    get('refresh').click();
+    await flush();
+  }
+  response=documentForReceiver();
+  load('plots');load('app');load('community');
+  await flush();
+  const summary=get('receiver-uptime');
+  const values=()=>summary.querySelectorAll('strong').map(c=>c.textContent);
+  assert.deepEqual(values(),['100.00%','99.91%','Unknown','50.0 ms']);
+  assert.ok(!summary.hidden);
+  summary.querySelector('.su-link').click();
+  location.hash='#trends';
+  win.dispatchEvent({type:'hashchange'});
+  assert.equal(get('metric').value,'receiver_rtt');
+  assert.equal(get('metric-title').textContent,'Average round trip');
+  assert.ok(get('metric').querySelectorAll('option').some(o=>o.value==='receiver_rtt'));
+  for(const [i,expected] of ['40.0 ms','50.0 ms','60.0 ms'].entries()) {
+    get('window').children[i].click();
+    const stats=get('trend-stats').querySelectorAll('strong').map(c=>c.textContent);
+    assert.deepEqual(stats,[expected,'0.0 ms',i===2?'150.0 ms':'100.0 ms','10']);
+    const svg=get('trend-plot').firstChild;
+    assert.equal(svg.querySelectorAll('path').filter(k=>k.attributes.stroke).length,2);
+    for(let n=0;n<2;n++)svg.dispatchEvent({type:'keydown',key:'ArrowLeft',preventDefault(){}});
+    assert.match(get('trend-plot').textContent,/No measurement/);
+  }
+  // A receiver change can race with a monitor snapshot generated in the same second.
+  const replacement=documentForReceiver().localTrend;
+  replacement.id=peer;
+  replacement.windows[168].bins[4]=[150,2];
+  await refresh({self:peer,localTrend:replacement},0);
+  assert.equal(values()[1],'3.00%');
+  assert.match(get('trend-stats').textContent,/45\.0 ms/);
+  await refresh({cloud:{...response.cloud,receivers:[response.cloud.receivers[0]]}});
+  assert.doesNotMatch(summary.textContent,/\d+\.\d+%/);
+  assert.equal(values().at(-1),'50.0 ms');
+  await refresh({localTrend:{...response.localTrend,id:peer}});
+  assert.equal(values()[1],'99.91%');
+  assert.doesNotMatch(values().at(-1),/\d+.*ms/);
+  assert.doesNotMatch(get('trend-stats').textContent,/60\.0 ms/);
+  await refresh({state:'unavailable',cloud:null,receivers:[]});
+  assert.doesNotMatch(summary.textContent,/\d+\.\d+%/);
+  assert.equal(values().at(-1),'50.0 ms');
+  await refresh({cloud:{...documentForReceiver().cloud,generated:now-121}});
+  assert.doesNotMatch(summary.textContent,/\d+\.\d+%/);
+  await refresh({state:'test'});
+  assert.match(summary.textContent,/Simulated/i);
+  assert.match(get('trend-group').textContent,/Simulated/i);
+  await refresh({state:'live'},0);
+  assert.doesNotMatch(get('trend-group').textContent,/Simulated/i);
+  await refresh({state:'off',self:null,receivers:[],cloud:null,localTrend:null});
+  assert.ok(summary.hidden);
+  assert.equal(get('metric').value,'msg_s');
+  assert.equal(get('metric-title').textContent,'Message rate');
+  assert.ok(!get('metric').querySelectorAll('option').some(o=>o.value==='receiver_rtt'));
+  console.log('PASS local uptime, receiver isolation, weighted RTT, three plot ranges, gaps and opt-out');
+}
+checkReceiverMeasurements().catch(err=>{console.error(err);process.exitCode=1;});

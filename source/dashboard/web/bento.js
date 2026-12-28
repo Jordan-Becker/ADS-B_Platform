@@ -213,6 +213,7 @@
     trend.append(waiting,box);
     compact('#history-note', text=>{
       const key=one('#metric')?.value;
+      if(key==='receiver_rtt'){waiting.hidden=true;return text;}
       if(!key||!text.startsWith('Station time.'))return text;
       waiting.hidden=!text.includes('Recording begins with');
       const average=text.includes('Each point is a one-minute average.');

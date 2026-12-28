@@ -25,6 +25,8 @@ import relay_identity
 
 CONSENT = 'community-v3.json'
 MONITOR = 'community-monitor.json'
+RTT_CACHE = 'community-rtt.json'
+RTT_STEPS = {'1': 10, '24': 240, '168': 1800}
 DNS_LABEL = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
 ORIGIN = re.compile(rf'https://({DNS_LABEL}\.{DNS_LABEL}\.workers\.dev)')
 WEEK = 7 * 86400
@@ -47,7 +49,7 @@ def _private(file):
              and info.st_nlink == 1 and not info.st_mode & 0o077)
 
 
-def _private_record(base, filename):
+def _private_record(base, filename, maximum=1024):
     if base.is_symlink():
         raise ValueError('Use the private installation directory.')
     try:
@@ -56,8 +58,8 @@ def _private_record(base, filename):
         return None
     with os.fdopen(fd, 'rb') as f:
         _private(f)
-        obj = json.loads(f.read(1025))
-        _require(isinstance(obj, dict) and os.fstat(fd).st_size <= 1024)
+        obj = json.loads(f.read(maximum + 1))
+        _require(isinstance(obj, dict) and os.fstat(fd).st_size <= maximum)
         return obj
 
 
@@ -190,6 +192,12 @@ def configure(base, username=''):
             _save_monitor(base, (username, token), cloud_token or secrets.token_hex(32), url)
             return True
         (base / MONITOR).unlink(missing_ok=True)
+        try:
+            (base / RTT_CACHE).unlink(missing_ok=True)
+        except OSError:
+            # Unreadable history cannot block withdrawal. A new monitor key
+            # can never restore the previous key's cache.
+            pass
         if not token:
             return True
         _save(base, '', token)
@@ -488,28 +496,125 @@ def _choose(peers, maps, preferred, last_pick):
     return min(peers, key=lambda k: (k == last_pick, maps.get(k, (0,))[0], k))
 
 
+class _RoundTrips:
+    """Local HTTPS timings, never relay timings or an estimate of uptime.
+
+    Keep at most 1,056 sums and counts. The monitor writes them, and HTTP
+    viewer threads only see copies. No aircraft or individual checks on disk.
+    """
+    def __init__(self, own):
+        self.own = own
+        self.lock = threading.Lock()
+        self.samples = {h: {} for h in RTT_STEPS}
+
+    def restore(self, base, binding, now):
+        try:
+            doc = _private_record(base, RTT_CACHE, 32768)
+            if not doc or doc.get('id') != self.own or doc.get('binding') != binding:
+                return
+            saved = _int(doc.get('generated'), now - WEEK, now)
+            windows = doc.get('windows')
+            _require(isinstance(windows, dict))
+            restored = {}
+            for h, step in RTT_STEPS.items():
+                w = windows.get(h)
+                _require(isinstance(w, dict) and w.get('step') == step)
+                first = _int(w.get('start'), saved - int(h)*3600, saved)
+                bins = w.get('bins')
+                _require(first % step == 0 and isinstance(bins, list)
+                         and len(bins) <= int(h)*3600 // step
+                         and first + (len(bins)-1)*step <= saved)
+                restored[h] = {}
+                for i, pair in enumerate(bins):
+                    _require(isinstance(pair, list) and len(pair) == 2)
+                    count = _int(pair[1], 0, step*3 + 5)
+                    total = _int(pair[0], 0, count * 60000)
+                    if count:
+                        restored[h][first + i*step] = (total, count)
+            self.samples = restored
+        except FAILURES:
+            pass  # An optional damaged cache must not prevent check-ins.
+
+    def record(self, now, elapsed):
+        with self.lock:
+            for h, step in RTT_STEPS.items():
+                stamp = now // step * step
+                samples = self.samples[h]
+                if stamp not in samples:
+                    cutoff = stamp - int(h)*3600
+                    self.samples[h] = samples = {k: v for k, v in samples.items() if cutoff < k < stamp}
+                total, count = samples.get(stamp, (0, 0))
+                if count < step*3 + 5:
+                    samples[stamp] = (total + elapsed, count + 1)
+
+    def snapshot(self, now):
+        windows = {}
+        with self.lock:
+            for h, step in RTT_STEPS.items():
+                samples = self.samples[h]
+                end = now // step * step
+                # The oldest straddling bucket may include out-of-window
+                # checks. Show only in-range sums, including the open bucket.
+                cutoff = end - int(h)*3600
+                first = min((k for k in samples if cutoff < k <= end), default=None)
+                bins = [] if first is None else [list(samples.get(k, (0, 0)))
+                                                for k in range(first, end + 1, step)]
+                windows[h] = dict(start=end if first is None else first, step=step, bins=bins)
+        return dict(id=self.own, generated=now, windows=windows)
+
+
 class _Client:
     def __init__(self, base, source, stop, identity):
         self.base, self.source, self.stop, self.identity = base, source, stop, identity
         self.own = _digest(identity[1])[:12]
-        self.cloud_token, _ = _monitor(base, identity)
+        self.cloud_token, self.trip_origin = _monitor(base, identity)
+        self.trips = _RoundTrips(self.own)
+        self.dirty = False
+        self.next_save = 0
+        if self.cloud_token and self.trip_origin:
+            self.trips.restore(base, self._binding(), int(time.time()))
         self.rtt = self.preferred = self.last_pick = None
         self.until = 0
         self.maps = {}
         self.doc = _empty('connecting')
 
     def __call__(self, pick_id=None):
-        if self.stop.is_set() or username(self.base) != self.identity[0]:
+        try:
+            token, url = _monitor(self.base, self.identity)
+            if (self.stop.is_set() or (self.cloud_token and token != self.cloud_token)
+                    or (not self.cloud_token and _consent(self.base) != self.identity)):
+                return _empty('off')
+        except FAILURES:
             return _empty('off')
         doc = self.doc
         now = time.time()
         if doc['state'] == 'live' and not -5 <= now - doc['generated'] < 30:
-            return _empty('unavailable')
+            doc = _empty('unavailable')
         if isinstance(pick_id, str) and KEY.fullmatch(pick_id):
             self.preferred, self.until = pick_id, time.monotonic() + 12
         if 'cloud' in doc and not -5 <= now - doc['cloud']['generated'] <= 120:
-            return {k: v for k, v in doc.items() if k != 'cloud'}
+            doc = {k: v for k, v in doc.items() if k != 'cloud'}
+        if self.cloud_token:
+            # Cloud check-ins continue even when the community relay is down.
+            trips = self.trips if url == self.trip_origin else _RoundTrips(self.own)
+            return dict(doc, self=self.own, localTrend=trips.snapshot(int(now)))
         return doc
+
+    def _binding(self):
+        return _digest(self.cloud_token + ':' + self.trip_origin)
+
+    def _save_trips(self):
+        if not self.dirty:
+            return
+        self.next_save = time.monotonic() + 300
+        try:
+            doc = self.trips.snapshot(int(time.time()))
+            with _lock(self.base, 'community-monitor.lock'):
+                if self.cloud_token and _monitor(self.base, self.identity) == (self.cloud_token, self.trip_origin):
+                    _write_private(self.base, RTT_CACHE, dict(doc, binding=self._binding()))
+                    self.dirty = False
+        except FAILURES:
+            pass  # Keep monitoring in memory on a read-only or full disk.
 
     def refresh(self):
         peers = [r['id'] for r in self.doc['receivers'] if r['id'] != self.own and r['healthy']]
@@ -550,7 +655,17 @@ class _Client:
             _require(isinstance(interval, str) and re.fullmatch('[1-9][0-9]{0,2}', interval))
             seconds = _int(int(interval), 1, 120)
         elapsed = round((time.monotonic() - started) * 1000)
-        return seconds, elapsed if 0 <= elapsed <= 60000 else None
+        if not 0 <= elapsed <= 60000:
+            return seconds, None
+        if url != self.trip_origin:
+            self.trips = _RoundTrips(self.own)
+            self.trip_origin = url
+            self.next_save = 0
+        self.trips.record(int(time.time()), elapsed)
+        self.dirty = True
+        if time.monotonic() >= self.next_save:
+            self._save_trips()
+        return seconds, elapsed
 
     def run_monitor(self):
         """Use the saved pairing during relay outages. Keep a separate clock and RTT."""
@@ -585,6 +700,7 @@ class _Client:
         finally:
             if conn is not None:
                 conn.close()
+            self._save_trips()
 
     def run(self):
         delay = 5
@@ -657,7 +773,29 @@ def scenario(now):
     pulse = _pulse('WingNorth', dict(now=now, aircraft=local), now, 23, peer)
     reply = dict(version=1, generated=now, self=own, receivers=roster, monitor=monitor,
                  selected=dict(version=1, id=peer, generated=now, aircraft=other, offline=False))
-    return _snapshot(reply, own, pulse, maps, now, test=True)
+    doc = _snapshot(reply, own, pulse, maps, now, test=True)
+    # The offline preview runs without enrollment, network traffic or writes.
+    cloud = []
+    for row in doc['receivers']:
+        # Two active receivers share the check-in rate. The third went
+        # offline after missing two checks at the previous 3-second rate.
+        interval = 2 if row['online'] else 3
+        last = now if row['online'] else now - 120 - 2*interval
+        cloud.append(dict(row, rtt_ms=row['rtt'], series=[], awaiting=False, interval_s=interval,
+                          last=last, deadline=last + 2*interval, missed=0 if row['online'] else 2,
+                          unknown1=0, down1=row['down24'], uptime1=round(100*(1-row['down24']/3600), 2)))
+    doc['cloud'] = _cloud_snapshot(dict(generated=now, receivers=cloud,
+                                        monitor=dict(monitor, unknown1=0)), roster, now)
+    trips = _RoundTrips(own)
+    for h, step in RTT_STEPS.items():
+        end = now // step * step
+        for t in range(max(since // step * step, end - int(h)*3600 + step), end + 1, step):
+            if now - 100000 <= t < now - 96400:
+                continue
+            count = min(step // 2, (now - t) // 2 + 1)
+            trips.samples[h][t] = ((20 + (t // step) % 7) * count, count)
+    doc['localTrend'] = trips.snapshot(now)
+    return doc
 
 
 def self_test():
@@ -678,6 +816,9 @@ def self_test():
                    and not down['online'] and not down['rows'],
         'Monitoring gaps': example['monitor']['unknown7'] == 3600
                            and all(r['uptime7'] is None for r in rows),
+        'Receiver trends': example['localTrend']['id'] == example['self']
+                           and example['cloud']['receivers'][0]['uptime1'] == 100
+                           and all(w['bins'] for w in example['localTrend']['windows'].values()),
         'Community privacy': set(packet) == {'name', 'healthy', 'aircraft', 'rows', 'rtt', 'view'}
                              and set(packet['rows'][0]) == {'hex', 'flight', 'lat', 'lon', 'seen',
                                                             'gs', 'track', 'alt_baro'}

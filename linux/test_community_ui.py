@@ -38,6 +38,22 @@ CHECK = r"""
   }
   document.addEventListener('DOMContentLoaded', async ()=>{
     try {
+      const uptime = () => Array.from(document.querySelectorAll('#receiver-uptime .su-stat strong'), n=>n.textContent);
+      await until('own uptime on first load', ()=>get('receiver-uptime')?.getClientRects().length && uptime().length===4);
+      const [hour,day,week,latency] = uptime();
+      if (hour!=='100.00%' || day!=='100.00%' || week!=='Unknown' || !latency.endsWith(' ms') ||
+          !get('receiver-uptime').textContent.includes('Simulated')) throw Error('Incorrect local readings '+uptime());
+      if (document.documentElement.scrollWidth > innerWidth+1) throw Error('Overview overflow');
+      document.querySelector('#receiver-uptime .su-link').click();
+      await until('latency', ()=>!get('page-trends').hidden && get('metric').value==='receiver_rtt');
+      if (document.querySelector('#trend-stats strong').textContent!==latency) throw Error('Different daily averages');
+      for(const h of [1,168,24]) {
+        document.querySelector('#window [data-hours="'+h+'"]').click();
+        if (!document.querySelector('#trend-plot svg path') || get('metric-title').textContent!=='Average round trip'
+            || !get('trend-stats').textContent.includes('Timed checks')) throw Error('Missing latency graph at '+h);
+        if (document.documentElement.scrollWidth > innerWidth+1) throw Error('Trends overflow');
+      }
+      pick('all');
       await until('network', ()=>get('cm-count')?.textContent==='5');
       await until('land', ()=>get('cm-credit').textContent==='Natural Earth');
       if (!get('cm-caption').textContent.includes('5 in view')) throw Error('Missing plotted aircraft');
@@ -63,6 +79,7 @@ CHECK = r"""
       await until('all', ()=>get('cm-map').getClientRects().length && get('cm-count').textContent==='5');
       pick('');
       await until('my receiver', ()=>!get('page-overview').hidden && get('cm-panel').hidden);
+      if (uptime()[1]!==day || uptime()[2]!==week) throw Error('Peer replaced own uptime');
       get('stop-waiting').click();
     } catch (e) {
       await fetch('/test-error',{method:'POST',body:String(e.stack || e)});
@@ -110,7 +127,7 @@ class CommunityBrowser(unittest.TestCase):
                         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
                             chrome = subprocess.Popen(['google-chrome', '--headless', '--disable-background-networking',
                                 '--disable-gpu', '--no-first-run', '--disable-dev-shm-usage', f'--window-size={width},900',
-                                '--user-data-dir='+profile, f'http://127.0.0.1:{server.server_port}/dashboard/#shared?receiver=all'])
+                                '--user-data-dir='+profile, f'http://127.0.0.1:{server.server_port}/dashboard/#overview'])
                             try:
                                 self.assertTrue(done.wait(35), 'Community browser test timed out')
                                 self.assertFalse(errors, errors)

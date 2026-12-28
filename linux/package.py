@@ -138,7 +138,7 @@ if /i not "%~1"=="wizard" exit /b 0
 goto wizard
 
 :run
-echo ADS-B Platform Beta 4.5 Test 3 - %action% in "%target%"
+echo ADS-B Platform Beta 4.5 Test 4 - %action% in "%target%"
 wsl.exe -d %target% --exec python3 -I -B -u -c "import sys,base64,hashlib; b=base64.b64decode(sys.stdin.buffer.read().split(b'@@BETA4@@')[-1]); hashlib.sha256(b).hexdigest()=='DIGEST' or sys.exit('Download incomplete.'); exec(compile(b,'beta4','exec'))" %action% %batch% < "%launcher%"
 if not "%errorlevel%"=="0" (
   echo Run "%launcher%" list to check installed distributions. Linux needs Python 3.10 or newer.
@@ -156,11 +156,11 @@ if not "%errorlevel%"=="0" exit /b 1
 set "action=preview"
 call :run
 if not "%errorlevel%"=="0" exit /b 1
-echo PASS - Beta 4.4 preview finished. The report is beside this file.
+echo PASS - Beta 4.5 Test 4 preview finished. The report is beside this file.
 exit /b 0
 
 :updates
-wsl.exe -d %target% --exec python3 -I -B -c "import os,pathlib,sys; p=pathlib.Path.home()/'.local/share/adsb-platform-beta4/current/linux'; (p/'updater.py').is_file() or sys.exit('Install Beta 4.4 first. Preview runs do not replace your current version.'); os.execv(sys.executable,[sys.executable,'-I','-B','-u',str(p/'receiver.py'),'update'])"
+wsl.exe -d %target% --exec python3 -I -B -c "import os,pathlib,sys; p=pathlib.Path.home()/'.local/share/adsb-platform-beta4/current/linux'; (p/'updater.py').is_file() or sys.exit('Install the receiver first. Preview runs do not replace your current version.'); os.execv(sys.executable,[sys.executable,'-I','-B','-u',str(p/'receiver.py'),'update'])"
 exit /b %errorlevel%
 
 :validate

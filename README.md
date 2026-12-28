@@ -1,4 +1,4 @@
-# ADS-B Platform · Beta 4.5 Test 3
+# ADS-B Platform · Beta 4.5 Test 4
 
 Track aircraft and replay flights from your own 1090 MHz receiver. This is a **Linux and WSL preview**. [Beta 4.3](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.3) remains the published version.
 
@@ -6,24 +6,28 @@ Track aircraft and replay flights from your own 1090 MHz receiver. This is a **L
 
 [Install the receiver](linux/README.md) and choose **Save and list** during setup to join the community monitor. Existing listed users can confirm the updated sharing terms in menu 8, option 1. The upgraded relay registers your receiver automatically. No Cloudflare account or inbound port is needed on the receiver. Registration needs an available slot and a reachable relay.
 
-Open **Shared** to compare latency, check-ins and uptime. One missed check-in is tolerated. Downtime starts at the second missed check-in. Monitoring gaps appear separately. Receivers send their own checks directly to Cloudflare, so an outage at the relay does not take the whole network offline.
+- **Overview → Receiver uptime** shows your last hour, 24 hours and 7 days. Downtime starts at the second missed check-in. A gap in monitoring makes uptime unknown for that window.
+- **Trends → Average round trip** charts the time your receiver takes to get a response from Cloudflare. Select the 24-hour average on Overview to open the chart.
+- **Shared** compares participating receivers. Selecting another station leaves your Overview and Trends tied to your own receiver.
+
+[Upgrading from Test 3?](linux/README.md#dashboard-and-upgrades) Keep your existing enrollment. Cloudflare keeps your uptime history. The new local latency chart starts filling in after the update.
 
 [Monitor setup and usage](cloudflare/README.md) is for people running their own independent monitor. The private community enrollment service runs separately at the relay.
 
 ## Try it without a radio
 
-From a successful [test run](https://github.com/Jordan-Becker/ADS-B_Platform/actions/workflows/beta4.yml?query=branch%3Abeta4-linux-test), download the **ADS-B-Beta4-5-Test3** artifact for your processor and extract it. On a typical Windows PC use **x86-64**. In Command Prompt, open the extracted folder and run the following line for Ubuntu and Debian on WSL 2.
+From a successful [test run](https://github.com/Jordan-Becker/ADS-B_Platform/actions/workflows/beta4.yml?query=branch%3Abeta4-linux-test), download the **ADS-B-Beta4-5-Test4** artifact for your processor and extract it. On a typical Windows PC use **x86-64**. In Command Prompt, open the extracted folder and run the following line for Ubuntu and Debian on WSL 2.
 
 ```cmd
-ADS-B-Beta4-5-Test3.cmd both
+ADS-B-Beta4-5-Test4.cmd both
 ```
 
-For one distribution, use `ADS-B-Beta4-5-Test3.cmd preview Ubuntu` or replace Ubuntu with Debian. Native Linux users can run `python3 ADS-B-Beta4-5-Test3.py preview`. Keep the computer awake for three minutes per trial. The temporary receiver uses simulated data and a bundled decoder. It sends no radio reports and leaves the installed app alone. Each Windows trial saves a numbered JSON report beside the launcher.
+For one distribution, use `ADS-B-Beta4-5-Test4.cmd preview Ubuntu` or replace Ubuntu with Debian. Native Linux users can run `python3 ADS-B-Beta4-5-Test4.py preview`. Keep the computer awake for three minutes per trial. The temporary receiver uses simulated data and a bundled decoder. It sends no radio reports and leaves the installed app alone. Each Windows trial saves a numbered JSON report beside the launcher.
 
 ## What to check
 
 - **Shared** opens a map with three simulated receivers. Two are online. Five distinct aircraft appear because both receivers hear LAB443. Switch to an individual receiver or view the local radio messages.
-- **Receiver history** distinguishes a missed heartbeat from a gap in relay monitoring. Look at the seven-day history for a simulated outage and an hour without monitoring.
+- **Overview** shows simulated uptime for your receiver. Check the seven-day window for a monitoring gap. Select **Average round trip** and try all three time ranges.
 - **System → Software updates** shows the test results. The rehearsal installs a local test build, rejects a damaged copy, rolls back and checks that settings and a sample recording survived.
 - **Local receiver** runs 500 simulated aircraft through readsb. One collector restart is intentional. The test checks recovery and saved recordings.
 

@@ -52,6 +52,8 @@ CHECK = r"""
           throw Error('Unexpected receiver state on '+tab);
       }
       if (errors.length) throw Error(errors.join(' / '));
+      if (byId('receiver-uptime')?.getClientRects().length || document.querySelector('#metric option[value="receiver_rtt"]'))
+        throw Error('Cloudflare measurements shown on an unpaired receiver');
       byId('stop-waiting').click();
     } catch (e) {
       await fetch('/test-error', {method:'POST', body:String(e.stack || e)});

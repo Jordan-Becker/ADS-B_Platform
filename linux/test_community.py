@@ -86,7 +86,9 @@ class Community(unittest.TestCase):
         self.relay.reset_mock()
         with patch.object(threading.Thread, 'start', side_effect=AssertionError):
             for mode in ('waiting', 'demo', 'stress', 'existing'):
-                self.assertEqual(c.start(self.base, mode, self.base, self.stop)()['state'], 'off')
+                state = c.start(self.base, mode, self.base, self.stop)()
+                self.assertEqual(state['state'], 'off')
+                self.assertNotIn('localTrend', state)
             for mode in ('rtl', 'stress', 'demo', 'waiting'):
                 doc = c.start(self.base, mode, self.base, self.stop, test=True)()
                 self.assertEqual(doc['state'], 'test')
@@ -106,6 +108,7 @@ class Community(unittest.TestCase):
         legacy.refresh()
         self.assertNotIn('X-ADSB-Monitor', self.conn.request.call_args.args[3])
         self.assertEqual(legacy()['state'], 'live')
+        self.assertNotIn('localTrend', legacy())
         self.assertFalse((self.base / c.MONITOR).exists())
         self.assertFalse(c.monitoring(self.base))
         client = self.pair()
@@ -417,7 +420,109 @@ class Community(unittest.TestCase):
             client.refresh()
             self.assertNotIn('cloud', client())
             self.assertEqual(len(client()['receivers'][0]['rows']), 3)
-        self.assertNotIn('cloud', self.demo)
+        self.assertEqual(self.demo['state'], 'test')
+        preview = self.demo['cloud']['receivers'][0]
+        self.assertEqual((preview['uptime1'], preview['uptime24'], preview['uptime7']), (100, 100, None))
+        self.assertEqual(self.demo['localTrend']['id'], self.demo['self'])
+        for window in self.demo['localTrend']['windows'].values():
+            self.assertGreater(sum(n for total, n in window['bins']), 100)
+
+    def test_local_bins_weight_by_count_and_omit_partial_start(self):
+        trips = c._RoundTrips('1'*12)
+        now = 1800000000
+        for offset, ms in ((-3600, 999), (-25, 0), (-24, 15), (-23, 15), (-2, 90)):
+            trips.record(now + offset, ms)
+        windows = trips.snapshot(now)['windows']
+        self.assertEqual(windows['1'], dict(step=10, start=now-30,
+                                           bins=[[30, 3], [0, 0], [90, 1], [0, 0]]))
+        for h, step in [('24', 240), ('168', 1800)]:
+            self.assertEqual(windows[h]['step'], step)
+            self.assertEqual([sum(v) for v in zip(*windows[h]['bins'])], [1119, 5])
+        windows['1']['bins'][0] = [999, 1]
+        self.assertEqual(trips.snapshot(now)['windows']['1']['bins'][0], [30, 3])
+        self.assertFalse(any(w['bins'] for w in trips.snapshot(now + c.WEEK)['windows'].values()))
+        for step in c.RTT_STEPS.values():
+            for i in range(400):
+                trips.record(now + i*step, 0)
+        for h, step in c.RTT_STEPS.items():
+            bins = trips.snapshot(now + 399*1800)['windows'][h]['bins']
+            self.assertLessEqual(len(trips.samples[h]), int(h)*3600 // step)
+            self.assertEqual(bins[-1], [0, 1])
+
+    def test_successful_times_only_and_private_restart_during_relay_outage(self):
+        client = self.pair()
+        stamp = [0.0]
+        def send(*args):
+            stamp[0] += .125
+        self.cloud.request.side_effect = send
+        with patch.object(c.time, 'monotonic', side_effect=lambda: stamp[0]):
+            with patch.object(c, '_write_private', wraps=c._write_private) as save:
+                self.assertEqual(client._check_in(self.cloud, self.origin, None), (5, 125))
+                self.assertEqual(client._check_in(self.cloud, self.origin, 125), (5, 125))
+                self.assertEqual(save.call_count, 1)
+                self.ack.status = 503
+                with self.assertRaises(ValueError):
+                    client._check_in(self.cloud, self.origin, 125)
+                self.assertEqual(save.call_count, 1)
+                client._save_trips()
+                self.assertEqual(save.call_count, 2)
+        path = self.base / c.RTT_CACHE
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertLess(path.stat().st_size, 32768)
+        previous = json.loads(path.read_text())
+        client = c._Client(self.base, self.base, self.stop, c._consent(self.base))
+        client.doc = c._empty('unavailable')
+        data = client('2'*12)
+        self.assertEqual(data['state'], 'unavailable')
+        self.assertNotIn('cloud', data)
+        self.assertEqual(data['self'], client.own)
+        self.assertEqual(data['localTrend']['id'], client.own)
+        for w in data['localTrend']['windows'].values():
+            self.assertEqual([sum(v) for v in zip(*w['bins'])], [250, 2])
+        for private in (self.origin, client.cloud_token, client.identity[1], 'LAB443'):
+            self.assertNotIn(private, path.read_text())
+            self.assertNotIn(private, json.dumps(data))
+        self.assertNotIn(previous['binding'], json.dumps(data))
+        self.assertNotIn('localTrend', str(self.cloud.request.call_args_list))
+        self.assertNotIn('localTrend', str(self.conn.request.call_args_list))
+        self.assertEqual(self.cloud.request.call_count, 3)
+
+    def test_bad_or_foreign_history_and_private_opt_out(self):
+        client = self.pair()
+        client._check_in(self.cloud, self.origin, None)
+        path = self.base / c.RTT_CACHE
+        good = json.loads(path.read_text())
+        malformed = copy.deepcopy(good)
+        malformed['windows']['1']['bins'][-1] = [500000, 1]
+        for record in [malformed, dict(good, binding='0'*64), dict(good, id='f'*12),
+                       dict(good, generated=self.now-c.WEEK-1), dict(good, pad='x'*32768)]:
+            c._write_private(self.base, c.RTT_CACHE, record)
+            new = c._Client(self.base, self.base, self.stop, client.identity)
+            self.assertFalse(any(w['bins'] for w in new()['localTrend']['windows'].values()))
+        packet = dict(self.reply_for(client), localTrend=dict(id='2'*12, secret='private'))
+        self.reply.read.return_value = json.dumps(packet).encode()
+        client.refresh()
+        self.assertNotIn('private', json.dumps(client()))
+        self.assertEqual(client()['localTrend']['id'], client.own)
+        c._save_monitor(self.base, client.identity, client.cloud_token, self.origin.replace('example', 'other'))
+        self.assertFalse(client()['localTrend']['windows']['1']['bins'])
+        self.reply.status = 503
+        self.assertFalse(c.configure(self.base))
+        client.dirty = True
+        client._save_trips()
+        self.assertFalse(path.exists())
+        self.assertNotIn('localTrend', client())
+        self.assertNotEqual(self.client().cloud_token, client.cloud_token)
+        self.assertEqual(client()['state'], 'off')
+
+    def test_unwritable_history_keeps_checking_and_can_leave(self):
+        client = self.pair()
+        (self.base / c.RTT_CACHE).mkdir()
+        self.assertEqual(client._check_in(self.cloud, self.origin, None)[0], 5)
+        self.assertEqual(sum(n for _, n in client()['localTrend']['windows']['1']['bins']), 1)
+        self.reply.status = 204
+        self.assertTrue(c.configure(self.base))
+        self.assertEqual(client()['state'], 'off')
 
     def test_wrong_identity_stale_oversized_and_redirected_responses_rejected(self):
         client = self.client()

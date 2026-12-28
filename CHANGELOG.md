@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.0-beta.4.5-test4 · Your receiver on Overview and Trends
+
+- Show Cloudflare uptime for the last hour, 24 hours and 7 days on Overview. Display two decimal places and mark gaps as unknown.
+- Open Average round trip in Trends from the 24-hour reading. Give each timed reply equal weight and leave missing intervals blank.
+- Keep up to seven days of latency totals on the receiver. Reuse existing check-ins and identify the station by its listing ID, even when two participants use the same nickname.
+- Try the readings in the offline preview without connecting a radio or joining the network.
+
 ## v0.1.0-beta.4.5-test3 · Adaptive Cloudflare monitoring
 
 - Retire the standalone Ubuntu checker. Preserve existing Cloudflare history and receiver keys.

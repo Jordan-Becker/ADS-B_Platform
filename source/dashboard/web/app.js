@@ -54,10 +54,142 @@
     const d=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
     return d[Math.round(v/22.5)%16]+' '+Math.round(v)%360+'°';
   }
+  // Local timings are collected on successful HTTPS replies. Only Cloudflare
+  // can supply uptime, including periods when this computer had no power.
+  const receiverMonitor = (() => {
+    const intervals={1:10,24:240,168:1800};
+    const valid=(n,lo,hi)=>number(n)&&n>=lo&&n<=hi;
+    const fresh=(stamp,limit)=>number(stamp)&&valid(now()-stamp,-5,limit);
+    const ms=n=>value(n,'ms',1);
+    const percent=n=>!valid(n,0,100)?'—':n>99.99&&n<100?'>99.99%':n>0&&n<.01?'<0.01%':n.toFixed(2)+'%';
+    function elapsed(seconds) {
+      if(seconds>0&&seconds<1)return '<1s';
+      const s=Math.floor(seconds);
+      return s<60?s+'s':s<3600?Math.floor(s/60)+'m '+s%60+'s':Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m';
+    }
+    let history=null, cloud=null, station=null, simulated=false, rosterAt=null;
+
+    function latency(h) {
+      const w=history?.windows?.[h], step=intervals[h];
+      const empty={samples:[],mean:null,min:null,max:null,count:0};
+      if (!w || w.step!==step || !Number.isSafeInteger(w.start) ||
+          !Array.isArray(w.bins) || w.bins.length>h*3600/step) return empty;
+      const samples=[];
+      let count=0,sum=0,min=null,max=null;
+      for (const pair of w.bins) {
+        const t=w.start+samples.length*step;
+        if (!valid(t,history.generated-h*3600,history.generated) ||
+            !Array.isArray(pair) || pair.length!==2 || !Number.isSafeInteger(pair[1]) ||
+            !valid(pair[1],0,step*3+5) || !Number.isSafeInteger(pair[0]) || !valid(pair[0],0,pair[1]*60000)) return empty;
+        const [total,n]=pair, v=n?total/n:null;
+        samples.push({t,v});
+        if (!n) continue;
+        count+=n;
+        sum+=total;
+        min=Math.min(min??v,v);
+        max=Math.max(max??v,v);
+      }
+      return {samples,mean:count?sum/count:null,min,max,count};
+    }
+
+    const panel=node('section','panel');
+    panel.id='receiver-uptime';
+    panel.hidden=true;
+    panel.setAttribute('aria-label','Receiver uptime');
+    const bar=node('div','su-bar'), state=node('span','su-state'), stamp=node('span','su-stamp');
+    bar.append(node('h2',null,'Receiver uptime'),state,stamp);
+    const grid=node('div','su-grid'), readings=[];
+    for(const [label,key,span] of [['Last hour','1',3600],['Last 24 hours','24',86400],['Last 7 days','7',604800]]) {
+      const box=node('div','su-stat'), reading=node('strong'), detail=node('small');
+      box.append(node('span',null,label),reading,detail);
+      grid.append(box);
+      readings.push({key,span,reading,detail});
+    }
+    const link=node('a','su-stat su-link'), rtt=node('strong');
+    link.href='#trends';
+    link.append(node('span',null,'Average round trip · 24h'),rtt,node('small',null,'View Trends →'));
+    link.addEventListener('click',event=>{
+      if(event.button>0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+      metricMenu();
+      $('metric').value='receiver_rtt';
+      $('window').querySelector('[data-hours="24"]').click();
+    });
+    grid.append(link);
+    const about=node('details','su-help');
+    about.append(node('summary',null,'How uptime is measured'),
+      node('p',null,'Cloudflare measures check-ins from this receiver. Downtime begins at the second missed check and ends with the next check-in. A power failure, lost connection or stopped sender can all cause an outage.'),
+      node('p',null,'Each period begins at enrollment if you joined recently. Gaps in monitoring make uptime unknown. Decoder health and time since boot are separate readings.'));
+    panel.append(bar,grid,about);
+    $('kpis').after(panel);
+
+    function draw() {
+      const r=station;
+      state.textContent=!r?'Unknown':r.awaiting?'Checking':!r.online?'Offline':r.missed===1?'One missed':'Online';
+      state.dataset.link=!r||r.awaiting?'unknown':!r.online?'down':r.missed===1?'slow':'up';
+      stamp.textContent=(simulated?'Simulated · ':'')+(r?'Cloudflare · '+clockFmt.format(cloud.generated*1000):'Waiting for Cloudflare');
+      for (const {key,span,reading,detail} of readings) {
+        const lost=r?.['unknown'+key], down=r?.['down'+key], uptime=r?.['uptime'+key];
+        reading.textContent=!r||lost>0?'Unknown':percent(uptime);
+        detail.textContent=!r?'No current reading':lost>0?elapsed(lost)+' unmonitored':
+          !valid(uptime,0,100)?'Waiting for history':down>0?elapsed(down)+' offline':
+          cloud.generated-r.since<span?'Since '+date(r.since):'No downtime';
+      }
+      rtt.textContent=ms(latency(24).mean);
+      if(active==='trends')trends();
+    }
+
+    function accept(doc) {
+      // The local ID is derived from this installation's listing. Display names
+      // can collide. Never fall back to a peer or to the relay's own uptime.
+      const id=doc?.self;
+      const live=doc?.state==='live'||doc?.state==='test';
+      const identified=typeof id==='string'&&/^[a-f0-9]{12}$/.test(id);
+      const own=identified&&live&&fresh(doc.generated,30)&&Array.isArray(doc.receivers)
+        ?doc.receivers.find(r=>r?.id===id):null;
+      const report=doc?.cloud;
+      const row=own&&fresh(report?.generated,120)&&Array.isArray(report.receivers)
+        ?report.receivers.find(r=>r?.id===id&&r.name===own.name):null;
+      station=row&&valid(row.since,0,report.generated)&&valid(row.last,row.since,report.generated)&&
+        typeof row.online==='boolean'?row:null;
+      cloud=station?report:null;
+      rosterAt=station?doc.generated:null;
+      const local=doc?.localTrend;
+      history=identified&&(own||doc.state==='unavailable'||doc.state==='connecting')&&
+        local?.id===id&&fresh(local.generated,120)?local:null;
+      if(doc) {
+        panel.hidden=!history&&!station;
+        simulated=doc.state==='test';
+      }
+      draw();
+    }
+    document.addEventListener('receiver-monitor-snapshot',event=>accept(event.detail));
+    function expire() {
+      const lost=cloud&&(!fresh(cloud.generated,120)||!fresh(rosterAt,30));
+      const stale=history&&!fresh(history.generated,120);
+      if(lost)station=cloud=null;
+      if(stale)history=null;
+      if(lost||stale)draw();
+    }
+    document.addEventListener('visibilitychange',expire);
+    setInterval(expire,5000);
+
+    function trend(h,label,period) {
+      const end=history?.generated??now(), step=intervals[h], stats=latency(h);
+      const resolution=h===1?'10 seconds':h===24?'4 minutes':'30 minutes';
+      $('trend-group').textContent=simulated?'Simulated · Cloudflare':'Cloudflare';
+      window.ReceiverPlots?.trend($('trend-plot'),{start:end-h*3600,end,data:stats.samples},'receiver_rtt',h,
+        {label,period,unit:'ms',decimals:1,tz:zone,color:'var(--accent)',bucketSeconds:step});
+      clear('trend-stats',[cell('Average',ms(stats.mean)),cell('Lowest interval',ms(stats.min)),
+        cell('Highest interval',ms(stats.max)),cell('Timed checks',fmt(stats.count))]);
+      $('history-note').textContent='Each point averages '+resolution+' of HTTPS check-ins from this receiver to Cloudflare. Each timed reply counts once toward the average. Gaps have no readings. The first interval is omitted if it crosses the start of the window. Times use the station clock.';
+    }
+    return {trend,enabled:()=>!panel.hidden,revision:()=>[simulated,history?.id,history?.generated].join('/')};
+  })();
   const metrics = {
     msg_s:['Message rate','msg/s',1,'Receiver'],aircraft:['Aircraft heard','aircraft',1,'Receiver'],
     sdr_dropped_per_min:['Dropped SDR samples per minute','samples/min',1,'Receiver'],
     positioned:['Positioned aircraft','aircraft',1,'Receiver'],range_nm:['Farthest aircraft','NM',1,'Receiver'],
+    receiver_rtt:['Average round trip','ms',1,'Cloudflare'],
     signal_dbfs:['Signal level','dBFS',1,'Signal & gain'],
     gain_db:['Tuner gain','dB',1,'Signal & gain'],
     rtl_agc_pct:['Hardware AGC activity','%',1,'Signal & gain'],
@@ -97,6 +229,7 @@
       });
     }
     const available=new Set(observed);
+    if(receiverMonitor.enabled()) available.add('receiver_rtt');
     if (number(s.temp_c)) available.add('temp_c');
     if (number(s.ghz)) available.add('ghz');
     if (number(s.fan?.duty_pct)) available.add('fan_duty_pct');
@@ -115,11 +248,11 @@
     const select=$('metric'), selected=select.value, groups={};
     select.replaceChildren();
     for(const [key,[label,,,group]] of Object.entries(metrics)){
-      if ((group==='Per core'||['fan_duty_pct','temp_c','ghz'].includes(key)) && !available.has(key)) continue;
+      if ((group==='Per core'||['fan_duty_pct','temp_c','ghz','receiver_rtt'].includes(key)) && !available.has(key)) continue;
       if(!groups[group]){groups[group]=node('optgroup'); groups[group].label=group; select.append(groups[group]);}
       const opt=node('option',null,label); opt.value=key; opt.selected=selected===key; groups[group].append(opt);
     }
-    if (!select.value) select.value='msg_s';
+    if (!select.value || (selected==='receiver_rtt' && !available.has(selected))) select.value='msg_s';
   }
   function kpi(label,num,unit,description){
     const item=node('div','kpi'),main=node('div','big',num);
@@ -266,7 +399,7 @@
       number(s.ghz) && kv('Clock frequency',value(s.ghz,'GHz',2)),
       s.fan && fanRow(s.fan),
       kv('RAM used / total',used(s.ram_used_mb,s.ram_total_mb,'MiB',0)),kv('Storage used / total',used(s.disk_used_gb,s.disk_total_gb,'GiB',1)),
-      kv('Uptime',age(s.uptime_s)),kv('Last boot',date(s.boot_ts)),
+      kv('Time since boot',age(s.uptime_s)),kv('Last boot',date(s.boot_ts)),
       s.usb_expected!==false && kv('RTL-SDR USB',s.usb===true?'Detected':s.usb===false?'Missing':'Unknown',s.usb===true?'good':s.usb===false?'bad':'dim'),
       s.throttle && kv('Power / throttle flags',flags(s.throttle.current),s.throttle.current?.length?'warn':''),
       s.throttle && kv('Flags since boot',flags(s.throttle.past),s.throttle.past?.length?'warn':'')
@@ -303,13 +436,14 @@
     $('rf-panel').hidden = !receiver;
     if (receiver) rfReadings();
     const h = data.history;
-    const sig = key + '-' + hours + '-' + h?.ts;
+    const sig = key + '-' + hours + '-' + (key==='receiver_rtt'?receiverMonitor.revision():h?.ts);
     if (!force && sig === lastTrendKey) return;
     lastTrendKey = sig;
     const period = hours === 168 ? 'Last 7 days' : hours === 24 ? 'Last 24 hours' : 'Last hour';
     $('metric-title').textContent = label;
     $('trend-group').textContent = group;
     $('trend-period').textContent = period;
+    if (key==='receiver_rtt') return receiverMonitor.trend(hours,label,period);
     const rows = h?.rows || [];
     const pos = h?.fields?.indexOf(key) ?? -1;
     const ti = h?.fields?.indexOf('ts') ?? -1;

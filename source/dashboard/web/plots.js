@@ -28,6 +28,7 @@
     if (!dateFormats.has(key)) {
       const choices = {
         time: {hour: 'numeric', minute: '2-digit'},
+        precise: {month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'},
         day: {month: 'short', day: 'numeric'},
         full: {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'}
       };
@@ -165,7 +166,7 @@
     const runs = [];
     let run = [];
     for (let i = 0; i < data.length; i++) {
-      if (!finite(data[i].v) || (i && data[i].t - data[i-1].t > 90)) {
+      if (!finite(data[i].v) || (i && data[i].t - data[i-1].t > (options.bucketSeconds || 60)*1.5)) {
         if (run.length) runs.push(run);
         run = [];
       }
@@ -221,7 +222,7 @@
       selected.textContent = finite(v) ? unitValue(v) : 'No measurement';
       const startingDuty = startByMinute.get(Math.floor(t / 60) * 60);
       if (startingDuty !== undefined) selected.textContent += ' · Startup ' + unitValue(startingDuty);
-      stamp.textContent = (idle ? 'Last sample · ' : '') + timeLabel(t,'full',zone);
+      stamp.textContent = (idle ? 'Last sample · ' : '') + timeLabel(t,options.bucketSeconds===10?'precise':'full',zone);
     }
     const lastIdx = nearestIndex(data, valid.at(-1).t);
     inspect(lastIdx,true);
@@ -230,7 +231,7 @@
       const px = (e.clientX - bounds.left) / bounds.width * width;
       const at = Math.max(start,Math.min(end,start+(px-left)/(right-left)*(end-start)));
       const i = nearestIndex(data,at);
-      inspect(i,false,Math.abs(data[i].t-at)>Math.max(65,(end-start)/(right-left)*2)?at:null);
+      inspect(i,false,Math.abs(data[i].t-at)>(options.bucketSeconds || Math.max(65,(end-start)/(right-left)*2))?at:null);
     });
     chart.addEventListener('pointerleave',() => inspect(lastIdx,true));
     chart.addEventListener('keydown',e => {

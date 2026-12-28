@@ -685,6 +685,7 @@
     } catch { data=null; if(current)mount(); }
     finally {
       pending=false;
+      document.dispatchEvent(new CustomEvent('receiver-monitor-snapshot',{detail:data}));
       render();
       if(retry){retry=false; poll(true);}
     }

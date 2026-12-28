@@ -60,7 +60,7 @@ def get(url, path, status=200, method='GET', **headers):
 
 def check_dashboard(url, report, count):
     """Check the real, packaged reports, not only a running Python worker."""
-    assert report['version'] == '0.1.0-beta.4.5-test3'
+    assert report['version'] == '0.1.0-beta.4.5-test4'
     assert report['processes']['spotter'] and report['checks']['Spotting and records']
     html = get(url, '/dashboard/')
     for asset in ('airspace-jet.svg', 'airspace-jet.png', 'spotter.js', 'trails.js',
@@ -72,11 +72,18 @@ def check_dashboard(url, report, count):
     community = json.loads(get(url,'/dashboard/community.json'))
     if report['mode']=='stress':
         assert community['state']=='test' and len(community['receivers'])==3
+        assert community['localTrend']['id']==community['self']
+        own = next(row for row in community['cloud']['receivers'] if row['id']==community['self'])
+        assert own['uptime1']==own['uptime24']==100 and own['uptime7'] is None
+        for window in ('1','24','168'):
+            bins = community['localTrend']['windows'][window]['bins']
+            assert sum(n for _, n in bins) > 0
         assert len({a['hex'] for r in community['receivers'] for a in r['rows']})==5
         assert all(report['test']['updater'].values()) and all(report['test']['community'].values())
         assert report['checks']['Local radio samples']
     else:
         assert community['state']=='off' and not community['receivers']
+        assert 'localTrend' not in community and 'cloud' not in community
     shared = json.loads(get(url, '/dashboard/shared-data/recent.json'))
     assert shared['version'] == 1 and shared['state'] in ('listening', 'connected', 'offline')
     assert isinstance(shared['aircraft'], list) and bool(shared['aircraft']) == (shared['state'] == 'connected')
