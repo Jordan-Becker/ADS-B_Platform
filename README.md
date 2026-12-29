@@ -1,51 +1,45 @@
-# ADS-B Platform
+# ADS-B Platform · Beta 4.5
 
-Track aircraft, replay flights and inspect the original 1090 MHz messages. One RTL-SDR can [feed multiple networks](docs/feeding.md) while the dashboard records flights locally.
+Track aircraft from your own 1090 MHz receiver, replay flights and inspect the radio messages behind each track. Recordings stay on your computer. You can explore the dashboard before you connect a radio.
 
-## Install Beta 4.3
+**[Download Beta 4.5 for Windows and Linux](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.5/ADS-B-Platform-Beta-4.5-Setup.zip)** · [Setup guide](linux/README.md) · [Release notes and checksums](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.5)
 
-| Your setup | Download | First step |
+## Get started
+
+Extract the whole ZIP to a local folder. Open the folder containing both setup files.
+
+| System | Start setup | Explore without a radio |
 | --- | --- | --- |
-| Windows 11 with WSL 2 | [Windows and Linux setup ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.3/ADS-B-Platform-Beta-4.3-Setup.zip) | Extract all files and double-click **Setup-Windows.cmd**. |
-| 64-bit Linux, including an existing Pi OS installation | [Windows and Linux setup ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.3/ADS-B-Platform-Beta-4.3-Setup.zip) | Extract all files and run **Setup-Linux.sh** in a terminal as a regular user. |
-| Raspberry Pi 3 B+ with a spare card | [Experimental Pi image](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.3/ADS-B-Platform-Pi3-v0.1.0-beta.4.3-test01.img.xz) | Read the [first boot guide](image/README.md) before flashing. Writing the image erases the selected card. |
+| Windows 11 with WSL 2 | Double-click **Setup-Windows.cmd**. Choose Ubuntu or Debian. The wizard can help install Ubuntu. | Choose **3** after selecting your Linux installation. |
+| 64-bit Linux, including Raspberry Pi OS | Run `sh Setup-Linux.sh` in a terminal as your regular user. | Choose **6** in the main menu. |
 
-[Setup guide](linux/README.md) · [Release notes and checksums](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.3) · [Screenshots](docs/screenshots/README.md) · [Give feedback](https://github.com/Jordan-Becker/ADS-B_Platform/issues/new?template=feedback.yml)
+Enter your station details, check the time zone and review the feeder choices. For a first look without a radio, skip the decoder, enter `0` for no feeders and confirm with **1**. Keep the window open. **Waiting for receiver** lets you browse all 12 tabs with no simulated traffic.
 
-**Hardware testing is still in progress.** Use a spare card for the Pi image. For live traffic, connect an RTL-SDR and 1090 MHz antenna or use an existing local readsb receiver.
+For live traffic, connect an RTL-SDR and a 1090 MHz antenna or use an existing local readsb receiver. [Check USB access](linux/README.md#windows-usb) and [choose when to start recording](linux/README.md#running-the-receiver). One receiver can [feed multiple networks](docs/feeding.md). External networks need separate clients and accounts.
 
-### Your first flight
+**Upgrading from Beta 4.3?** Stop the receiver first. Use the new setup ZIP under the same Linux account and WSL distribution. [How to upgrade or roll back](docs/updater.md)
 
-1. On Windows, choose an Ubuntu or Debian installation in WSL 2. If needed, the wizard can help install Ubuntu. Review [USB access](linux/README.md#windows-usb) before approving changes.
-2. Select your receiver. **No stick yet?** Choose **3** on Windows or **6** on Linux to explore the dashboard. Skip decoder setup when prompted. The dashboard shows **Waiting for receiver** with no simulated flights.
-3. Enter your antenna details and confirm the [time zone](linux/README.md#station-time-zone). Review the feeder choices below.
-4. On supported Linux boards, **4** starts the receiver now and at boot. This can run user services before login and after logout. WSL defaults to **1** and needs the window left open. [Startup options](linux/README.md#running-the-receiver)
-5. Review and confirm. Open the dashboard address shown by setup. For a live USB receiver, look for **Direct ADS-B confirmed**. To switch from waiting to live, stop the dashboard and reopen setup.
+[![Flight playback showing GTI2567 selected on the map alongside the aircraft list](https://raw.githubusercontent.com/Jordan-Becker/ADS-B_Platform/v0.1.0-beta.4.5/docs/screenshots/playback.png)](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.5/docs/screenshots/README.md)
 
-### Choose feeder networks
+*My development receiver heard 151 aircraft in this recording. The circle marks GTI2567.* [See all six dashboard screenshots](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.5/docs/screenshots/README.md)
 
-Select FlightAware, Flightradar24, ADS-B Exchange, AirNav RadarBox, Plane Finder, Airplanes.Live or Community Sharing. You can feed several at once. The first six require separate accounts and clients. [Connect and check feeders](docs/feeding.md)
+## What’s new in 4.5
 
-**Community Sharing is optional and preselected on new USB and Pi setups.** In the terminal, enter the full list you want, such as `1,2` for FlightAware and Flightradar24 or `0` for none. On the Pi first-boot page, clear the Community Sharing checkbox to decline.
+- **Overview** shows your monitored receiver’s uptime over the last hour, day and week. Gaps in monitoring show as **Unknown**.
+- **Trends** charts the round trip from your receiver to the monitor. Select **Average round trip** on Overview to open it.
+- **Shared** compares participating receivers on a live map. The combined view counts an aircraft once, even when several stations hear it.
+- **System** checks GitHub for updates on request. You decide when to install.
 
-If you keep **7**, choose a **Community username**. Use a nickname, such as `Skywatch_7`. The project maintainer sees it alongside your aircraft reports on a private dashboard. The name stays the same across restarts. A temporary session label separates receivers that use the same name.
+### Choose what you share
 
-- [Linux and WSL](linux/README.md#community-sharing) send direct USB aircraft messages, UTC reception times and signal levels. Waiting and practice modes send nothing.
-- [Pi 3 B+ image](image/COMMUNITY.md) sends sampled messages with UTC reception times.
+[Community Sharing](linux/README.md#community-sharing) is optional. New USB setups preselect network **7**. At the final live USB prompt, **1** keeps your receiver private or removes its listing. **2** lists it and enables independent uptime monitoring through Cloudflare.
 
-The sender leaves out your station coordinates and computer login. The relay sees the connection IP, and aircraft tracks can suggest the area your antenna covers. Keep the dashboard on a trusted network.
+Participants can see your nickname, aircraft summaries and receiver status. The 4.5 community client keeps raw messages, signal samples, precise reception times and antenna coordinates local. The relay and monitor can see connection IPs. Aircraft tracks can suggest your coverage area.
 
-## Explore the dashboard
+## Raspberry Pi 3 B+ experimental image · Beta 4.3
 
-[![Flight playback on the development receiver](docs/screenshots/playback.png)](docs/screenshots/README.md)
+The separate [Beta 4.3 test01 card image](https://github.com/Jordan-Becker/ADS-B_Platform/releases/tag/v0.1.0-beta.4.3) uses [different sharing settings](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.3/image/COMMUNITY.md). Read the [first-boot guide](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.3/image/README.md) and use a spare card. Flashing erases the selected card.
 
-*The development receiver heard 151 aircraft in this recording. The circle marks GTI2567.* [See six dashboard screenshots](docs/screenshots/README.md)
+Physical reception and unattended startup tests are still in progress. I’m actively developing this free beta with some AI assistance. [Tell me how it went](https://github.com/Jordan-Becker/ADS-B_Platform/issues/new?template=feedback.yml). Please keep credentials, coordinates and raw logs private.
 
-- **Spotting** includes a watchlist and 42 aircraft cards. Type identification depends on available aircraft metadata.
-- **Records** lets you search and page through every indexed aircraft and airline, review daily traffic and inspect unusual readings.
-- **Playback** shows flight trails, recorded messages and exports. **Shared** opens local radio recordings.
-- **Coverage, Trends and System** show altitude coverage, gain comparisons and feeder reliability.
-
-I’m actively developing ADS-B Platform. Some code and documentation were generated with AI assistance. Try it, modify it or [tell me how it went](https://github.com/Jordan-Becker/ADS-B_Platform/issues/new?template=feedback.yml). Boot results, board models and receiver details are especially helpful. Keep credentials, locations and raw logs private.
-
-[Guides](docs/README.md) · [Changes](CHANGELOG.md) · [Source and licenses](docs/component-licenses.md) · [Previous releases](https://github.com/Jordan-Becker/ADS-B_Platform/releases)
+[Guides](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.5/docs/README.md) · [Changelog](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.5/CHANGELOG.md) · [Source and licenses](docs/component-licenses.md) · [Previous releases](https://github.com/Jordan-Becker/ADS-B_Platform/releases)

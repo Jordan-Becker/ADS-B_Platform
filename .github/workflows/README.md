@@ -1,10 +1,7 @@
-# Test builds
+# Builds and releases
 
-The Beta 4.3 workflows on `beta4-linux-test` use read-only repository permissions. They upload temporary test archives. No push to this branch publishes a release or updates main.
+[Linux and WSL checks](beta4.yml) run on the preview and release branches. They exercise x86-64 and ARM64 packages, browser behavior, Windows launcher routing with a WSL stand-in, and Linux simulations. The offline developer builds expire after 30 days. The [monitor workflow](cloudflare45.yml) uses fixtures and a local emulator without deploying to Cloudflare.
 
-- [Linux and WSL](beta4.yml) runs on changes to the Linux package, tests or shared inputs. It builds x86-64 and ARM64 packages, checks the Windows launcher with a WSL stand-in and runs unprivileged Linux simulations. The final package archives expire in 30 days.
-- [Pi 3 B+](pi3-test.yml) runs when image inputs change. Its ARM64 builder checks the operating system, exercises the dashboard with local simulated frames and removes test state. The image and source archive expire in 14 days.
+[Source checks](source.yml) build and open the setup ZIP. The one-time Beta 4.5 release job requires a merge into main from the reviewed 4.3 commit, an identical candidate tree and successful checks on the candidate SHA. It publishes the tested Linux and WSL ZIP and SHA-256 manifest, then checks public downloads without credentials.
 
-Hardware verification remains separate. Read [the test guide](../../README.md) before using either build.
-
-The [source workflow](source.yml) checks project-structure and main. Its one-time Beta 4.3 job requires a matching test tree and successful Linux and Pi runs. It publishes the setup ZIP and verified Pi assets together with their sources and checksums.
+The separate [Pi 3 B+ workflow](pi3-test.yml) builds an experimental Beta 4.3 test image. It is independent of Linux and WSL releases. Physical boot and reception require separate hardware testing.

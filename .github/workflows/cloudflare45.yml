@@ -1,0 +1,59 @@
+name: Beta 4.5 Cloudflare monitor
+on:
+  push:
+    branches: [beta4-linux-test, release-beta-4-5]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cloudflare
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: History, access control, receiver and rollback tests
+        run: |
+          node build.mjs
+          node --test test-*.mjs
+          python3 -B -m unittest -v
+      - name: Run the Worker and D1 in the Cloudflare emulator
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund wrangler@4.177.0
+          node check-runtime.mjs
+      - name: Chromium sign-in and monitor test
+        run: |
+          python3 -m venv "$RUNNER_TEMP/monitor-tests"
+          source "$RUNNER_TEMP/monitor-tests/bin/activate"
+          python -m pip install playwright
+          google-chrome --version || python -m playwright install chromium
+          python test-browser.py -v
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cloudflare
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Build launcher in path containing spaces
+        shell: cmd
+        run: |
+          mkdir "test downloads"
+          python package.py "test downloads\ADS-B-Cloudflare-45.cmd" || exit /b 1
+          call "test downloads\ADS-B-Cloudflare-45.cmd" check || exit /b 1
+      - name: Verify Node archive and bundle Worker without deploying
+        shell: cmd
+        run: call "test downloads\ADS-B-Cloudflare-45.cmd" trial

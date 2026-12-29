@@ -88,3 +88,9 @@ def refresh(out):
         with tempfile.NamedTemporaryFile(mode='w', dir=out, delete=False) as stream:
             json.dump(data, stream, separators=(',', ':'), allow_nan=False)
         os.replace(stream.name, out / 'recent.json')
+
+
+def has_source(out):
+    # Preserve an explicitly configured local feed in preference to the built-in radio pane.
+    source = _inputs.get(out)
+    return source is not None and (source.exists() or source.is_symlink())

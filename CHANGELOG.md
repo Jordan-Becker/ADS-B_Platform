@@ -1,5 +1,48 @@
 # Changelog
 
+## v0.1.0-beta.4.5 · Linux and WSL 2
+
+[Download and installation notes](docs/beta4-5.md) · [Upgrade and rollback](docs/updater.md)
+
+- Compare participating receivers in Shared. The combined map counts matching aircraft addresses once.
+- Choose whether to list a live USB receiver. Participants see aircraft summaries and station status. The community client keeps raw messages and signal readings local. Prior Beta 4.3 upload permission does not authorize a listing.
+- Review uptime for the last hour, 24 hours and seven days on Overview. Independent monitoring counts downtime from the second missed check-in. Monitoring gaps leave the affected percentage unknown.
+- Open Average round trip in Trends to review up to seven days of local response times.
+- Check published releases on demand, validate the setup ZIP and roll back a program update while keeping station settings and recordings.
+- The separate experimental Pi 3 B+ image remains at Beta 4.3 test01.
+
+## v0.1.0-beta.4.5-test4 · Your receiver on Overview and Trends
+
+- Show Cloudflare uptime for the last hour, 24 hours and 7 days on Overview. Display two decimal places and mark gaps as unknown.
+- Open Average round trip in Trends from the 24-hour reading. Give each timed reply equal weight and leave missing intervals blank.
+- Keep up to seven days of latency totals on the receiver. Reuse existing check-ins and identify the station by its listing ID, even when two participants use the same nickname.
+- Try the readings in the offline preview without connecting a radio or joining the network.
+
+## v0.1.0-beta.4.5-test3 · Adaptive Cloudflare monitoring
+
+- Retire the standalone Ubuntu checker. Preserve existing Cloudflare history and receiver keys.
+- Split one check per second across active senders. Count downtime from the second missed check and distinguish observer gaps.
+- Add voluntary enrollment through the community relay and show Cloudflare history, latency and two-decimal uptime in Shared.
+
+## v0.1.0-beta.4.5-test2 · Cloudflare monitor
+
+- Add an independent Workers and D1 monitor, browser test, password sign-in and optional Pi sender.
+- Record missing monitoring time separately from missing receiver check-ins.
+- Keep the existing Ubuntu monitor and public release unchanged.
+
+## v0.1.0-beta.4.5-test1 · Private cloud monitor
+
+- Run a separate Ubuntu monitor over an SSH tunnel and compare receiver latency and availability over one hour, one day or one week.
+- Test from a browser or use a dedicated receiver key. A separate demo never enters the live history.
+- Leave existing releases, DuckDNS, the shop relay and receiver data in place.
+
+## v0.1.0-beta.4.4-test1 · Linux and WSL
+
+- Compare participating receivers, overlapping aircraft and live maps. Show separately when the relay could not monitor a receiver.
+- Share aircraft summaries only after explicit listing consent. View raw messages and reception strength locally.
+- Check GitHub releases on demand, verify the downloaded setup ZIP and roll back a program update. Keep settings and recordings in place.
+- Use `preview` or `both` to rehearse receiver recovery and software updates without replacing the current installation.
+
 ## v0.1.0-beta.4.3
 
 - Browse all indexed aircraft and airlines in Records. Filter, change page size or jump to a rank. Search aircraft cards by a recent callsign, registration or hex address.
@@ -21,20 +64,20 @@
 - Added [guided setup for six networks](docs/feeding.md) and a stable local input when selected.
 - Added direct reception checks, 24-hour sampling and reception after a Linux reboot.
 - Tested sample decoding, two simultaneous local consumers and a separate existing-receiver path using simulated signals.
-- Added an experimental [Pi 3 B+ card](image/README.md) with source notices. Physical operation still needs testing.
+- Added an experimental [Pi 3 B+ card](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.3/image/README.md) with source notices. Physical operation still needs testing.
 
 ## v0.1.0-beta.4.1 · Dashboard update
 
 - Added light and dark themes, compact help, matching map markers and an airplane tab icon.
 - Added aircraft discovery cards, watchlists, recorded trails, altitude coverage, gain comparisons, feeder history, daily reports and track checks for speed and altitude records.
 - Added local Shared recording and feed viewing. Incoming samples and test data stay separate from live statistics.
-- Included [component licenses and source locations](docs/component-licenses.md). [Download and test](docs/beta4-1.md).
+- Included [component licenses and source locations](docs/component-licenses.md). [Download and test](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.5/docs/beta4-1.md).
 
 ## v0.1.0-beta.4 · Public Linux and WSL beta
 
 - Packages pair the tested receiver with the corrected Windows launcher for named WSL distributions.
 - The receiver, dashboard and downloaded reports identify this build as Beta 4.
-- [Downloads and field testing](docs/beta4.md) include x86-64 and ARM64. Use the separate Beta 2 image for a Pi 3 B+.
+- [Downloads and field testing](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.5/docs/beta4.md) include x86-64 and ARM64. Use the separate Beta 2 image for a Pi 3 B+.
 
 ## v0.1.0-beta.4-rc1 · Linux and WSL
 
@@ -57,4 +100,4 @@ Initial source beta with a local demo. The receiver software targets Raspberry P
 - Set the example location and time zone at build time. Generate a coordinate grid or supply local geography.
 - Run local regression tests for the application, archive, dashboard and demo.
 
-See the [beta notes](docs/beta-1.md) for testing instructions and limitations.
+See the [beta notes](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.5/docs/beta-1.md) for testing instructions and limitations.
