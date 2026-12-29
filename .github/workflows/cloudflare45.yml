@@ -1,8 +1,7 @@
 name: Beta 4.5 Cloudflare monitor
 on:
   push:
-    branches: [beta4-linux-test]
-    paths: ["cloudflare/**", ".github/workflows/cloudflare45.yml"]
+    branches: [beta4-linux-test, release-beta-4-5]
   workflow_dispatch:
 permissions:
   contents: read

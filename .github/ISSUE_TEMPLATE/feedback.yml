@@ -28,7 +28,7 @@ body:
     id: setup
     attributes:
       label: Which version and hardware did you try?
-      placeholder: Beta 4.3, Pi 3 B+, RTL-SDR, Ethernet or desktop demo and browser
+      placeholder: Beta 4.5 on Ubuntu in WSL 2, or the 4.3 test image on Pi 3 B+ with RTL-SDR
   - type: textarea
     id: results
     attributes:

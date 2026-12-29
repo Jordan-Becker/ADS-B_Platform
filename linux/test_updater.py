@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -179,6 +180,27 @@ class UpdateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'changed'):
             self.invoke('rollback', 'ROLLBACK')
         self.assertEqual(u.version(u._link(self.base, 'current')), FUTURE)
+
+    @unittest.skipIf(os.geteuid() == 0, 'regular Linux user required for installation')
+    def test_reopening_setup_after_update_keeps_rollback_and_offline_decoder(self):
+        old = self.root / 'linux/receiver.py'
+        old.write_text(old.read_text().replace(CURRENT, '0.1.0-beta.4.3', 1))
+        offline = self.root / 'linux/offline'
+        offline.mkdir()
+        for name in u.OFFLINE:
+            (offline / name).write_text(name)
+        (offline / 'readsb').chmod(0o700)
+        data = bundle(prefixed=False, update_version=False)
+        release = u.Release(CURRENT, len(data), hashlib.sha256(data).hexdigest())
+        u._apply(self.base, release, data)
+        active = u._link(self.base, 'current')
+        subprocess.run([sys.executable, '-I', '-B', HERE / 'install.py', 'wizard'],
+                       env=dict(HOME=str(self.base.parents[2]), PATH='/usr/bin:/bin', LANG='C.UTF-8'),
+                       input='q\n', text=True, capture_output=True, timeout=30, check=True)
+        self.assertEqual(u._previous(self.base), (active, self.root))
+        self.assertTrue(os.access(active / 'linux/offline/readsb', os.X_OK))
+        self.invoke('rollback', 'ROLLBACK')
+        self.assertEqual(u._link(self.base, 'current'), self.root)
 
     def test_rejects_external_or_missing_release(self):
         link = self.base / 'current'

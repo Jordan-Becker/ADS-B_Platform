@@ -1,8 +1,8 @@
-name: Source checks and Beta 4.3 release
+name: Source checks and Beta 4.5 release
 
 on:
   push:
-    branches: [project-structure, main]
+    branches: [project-structure, main, release-beta-4-5]
 
 permissions:
   contents: read
@@ -11,6 +11,8 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
+    outputs:
+      digest: ${{ steps.setup.outputs.digest }}
     steps:
       - name: Get the public commit without stored credentials
         run: |
@@ -24,24 +26,41 @@ jobs:
           node tests/test_metadata_families.js
           python3 -B tools/build.py station.example.json "$RUNNER_TEMP/adsb-stage"
           find "$RUNNER_TEMP/adsb-stage" -type f -name '*.js' -print0 | xargs -0 -n 1 node --check
+      - name: Build and open the setup ZIP as a new user
+        id: setup
+        if: github.ref != 'refs/heads/project-structure'
+        run: |
+          python3 -I -B tools/release_setup.py assets
+          cd assets
+          sha256sum -c SHA256SUMS
+          echo "digest=$(cut -d' ' -f1 SHA256SUMS)" >> "$GITHUB_OUTPUT"
+      - name: Save the verified setup for the release job
+        if: github.ref == 'refs/heads/main' && github.event.before == 'c950734f450ba7a2cfbe1d6a629ce9effa63c402'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: checked-setup-45
+          path: assets/
+          retention-days: 7
+          if-no-files-found: error
 
-  publish-beta-43:
+  publish:
     needs: test
-    # Only the reviewed transition from the Beta 4.2 homepage can publish this tag.
+    # Only the reviewed transition from the 4.3 homepage can publish this tag.
     if: >-
       github.repository == 'Jordan-Becker/ADS-B_Platform' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == 'a483f52d6d71a538ceb3468bd9110295a224040c'
+      github.event.before == 'c950734f450ba7a2cfbe1d6a629ce9effa63c402'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: write
     env:
-      TAG: v0.1.0-beta.4.3
+      TAG: v0.1.0-beta.4.5
       GH_TOKEN: ${{ github.token }}
+      EXPECTED: ${{ needs.test.outputs.digest }}
     steps:
-      - name: Match the exact tested tree and successful Linux and Pi runs
+      - name: Require a tested, identical candidate tree and verify the setup digest
         shell: bash
         run: |
           set -euo pipefail
@@ -50,39 +69,44 @@ jobs:
           jq -e '.parents | length == 2' merge.json
           tested=$(jq -r '.parents[1].sha' merge.json)
           [[ $(jq -r '.commit.tree.sha' merge.json) == "$(gh api "$api/commits/$tested" --jq .commit.tree.sha)" ]]
-          for wf in beta4 pi3-test; do
-            run=$(gh api "$api/actions/workflows/$wf.yml/runs?branch=beta4-linux-test&event=push&head_sha=$tested&per_page=10" \
-              | jq -er --arg sha "$tested" '[.workflow_runs[] | select(.head_sha==$sha and .conclusion=="success")][0].id // empty')
-            [[ "$run" =~ ^[0-9]+$ ]]
-            echo "$wf passed in run $run"
-            if [[ "$wf" == pi3-test ]]; then
-              gh run download "$run" --repo "$GITHUB_REPOSITORY" --name ADS-B-Platform-Pi3-v0.1.0-beta.4.3-test01 --dir assets
-            fi
+          for wf in beta4 cloudflare45 source; do
+            gh api "$api/actions/workflows/$wf.yml/runs?branch=release-beta-4-5&event=push&head_sha=$tested&per_page=10" |
+              jq -er --arg sha "$tested" '[.workflow_runs[] | select(.head_sha==$sha and .conclusion=="success")][0].html_url // empty'
           done
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n checked-setup-45 -D assets
           cd assets
-          grep -Fx "Source $tested" Build.txt
-          sha256sum -c SHA256SUMS
-          test -s Receiver-source-and-notices.tar.xz
-          test -s OS-packages.tsv
-      - name: Create the setup ZIP and publish the checked files as a prerelease
+          zip=ADS-B-Platform-Beta-4.5-Setup.zip
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          grep -Fx "$EXPECTED  $zip" SHA256SUMS
+          echo "$EXPECTED  $zip" | sha256sum -c -
+          unzip -tq "$zip"
+          unzip -p "$zip" ADS-B-Platform-Beta-4.5/docs/beta4-5.md > ../notes.md
+          test -s ../notes.md
+      - name: Publish Linux and WSL setup as a prerelease
+        run: |
+          gh release create "$TAG" assets/ADS-B-Platform-Beta-4.5-Setup.zip assets/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ADS-B Platform Beta 4.5" \
+            --notes-file notes.md --prerelease --latest=false
+
+  public-download:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    permissions: {}
+    steps:
+      - name: Check the signed-out homepage download and the updater
         shell: bash
         run: |
           set -euo pipefail
           git init -q
-          git fetch -q --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git show "$GITHUB_SHA:docs/beta4-3.md" > notes.md
-          zip=ADS-B-Platform-Beta-4.3-Setup.zip
-          git archive --format=zip --prefix=ADS-B-Platform-Beta-4.3/ -o "assets/$zip" "$GITHUB_SHA"
-          cd assets
-          unzip -tq "$zip"
-          unzip -Z1 "$zip" > ../files.txt
-          for entry in Setup-Windows.cmd Setup-Linux.sh linux/install.py; do
-            grep -Fx "ADS-B-Platform-Beta-4.3/$entry" ../files.txt
+          git fetch --quiet --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach "$GITHUB_SHA"
+          python3 -I -B tools/release_setup.py assets
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/v0.1.0-beta.4.5"
+          grep -F "$url/ADS-B-Platform-Beta-4.5-Setup.zip" README.md
+          for attempt in 1 2 3 4 5; do
+            if curl -fsSL "$url/SHA256SUMS" -o published.txt && cmp published.txt assets/SHA256SUMS &&
+               python3 -I -B tools/release_setup.py assets --published; then exit 0; fi
+            sleep 20
           done
-          sha256sum "$zip" >> SHA256SUMS
-          sha256sum -c SHA256SUMS
-          image=ADS-B-Platform-Pi3-v0.1.0-beta.4.3-test01.img.xz
-          gh release create "$TAG" "$zip" "$image" "$image.sha256" First-boot.txt Prepare-Card.cmd \
-            Receiver-source-and-notices.tar.xz OS-packages.tsv Build.txt SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ADS-B Platform Beta 4.3" \
-            --notes-file ../notes.md --prerelease --latest=false
+          exit 1

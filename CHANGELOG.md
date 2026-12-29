@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.0-beta.4.5 · Linux and WSL 2
+
+[Download and installation notes](docs/beta4-5.md) · [Upgrade and rollback](docs/updater.md)
+
+- Compare participating receivers in Shared. The combined map counts matching aircraft addresses once.
+- Choose whether to list a live USB receiver. Participants see aircraft summaries and station status. The community client keeps raw messages and signal readings local. Prior Beta 4.3 upload permission does not authorize a listing.
+- Review uptime for the last hour, 24 hours and seven days on Overview. Independent monitoring counts downtime from the second missed check-in. Monitoring gaps leave the affected percentage unknown.
+- Open Average round trip in Trends to review up to seven days of local response times.
+- Check published releases on demand, validate the setup ZIP and roll back a program update while keeping station settings and recordings.
+- The separate experimental Pi 3 B+ image remains at Beta 4.3 test01.
+
 ## v0.1.0-beta.4.5-test4 · Your receiver on Overview and Trends
 
 - Show Cloudflare uptime for the last hour, 24 hours and 7 days on Overview. Display two decimal places and mark gaps as unknown.

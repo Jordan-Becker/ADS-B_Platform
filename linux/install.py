@@ -50,9 +50,9 @@ def run(args):
             raise ValueError('Use preview without additional arguments.')
         # Set HOME before importing any receiver module. Keep this parent alive
         # to clean the disposable installation, including after a failed test.
-        with tempfile.TemporaryDirectory(prefix='adsb-44-preview-') as home:
+        with tempfile.TemporaryDirectory(prefix='adsb-45-preview-') as home:
             os.environ['HOME'] = home
-            print('Isolated Beta 4.5 Test 4 preview. Temporary receiver and offline updates only.', flush=True)
+            print('Isolated Beta 4.5 preview. Temporary receiver and offline updates only.', flush=True)
             return install(['quick','--batch','--preview'])
     return install(args)
 
@@ -63,7 +63,8 @@ def install(args):
     with tempfile.TemporaryDirectory(prefix='adsb-install-') as work:
         source = Path(work) / 'src'
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            if any(Path(p).is_absolute() or '..' in Path(p).parts for p in archive.namelist()):
+            names = archive.namelist()
+            if any(Path(p).is_absolute() or '..' in Path(p).parts for p in names):
                 raise ValueError('Invalid archive path.')
             archive.extractall(source)
         sys.path.insert(0, str(source / 'linux'))
@@ -88,10 +89,19 @@ def install(args):
             dest = releases / version
             current = base / 'current'
             if current.is_symlink():
-                active=updater._link(base, 'current')
-                if updater.rank(updater.version(active)) > updater.rank(receiver.VERSION):
+                active = updater._link(base, 'current')
+                installed = updater.version(active)
+                # Setup names releases by ZIP digest, the updater by program fingerprint.
+                # Keep the rollback target and any extra offline decoder on a repeat launch.
+                if (active != dest and installed == receiver.VERSION
+                        and active.name == updater._fingerprint(active)
+                        and all((active / name).is_file()
+                                and (active / name).read_bytes() == (source / name).read_bytes()
+                                for name in names)):
+                    dest = active
+                if updater.rank(installed) > updater.rank(receiver.VERSION):
                     if action == 'install':
-                        print('Keeping the newer installed version', updater.version(active))
+                        print('Keeping the newer installed version', installed)
                         return
                     if action in ('wizard','live','existing','quick','soak','demo'):
                         # Do not let an old installer undo a later update.

@@ -1,14 +1,19 @@
-# Linux and WSL · Beta 4.5 Test 4
+# Linux and WSL · Beta 4.5
 
 ## Guided installation
 
-[Download the test branch](https://github.com/Jordan-Becker/ADS-B_Platform/archive/refs/heads/beta4-linux-test.zip) and extract it to a local drive. Keep the extracted files together. The installer stores the app, station settings and recordings in the selected Linux account. Starting setup does not start a simulator.
+[Download the Beta 4.5 setup ZIP](https://github.com/Jordan-Becker/ADS-B_Platform/releases/download/v0.1.0-beta.4.5/ADS-B-Platform-Beta-4.5-Setup.zip) and extract it to a local drive. If you already have a receiver, [stop it and follow the upgrade instructions](../docs/updater.md) first. Keep the extracted files together. The installer stores the app, station settings and recordings in the selected Linux account. Starting setup does not start a simulator.
 
 - **Windows 11** — Double-click **Setup-Windows.cmd** from the extracted folder. Select a WSL 2 installation by number. If needed, accept the Ubuntu 24.04 installation, restart if Windows requests it and create a regular Linux username and password. Reopen the installer after a restart.
 - **Linux** — Choose **Run in Terminal** for **Setup-Linux.sh**. On a headless system run `sh Setup-Linux.sh` from the extracted directory as a regular user. The wizard offers USB, local readsb, diagnostics, feeder planning and optional practice.
-- **Packaged downloads from Actions** — Double-click **ADS-B-Beta4-5-Test4.cmd** on Windows. On Linux use `python3 ADS-B-Beta4-5-Test4.py` from the extracted folder. Both open guided setup by default.
 
-Choose a local receiver and enter the antenna position. Choose **1** at the decoder prompt for guided build dependencies on Ubuntu or Debian. This step needs internet and a Linux password.
+**No receiver yet?** Choose **3** on Windows or **6** in the Linux menu. Enter your station details and check the [time zone](#station-time-zone). Press Enter to skip the decoder. For a new station, enter `0` at **Feeder networks** to skip all networks and the nickname prompt. Press **1** to confirm. The dashboard opens with **Waiting for receiver**. Explore all 12 tabs without simulated flights, recording or uploads.
+
+Keep the window open while browsing. To switch to live traffic, select **Stop dashboard**, connect the radio and reopen setup.
+
+### Connect a live receiver
+
+Choose **1** for a USB RTL-SDR or **2** to use an existing local readsb receiver. Enter the antenna position. At the USB decoder prompt, choose **1** on Ubuntu or Debian to install build dependencies and compile the decoder. This step needs internet and a Linux password.
 
 At **Feeder networks**, press Enter to keep the checked choices, type a complete list such as `1,2,7` for FlightAware, Flightradar24 and Community Sharing, or type `0` for none. On a new USB setup only **7** is checked. The six external networks need their own clients and accounts. [Read the setup steps](../docs/feeding.md).
 
@@ -17,10 +22,6 @@ If you keep **7**, choose a **Community username**. Use a nickname such as `Hill
 At the [receiver startup prompt](#running-the-receiver), press **Enter** for the recommended option or type a different number. Native Linux defaults to **4** when boot startup is available. WSL defaults to **1**. Review the settings. Press **1** to save privately or **2**, when offered, to save and list your receiver with [Cloudflare monitoring](#community-sharing). Pressing Enter at this final confirmation cancels setup.
 
 The browser should open automatically on a desktop. You can also use the printed local address. Reopen the installer to reuse your station or open a running dashboard.
-
-**No receiver yet?** Choose **3** in the Windows source menu or **6** in the Linux menu. Enter your station settings. Press Enter to skip building the decoder, review the feeder list and confirm with **1**. The dashboard opens with **Waiting for receiver**. You can explore all 12 tabs. This session has no aircraft, simulated data, recordings or uploads. It leaves previous flight history alone.
-
-Keep setup open while browsing. When you have a radio, click **Stop dashboard** and reopen setup. Select USB or local readsb. Plugging in a stick alone does not start recording or sharing.
 
 ### Station time zone
 
@@ -50,82 +51,11 @@ Connect one RTL-SDR with USB ID 0bda:2832 or 0bda:2838. Choose **1** in Windows.
 
 While attached, the stick is available to all WSL 2 distributions and unavailable to Windows apps. Choose the USB access fix if prompted. For one recognized, attached, unclaimed radio, Linux can grant your account temporary access with sudo. Detaching clears that temporary access. Reopen the installer to attach again after unplugging or restarting WSL. Automatic Linux startup does not reattach a Windows device.
 
-## Optional software tests
-
-Use a regular account on 64-bit Linux with Python 3.10 or newer, SQLite, time zone data, zlib and Zstandard. Debian 12 or newer and Ubuntu 22.04 or newer are the primary x86-64 targets. Other glibc distributions are candidates for testing. The ARM64 offline decoder is built on Ubuntu 24.04. Older ARM systems may need a local decoder build. The included readsb test executable has no USB driver.
-
-## Temporary preview
-
-From an extracted offline build, use `ADS-B-Beta4-5-Test4.cmd both` for two three-minute trials on Ubuntu and Debian. Use `preview Ubuntu` or `preview Debian` for one trial. With the native Linux offline build use `python3 ADS-B-Beta4-5-Test4.py preview`. This runs in a disposable home, skips the systemd test and removes its files on exit. Windows saves a report beside the launcher. On Linux download the report from Receiver checks during the preview.
-
-Check **Overview** for simulated receiver uptime. Select **Average round trip** and try all three ranges. Check **Shared** for five simulated aircraft, two online receivers and one offline. Use the seven-day view to check time without monitoring. Under **System** select **View test results** for the [offline update rehearsal](../docs/updater.md). The preview does not install an update, contact the relay or check GitHub.
-
-## Test on Windows
-
-The older `test`, `compare`, `quick` and `soak` commands below install the application in the selected Linux account. Use `both` or `preview` for an isolated trial.
-
-Sign in to GitHub. Open a successful [Linux and WSL test run](https://github.com/Jordan-Becker/ADS-B_Platform/actions/workflows/beta4.yml), then extract the x86-64 or ARM64 artifact for your system. Open Command Prompt in the extracted folder. Stop any previous Beta 4 session with **Stop test** on the dashboard. Keep the computer awake.
-
-**With both Ubuntu and Debian ready**, the following command runs both trials in sequence without using APT.
-
-```cmd
-ADS-B-Beta4-5-Test4.cmd compare Ubuntu Debian
-```
-
-1. Run `wsl --list --verbose` to see installed distributions. Use WSL 2. List available downloads with `wsl --list --online`.
-2. To add Debian alongside Ubuntu, run `wsl --install -d Debian`. Finish setting up a regular Linux user, then enter `exit` to return to Command Prompt. If Debian is already installed, skip this step.
-3. With the Windows launcher and distributions named Ubuntu and Debian, run `ADS-B-Beta4-5-Test4.cmd test`. It installs Python and supporting packages in Debian through APT only if the library check fails. To skip automatic setup or specify other installed names, use `compare Ubuntu Debian` or `compare Ubuntu-24.04 Debian` instead.
-4. Look for **PASS** beside both distributions and review the two JSON files saved beside the launcher. Each includes the distribution, release, CPU, Python version, systemd details, test results and any skipped service check.
-
-The comparison checks both distributions before starting. It runs two three-minute trials in sequence and closes their dashboards automatically. Each Linux account has its own installation and local history. The launcher leaves the default distribution unchanged. If Python or runtime packages are missing on Debian or Ubuntu, `ADS-B-Beta4-5-Test4.cmd deps Debian` explicitly updates APT indexes and installs Python 3, tzdata, zlib and Zstandard as root in the named distribution. That step needs Internet access. Repeat the comparison afterward.
-
-For one interactive run, use `ADS-B-Beta4-5-Test4.cmd quick Debian`. Other installed distributions can be selected the same way. Use the name from `wsl --list --verbose`. The launcher accepts names starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. For a custom name with spaces, run the Python package from inside the distribution. Omitting the name selects Ubuntu. With no arguments the launcher opens guided installation. Timed tests require an explicit command. WSL tests exercise Linux software. USB reception and actual startup on receiver hardware require separate checks.
-
-[Microsoft WSL commands](https://learn.microsoft.com/windows/wsl/basic-commands)
-
-## Test on native Linux
-
-Run this in the download or extracted folder as your normal account.
-
-```sh
-python3 ADS-B-Beta4-5-Test4.py quick
-```
-
-Replace `quick` with `soak` for one hour. Add `--batch` to a timed Python command to close automatically. Exit code zero means the run passed. A stopped, failed or interrupted batch run returns a nonzero result. Without arguments, the Python installer opens guided setup.
-
-| Action | What happens |
-| --- | --- |
-| `quick` | Three minutes with 500 aircraft, including the restart check |
-| `soak` | One hour of the same workload with memory and archive checks |
-| `demo` | Eight simulated aircraft with direct JSON and radio output |
-| `status` or `stop` | Check the current session from a second terminal or stop a simulated session |
-| `wizard` | Walk through a real receiver installation, or choose 3 to practice interactively |
-| `doctor` | Check CPU architecture, USB visibility and decoder conflicts |
-| `install` or `remove` | Install without starting a receiver, or remove programs while retaining data |
-
-The printed URL usually opens [the local dashboard](http://127.0.0.1:8764/dashboard/). If the port is busy use the printed fallback address. The dashboard listens on loopback. Other users on the same computer may be able to view it.
-
-### What to look for
-
-* **Simulated signal decoding** checks four expected messages in a short digital sample using the readsb file input. This exercises the demodulator without a radio.
-* **USB setup practice** checks simulated absent, busy, blocked, multiple and ready devices. **Feeder setup practice** validates a local selection. **Two local Beast readers** compares timestamped messages received by two simultaneous clients. No service is enrolled and no test messages reach an aggregator. The report marks physical USB as untested.
-
-* **Overview** shows 500 moving aircraft on a radar scope. Four synthetic messages per aircraft per second pass through a real network-only readsb process. The recorder takes its Beast output and the live dashboard reads decoder JSON. Everything stays on loopback.
-* **Events** records a brief medical indication for TEST124 after about ten seconds. The indication repeats every five minutes.
-* **Receiver checks** shows a planned collector restart about 40 seconds in. The supervisor waits for a fresh snapshot. A temporary systemd user service separately tests recovery after an unsuccessful exit. The report marks this check skipped when the user manager is unavailable. The test leaves no service enabled and never reboots the machine.
-* **Playback** offers the first recorded minute once the minute rolls over. Pick an aircraft and inspect the original radio messages. The test reads compressed playback and radio files from the current session.
-* **Setup practice** checks both receiver configurations in memory, including invalid inputs. It makes no changes to a real station, never installs drivers and never shares data.
-* **Memory** is the summed resident memory of the supervisor and workers. Shared pages can appear more than once. The monitor samples about every five seconds and saves a minute-by-minute series. It flags sustained growth above 128 MiB over the warm baseline, data gaps, reported drops, storage errors, low throughput and unexpected worker exits. A passing run cannot rule out slower memory leaks.
-
-Use **Download test report** for a JSON summary of the machine type, versions, counts and test results. It excludes raw messages, coordinates, IPs and usernames. At completion or an early stop, the report is also saved as `~/.local/share/adsb-platform-beta4/last-test.json`. The Windows launcher writes a second copy beside itself, such as `ADS-B-Beta4-5-debian-13-check.json`, and numbers duplicates. A full run stops the simulated processes after flushing the archive. Leave the page open for review, then click **Stop test** to close the dashboard. An early stop cannot count as a pass.
-
 ## Dashboard and upgrades
 
-The built-in updater checks published releases only. To install Test 4, stop the receiver and open the [new installer](#guided-installation) in the same Linux account.
+**Coming from 4.3?** Stop the receiver and use the [4.5 setup ZIP](#guided-installation) under the same Linux account. [Follow the upgrade steps](../docs/updater.md#upgrade-from-beta-43) to check the installed version and restart.
 
-Open **System → Software updates** to check for releases. Open Windows menu **5** or Linux menu **7** to [install or roll back](../docs/updater.md). Installation and rollback require a stopped receiver. Checks are manual.
-
-For a running Beta 4 receiver, stop the foreground session or use the installed program's `autostart off` before installing the new version. Run the new package under the same Linux account. Use `install` for an upgrade without starting a test. Restart the previous mode and re-enable automatic startup if applicable. No removal or reset is needed.
+In Beta 4.5, open **System → Software updates** to check published releases on request. Stop the receiver before switching programs. Choose **5** in Windows setup or **7** in the Linux wizard to [install or roll back](../docs/updater.md).
 
 Each receiver mode indexes its own local archive. The first run can take longer while older segments are processed. The index keeps historical summaries even as old recordings expire. Full trails and evidence links need the original recordings. Gain comparisons summarize observations and never adjust the tuner. Feeder history uses local service evidence in receiver modes. Unavailable reports are unknown. It does not install feeder clients.
 
@@ -135,16 +65,18 @@ Each receiver mode indexes its own local archive. The first run can take longer 
 
 ## Real receiver setup
 
-Run `python3 ADS-B-Beta4-5-Test4.py wizard` from the extracted folder or `ADS-B-Beta4-5-Test4.cmd wizard Ubuntu` in Windows Command Prompt. USB checks and feeder planning return to the main menu.
+Open **Setup-Windows.cmd** and choose **4 · More options** after selecting your distribution, or run `sh Setup-Linux.sh` in the extracted folder on Linux. The Linux menu offers these choices.
 
 | Choice | What it does |
 | --- | --- |
-| 4 | Inspect a single RTL-SDR and review a scoped fix for Linux USB permissions or an attached DVB driver |
-| 5 | Edit [feeder networks](../docs/feeding.md) without changing the station. Type `SAVE` to confirm |
-| 1 | Connect the RTL-SDR directly. Choose APT on a fresh Debian or Ubuntu system to build the USB decoder |
+| 1 | Connect a USB RTL-SDR directly |
 | 2 | Leave an existing local readsb in control of the stick |
 | 3 | Practice setup with fictional hardware |
+| 4 | Inspect a single RTL-SDR and review a fix for USB permissions or an attached DVB driver |
+| 5 | Edit [feeder networks](../docs/feeding.md) without changing the station |
 | 6 | Open the dashboard without a receiver |
+| 7 | Check for updates, install a release or roll back |
+| 8 | Review, join or leave the community listing |
 
 **USB access.** Run option 4 first. Supported IDs are `0bda:2832` and `0bda:2838`. The wizard will not take over an existing decoder. On native Debian or Ubuntu with sudo and udev, type `USB` only after checking the proposed change. A rule assigns the matching stick on that port to your Linux account and releases the DVB television driver on reconnect. Reconnect in the same port and repeat the check. To undo, stop the receiver and run `~/.local/share/adsb-platform-beta4/current/linux/adsb-beta4 usb off`, confirm with `REMOVE`, then reconnect. Do this before uninstalling or moving ports. WSL requires separate [Windows USB attachment](https://learn.microsoft.com/windows/wsl/connect-usb) and Linux permissions. Use native Linux for an unattended hardware test.
 
@@ -156,7 +88,7 @@ For USB, BUILD downloads the pinned readsb source and compiles a separate USB-ca
 
 On Linux or WSL choose **7** in the network list and a nickname. This preference alone leaves listing off. At the final USB prompt, **1** saves privately and removes any current listing. **2** lists your receiver and enables Cloudflare monitoring. In the feeder editor use `SAVE` to save privately or `JOIN` to list. Waiting, existing readsb, simulation and tests do not upload community data.
 
-**Upgrading?** Test 3 users who already enabled monitoring keep their pairing. A listing from an older version keeps its map sharing with Cloudflare monitoring off. Private receivers stay private. To opt in, stop live reception and choose Linux menu **8** → **1**. Review the data shared and type `JOIN`, or confirm **2** during live USB setup. No separate account, key or service address is needed.
+**Upgrading?** Beta 4.3 sharing preferences do not authorize a community listing. Receivers already paired during testing keep their pairing. An existing map listing without monitoring stays that way until you confirm. To opt in, stop live reception and choose Linux menu **8** → **1**. Review the data shared and type `JOIN`, or confirm **2** during live USB setup. No separate account, key or service address is needed.
 
 The listed USB client sends the project relay at `adsbplatform.duckdns.org` a nickname, receiver health, round-trip time, count and summaries of up to 150 recent aircraft over pinned HTTPS. Summaries can include aircraft addresses, callsigns, positions, altitudes, speeds, tracks and approximate ages. Participants see this information and receiver availability. A random local credential identifies the listing. Usernames are unverified. The relay sees connection IPs and coverage can suggest an area. Receiver coordinates, raw messages, received signal samples, precise local timestamps and recordings stay on your device.
 
@@ -174,7 +106,7 @@ If a monitoring gap falls in a window, that percentage reads **Unknown**. During
 
 Select **Average round trip** on Overview or choose it under **Trends → Metric**. Each successful timed HTTPS reply counts once. A missing interval leaves a gap. The low and high values refer to interval averages. The chart groups checks into 10 seconds, 4 minutes or 30 minutes for the hour, day and week respectively. The first interval is skipped if it starts before the selected window.
 
-Latency history starts on this device with Test 4 and stays local for up to seven days. Leaving Community Sharing clears this local history. Switching the receiver in Shared changes only that view. The chart uses the same check-ins you already send.
+The latency chart starts filling in as this device collects timed replies. It keeps up to seven days of local history. Leaving Community Sharing clears this local history. Switching the receiver in Shared changes only that view. The chart uses the same check-ins you already send.
 
 ### Running the receiver
 
@@ -213,9 +145,82 @@ For a full trial, leave live USB mode running for 24 hours. Fresh samples must c
 
 The timed test requires 768 MiB free at launch and limits its archive to 384 MiB with 512 MiB reserved. Demo archives target 128 MiB. Live and existing receiver archives each target 4 GiB. Event and telemetry databases are separate. Each mode has its own data under `~/.local/share/adsb-platform-beta4/data`. Stop the test and disable any active user service before upgrading. Removing the program keeps recordings and station settings in that private folder tree.
 
+## Optional software tests
+
+These commands use the **separate offline developer build** with a test decoder. The public setup ZIP contains the guided installer. For a normal installation, use [guided setup](#guided-installation) above.
+
+Sign in to GitHub, open a successful Beta 4.5 [Linux and WSL workflow run](https://github.com/Jordan-Becker/ADS-B_Platform/actions/workflows/beta4.yml) and extract its **ADS-B-Beta4-5** artifact for x86-64 or ARM64. These temporary builds expire. You can also [build from the full source](#build-and-verify-from-source).
+
+Use a regular account on 64-bit Linux with Python 3.10 or newer, SQLite, time zone data, zlib and Zstandard. Debian 12 or newer and Ubuntu 22.04 or newer are the primary x86-64 targets. Other glibc distributions are candidates for testing. The ARM64 offline decoder is built on Ubuntu 24.04. Older ARM systems may need a local decoder build. The included readsb test executable has no USB driver.
+
+## Temporary preview
+
+From an extracted offline build, use `ADS-B-Beta4-5.cmd both` for two three-minute trials on Ubuntu and Debian. Use `preview Ubuntu` or `preview Debian` for one trial. With the native Linux offline build use `python3 ADS-B-Beta4-5.py preview`. This runs in a disposable home, skips the systemd test and removes its files on exit. Windows saves a report beside the launcher. On Linux download the report from Receiver checks during the preview.
+
+Check **Overview** for simulated receiver uptime. Select **Average round trip** and try all three ranges. Check **Shared** for five simulated aircraft, two online receivers and one offline. Use the seven-day view to check time without monitoring. Under **System** select **View test results** for the [offline update rehearsal](../docs/updater.md). The preview does not install an update, contact the relay or check GitHub.
+
+## Test on Windows
+
+The `test`, `compare`, `quick` and `soak` commands below install the application in the selected Linux account. Use `both` or `preview` for an isolated trial.
+
+Open Command Prompt in the extracted offline developer build folder. Stop any previous Beta 4 session with **Stop test** on the dashboard. Keep the computer awake.
+
+**With both Ubuntu and Debian ready**, the following command runs both trials in sequence without using APT.
+
+```cmd
+ADS-B-Beta4-5.cmd compare Ubuntu Debian
+```
+
+1. Run `wsl --list --verbose` to see installed distributions. Use WSL 2. List available downloads with `wsl --list --online`.
+2. To add Debian alongside Ubuntu, run `wsl --install -d Debian`. Finish setting up a regular Linux user, then enter `exit` to return to Command Prompt. If Debian is already installed, skip this step.
+3. With the Windows launcher and distributions named Ubuntu and Debian, run `ADS-B-Beta4-5.cmd test`. It installs Python and supporting packages in Debian through APT only if the library check fails. To skip automatic setup or specify other installed names, use `compare Ubuntu Debian` or `compare Ubuntu-24.04 Debian` instead.
+4. Look for **PASS** beside both distributions and review the two JSON files saved beside the launcher. Each includes the distribution, release, CPU, Python version, systemd details, test results and any skipped service check.
+
+The comparison checks both distributions before starting. It runs two three-minute trials in sequence and closes their dashboards automatically. Each Linux account has its own installation and local history. The launcher leaves the default distribution unchanged. If Python or runtime packages are missing on Debian or Ubuntu, `ADS-B-Beta4-5.cmd deps Debian` explicitly updates APT indexes and installs Python 3, tzdata, zlib and Zstandard as root in the named distribution. That step needs Internet access. Repeat the comparison afterward.
+
+For one interactive run, use `ADS-B-Beta4-5.cmd quick Debian`. Other installed distributions can be selected the same way. Use the name from `wsl --list --verbose`. The launcher accepts names starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. For a custom name with spaces, run the Python package from inside the distribution. Omitting the name selects Ubuntu. With no arguments the launcher opens guided installation. Timed tests require an explicit command. WSL tests exercise Linux software. USB reception and actual startup on receiver hardware require separate checks.
+
+[Microsoft WSL commands](https://learn.microsoft.com/windows/wsl/basic-commands)
+
+## Test on native Linux
+
+Run this in the download or extracted folder as your normal account.
+
+```sh
+python3 ADS-B-Beta4-5.py quick
+```
+
+Replace `quick` with `soak` for one hour. Add `--batch` to a timed Python command to close automatically. Exit code zero means the run passed. A stopped, failed or interrupted batch run returns a nonzero result. Without arguments, the Python installer opens guided setup.
+
+| Action | What happens |
+| --- | --- |
+| `quick` | Three minutes with 500 aircraft, including the restart check |
+| `soak` | One hour of the same workload with memory and archive checks |
+| `demo` | Eight simulated aircraft with direct JSON and radio output |
+| `status` or `stop` | Check the current session from a second terminal or stop a simulated session |
+| `wizard` | Walk through a real receiver installation, or choose 3 to practice interactively |
+| `doctor` | Check CPU architecture, USB visibility and decoder conflicts |
+| `install` or `remove` | Install without starting a receiver, or remove programs while retaining data |
+
+The printed URL usually opens [the local dashboard](http://127.0.0.1:8764/dashboard/). If the port is busy use the printed fallback address. The dashboard listens on loopback. Other users on the same computer may be able to view it.
+
+### What to look for
+
+* **Simulated signal decoding** checks four expected messages in a short digital sample using the readsb file input. This exercises the demodulator without a radio.
+* **USB setup practice** checks simulated absent, busy, blocked, multiple and ready devices. **Feeder setup practice** validates a local selection. **Two local Beast readers** compares timestamped messages received by two simultaneous clients. No service is enrolled and no test messages reach an aggregator. The report marks physical USB as untested.
+
+* **Overview** shows 500 moving aircraft on a radar scope. Four synthetic messages per aircraft per second pass through a real network-only readsb process. The recorder takes its Beast output and the live dashboard reads decoder JSON. Everything stays on loopback.
+* **Events** records a brief medical indication for TEST124 after about ten seconds. The indication repeats every five minutes.
+* **Receiver checks** shows a planned collector restart about 40 seconds in. The supervisor waits for a fresh snapshot. A temporary systemd user service separately tests recovery after an unsuccessful exit. The report marks this check skipped when the user manager is unavailable. The test leaves no service enabled and never reboots the machine.
+* **Playback** offers the first recorded minute once the minute rolls over. Pick an aircraft and inspect the original radio messages. The test reads compressed playback and radio files from the current session.
+* **Setup practice** checks both receiver configurations in memory, including invalid inputs. It makes no changes to a real station, never installs drivers and never shares data.
+* **Memory** is the summed resident memory of the supervisor and workers. Shared pages can appear more than once. The monitor samples about every five seconds and saves a minute-by-minute series. It flags sustained growth above 128 MiB over the warm baseline, data gaps, reported drops, storage errors, low throughput and unexpected worker exits. A passing run cannot rule out slower memory leaks.
+
+Use **Download test report** for a JSON summary of the machine type, versions, counts and test results. It excludes raw messages, coordinates, IPs and usernames. At completion or an early stop, the report is also saved as `~/.local/share/adsb-platform-beta4/last-test.json`. The Windows launcher writes a second copy beside itself, such as `ADS-B-Beta4-5-debian-13-check.json`, and numbers duplicates. A full run stops the simulated processes after flushing the archive. Leave the page open for review, then click **Stop test** to close the dashboard. An early stop cannot count as a pass.
+
 ## Build and verify from source
 
-Run as a regular user at the repository root with git, gcc, make, binutils, libc6-dev, zlib1g-dev and libzstd-dev installed.
+Use the [full Beta 4.5 source tree](https://github.com/Jordan-Becker/ADS-B_Platform/tree/v0.1.0-beta.4.5) for these commands. Run as a regular user at the repository root with git, gcc, make, binutils, libc6-dev, zlib1g-dev and libzstd-dev installed.
 
 ```sh
 python3 -B -m unittest discover -s linux
@@ -225,4 +230,4 @@ python3 -I -B linux/verify.py dist
 python3 -I -B linux/verify_stress.py dist
 ```
 
-The test package includes readsb as a separate executable with license notices, full corresponding source and a rebuild script under `current/linux/offline`. To customize the run, use `python3 dist/ADS-B-Beta4.py soak --duration 600 --count 250`. The arguments accept 90 to 86400 seconds and 8 to 500 aircraft. For longer runs the oldest recordings can roll off. The Linux integration tests execute the payload embedded in the Windows launcher. Windows CI exercises CMD routing with a stand-in for WSL. Real WSL and physical hardware require separate tests.
+Local builds produce `ADS-B-Beta4.cmd` and `ADS-B-Beta4.py` in `dist`. Substitute these filenames in the developer test commands above. The test package includes readsb as a separate executable with license notices, full corresponding source and a rebuild script under `current/linux/offline`. To customize the run, use `python3 dist/ADS-B-Beta4.py soak --duration 600 --count 250`. The arguments accept 90 to 86400 seconds and 8 to 500 aircraft. For longer runs the oldest recordings can roll off. The Linux integration tests execute the payload embedded in the Windows launcher. Windows CI exercises CMD routing with a stand-in for WSL. Real WSL and physical hardware require separate tests.

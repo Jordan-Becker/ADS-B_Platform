@@ -1,6 +1,6 @@
 # Feed multiple networks from one receiver
 
-Beta 4.4 Test 1 puts all seven choices on one screen. Community Sharing is built in. The other six services need their own clients and accounts. Enter each key in its provider’s software.
+Beta 4.5 for Linux and WSL 2 puts all seven choices on one screen. Community Sharing is built in. The other six services need their own clients and accounts. Enter each key in its provider’s software.
 
 ## Choose networks
 
@@ -18,7 +18,7 @@ Beta 4.4 Test 1 puts all seven choices on one screen. Community Sharing is built
 
 **Listing is optional.** See [what other receivers see](../linux/README.md#community-sharing). The check mark for 7 alone leaves listing off. The Linux client only shares live USB summaries after you confirm listing. Waiting saves a preference for future USB setup. Existing readsb, practice and timed tests do not upload. Review consent after upgrading from Beta 4.3.
 
-**Pi 3 B+ test image.** Check the same networks on the [first-boot page](../image/README.md). This image uses [sampled Community Sharing](../image/COMMUNITY.md). Uncheck its box before saving to decline. Later, run `adsb-feeders` as your regular user for client guides. Use `sudo adsb-sharing off` or `sudo adsb-sharing on` to change the Pi system sender.
+**Pi 3 B+ test image (Beta 4.3 test01).** Check the same networks on the [first-boot page](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.3/image/README.md). This image uses [sampled Community Sharing](https://github.com/Jordan-Becker/ADS-B_Platform/blob/v0.1.0-beta.4.3/image/COMMUNITY.md). Uncheck its box before saving to decline. Later, run `adsb-feeders` as your regular user for client guides. Use `sudo adsb-sharing off` or `sudo adsb-sharing on` to change the Pi system sender.
 
 ## Connect and verify
 
